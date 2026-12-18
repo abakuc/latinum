@@ -1,0 +1,56 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { unknown | identified | scoped }
+entity Authority {
+    stage: Stage
+    verified: Flag
+    currentConnection: Flag
+    uniquePerson: Flag
+    membership: Flag
+    permitted: Flag
+}
+given { item: Authority }
+rule Resolve {
+    when: Resolve(verified, currentConnection, uniquePerson)
+    requires: item.stage = unknown
+    requires: verified = yes
+    requires: currentConnection = yes
+    requires: uniquePerson = yes
+    ensures: item.stage = identified
+    ensures: item.verified = verified
+    ensures: item.currentConnection = currentConnection
+    ensures: item.uniquePerson = uniquePerson
+    ensures: item.membership = item.membership
+    ensures: item.permitted = item.permitted
+}
+rule Grant {
+    when: Grant(membership, permitted)
+    requires: item.stage = identified
+    requires: membership = yes
+    requires: permitted = yes
+    ensures: item.stage = scoped
+    ensures: item.verified = item.verified
+    ensures: item.currentConnection = item.currentConnection
+    ensures: item.uniquePerson = item.uniquePerson
+    ensures: item.membership = membership
+    ensures: item.permitted = permitted
+}
+invariant Authenticated {
+    item.stage = unknown or (item.verified = yes and item.currentConnection = yes and item.uniquePerson = yes)
+}
+invariant Scoped {
+    item.stage != scoped or (item.membership = yes and item.permitted = yes)
+}
+surface AuthorityEvents {
+    facing view: Authority
+    exposes:
+        view.stage
+        view.verified
+        view.currentConnection
+        view.uniquePerson
+        view.membership
+        view.permitted
+    provides:
+        Resolve(verified: Flag, currentConnection: Flag, uniquePerson: Flag)
+        Grant(membership: Flag, permitted: Flag)
+}
