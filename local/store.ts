@@ -47,9 +47,26 @@ async function gcp():Promise<Commit> {
 }
 
 async function cloudflare():Promise<Commit> {
-  const mf = new Miniflare({modules:true, script:readFileSync('/app/object.mjs','utf8'),
-    compatibilityDate:'2026-01-01', durableObjects:{LEDGER:{className:'Ledger',useSQLite:true}},
-    durableObjectsPersist:'/tmp/latinum-do', host:'127.0.0.1'})
+  const mf = new Miniflare({
+    host:'127.0.0.1',
+    cf:false,
+    telemetry:{enabled:false},
+    enableDevRegistry:false,
+    resourcePersistencePath:'/tmp/latinum-do',
+    workers:[{
+      config:{
+        name:'fixture',
+        compatibilityDate:'2026-01-01',
+        manifest:{
+          mainModule:'object.mjs',
+          modulesRoot:'/app',
+          modules:{'object.mjs':{type:'esm',contents:readFileSync('/app/object.mjs','utf8')}}
+        },
+        env:{LEDGER:{type:'durable-object',worker:'fixture',exportName:'Ledger'}},
+        exports:{Ledger:{type:'durable-object',storage:'sqlite'}}
+      }
+    }]
+  })
   const ns=await mf.getDurableObjectNamespace('LEDGER')
   const ledger=ns.get(ns.idFromName('synthetic-gbp'))
   return async (key,value,rows)=>{
