@@ -1,0 +1,72 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | posted | reserved | completed }
+entity Lesson {
+    stage: Stage
+    commonFields: Flag
+    modeValid: Flag
+    pending: Flag
+    referenced: Flag
+    compatible: Flag
+}
+given { item: Lesson }
+rule Immediate {
+    when: Immediate(commonFields, modeValid)
+    requires: item.stage = fresh
+    requires: commonFields = yes
+    requires: modeValid = yes
+    ensures: item.stage = posted
+    ensures: item.commonFields = commonFields
+    ensures: item.modeValid = modeValid
+    ensures: item.pending = item.pending
+    ensures: item.referenced = item.referenced
+    ensures: item.compatible = item.compatible
+}
+rule Hold {
+    when: Hold(commonFields, modeValid, pending)
+    requires: item.stage = fresh
+    requires: commonFields = yes
+    requires: modeValid = yes
+    requires: pending = yes
+    ensures: item.stage = reserved
+    ensures: item.commonFields = commonFields
+    ensures: item.modeValid = modeValid
+    ensures: item.pending = pending
+    ensures: item.referenced = item.referenced
+    ensures: item.compatible = item.compatible
+}
+rule Settle {
+    when: Settle(referenced, compatible)
+    requires: item.stage = reserved
+    requires: referenced = yes
+    requires: compatible = yes
+    ensures: item.stage = completed
+    ensures: item.commonFields = item.commonFields
+    ensures: item.modeValid = item.modeValid
+    ensures: item.pending = item.pending
+    ensures: item.referenced = referenced
+    ensures: item.compatible = compatible
+}
+invariant OneMode {
+    item.stage = fresh or (item.commonFields = yes and item.modeValid = yes)
+}
+invariant NoOrphan {
+    item.stage != completed or (item.pending = yes and item.referenced = yes and item.compatible = yes)
+}
+invariant Held {
+    item.stage != reserved or item.pending = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.commonFields
+        view.modeValid
+        view.pending
+        view.referenced
+        view.compatible
+    provides:
+        Immediate(commonFields: Flag, modeValid: Flag)
+        Hold(commonFields: Flag, modeValid: Flag, pending: Flag)
+        Settle(referenced: Flag, compatible: Flag)
+}

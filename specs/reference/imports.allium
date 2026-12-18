@@ -1,0 +1,56 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | ordered | inserted }
+entity Lesson {
+    stage: Stage
+    historical: Flag
+    homogeneous: Flag
+    increasing: Flag
+    postdates: Flag
+    noTimeout: Flag
+}
+given { item: Lesson }
+rule Start {
+    when: Start(historical, homogeneous)
+    requires: item.stage = empty
+    requires: historical = yes
+    requires: homogeneous = yes
+    ensures: item.stage = ordered
+    ensures: item.historical = historical
+    ensures: item.homogeneous = homogeneous
+    ensures: item.increasing = item.increasing
+    ensures: item.postdates = item.postdates
+    ensures: item.noTimeout = item.noTimeout
+}
+rule Append {
+    when: Append(increasing, postdates, noTimeout)
+    requires: item.stage = ordered
+    requires: increasing = yes
+    requires: postdates = yes
+    requires: noTimeout = yes
+    ensures: item.stage = inserted
+    ensures: item.historical = item.historical
+    ensures: item.homogeneous = item.homogeneous
+    ensures: item.increasing = increasing
+    ensures: item.postdates = postdates
+    ensures: item.noTimeout = noTimeout
+}
+invariant PastOnly {
+    item.stage = empty or (item.historical = yes and item.homogeneous = yes)
+}
+invariant Ordering {
+    item.stage != inserted or (item.increasing = yes and item.postdates = yes and item.noTimeout = yes)
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.historical
+        view.homogeneous
+        view.increasing
+        view.postdates
+        view.noTimeout
+    provides:
+        Start(historical: Flag, homogeneous: Flag)
+        Append(increasing: Flag, postdates: Flag, noTimeout: Flag)
+}

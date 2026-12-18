@@ -1,0 +1,644 @@
+[
+  {
+    "topics": [
+      "account"
+    ],
+    "model": "account-flags",
+    "rule": "Open",
+    "from": "absent",
+    "to": "active",
+    "inputs": [
+      "validFields",
+      "compatibleLimits"
+    ]
+  },
+  {
+    "topics": [
+      "account"
+    ],
+    "model": "account-flags",
+    "rule": "LockAtCreation",
+    "from": "absent",
+    "to": "locked",
+    "inputs": [
+      "validFields",
+      "compatibleLimits",
+      "initiallyClosed"
+    ]
+  },
+  {
+    "topics": [
+      "account"
+    ],
+    "model": "account-flags",
+    "rule": "Write",
+    "from": "active",
+    "to": "changed",
+    "inputs": [
+      "withinLimit"
+    ]
+  },
+  {
+    "topics": [
+      "linked-events"
+    ],
+    "model": "chains",
+    "rule": "Begin",
+    "from": "empty",
+    "to": "staged",
+    "inputs": [
+      "linked"
+    ]
+  },
+  {
+    "topics": [
+      "linked-events"
+    ],
+    "model": "chains",
+    "rule": "Commit",
+    "from": "staged",
+    "to": "applied",
+    "inputs": [
+      "terminated",
+      "allValid"
+    ]
+  },
+  {
+    "topics": [
+      "linked-events"
+    ],
+    "model": "chains",
+    "rule": "Abort",
+    "from": "staged",
+    "to": "rolledBack",
+    "inputs": [
+      "failed"
+    ]
+  },
+  {
+    "topics": [
+      "linked-events"
+    ],
+    "model": "chains",
+    "rule": "Next",
+    "from": "applied",
+    "to": "independent",
+    "inputs": [
+      "newChain"
+    ]
+  },
+  {
+    "topics": [
+      "transfer"
+    ],
+    "model": "modes",
+    "rule": "Immediate",
+    "from": "fresh",
+    "to": "posted",
+    "inputs": [
+      "commonFields",
+      "modeValid"
+    ]
+  },
+  {
+    "topics": [
+      "transfer"
+    ],
+    "model": "modes",
+    "rule": "Hold",
+    "from": "fresh",
+    "to": "reserved",
+    "inputs": [
+      "commonFields",
+      "modeValid",
+      "pending"
+    ]
+  },
+  {
+    "topics": [
+      "transfer"
+    ],
+    "model": "modes",
+    "rule": "Settle",
+    "from": "reserved",
+    "to": "completed",
+    "inputs": [
+      "referenced",
+      "compatible"
+    ]
+  },
+  {
+    "topics": [
+      "close-account"
+    ],
+    "model": "closing",
+    "rule": "Close",
+    "from": "open",
+    "to": "closed",
+    "inputs": [
+      "pending",
+      "selected"
+    ]
+  },
+  {
+    "topics": [
+      "close-account"
+    ],
+    "model": "closing",
+    "rule": "Reopen",
+    "from": "closed",
+    "to": "reopened",
+    "inputs": [
+      "matchingVoid"
+    ]
+  },
+  {
+    "topics": [
+      "close-account"
+    ],
+    "model": "closing",
+    "rule": "RejectPost",
+    "from": "closed",
+    "to": "refused",
+    "inputs": [
+      "alreadyClosed"
+    ]
+  },
+  {
+    "topics": [
+      "close-account"
+    ],
+    "model": "closing",
+    "rule": "UndoAfterRefusal",
+    "from": "refused",
+    "to": "reopened",
+    "inputs": [
+      "matchingVoid"
+    ]
+  },
+  {
+    "topics": [
+      "close-account"
+    ],
+    "model": "closing",
+    "rule": "Resume",
+    "from": "reopened",
+    "to": "usable",
+    "inputs": [
+      "allowed"
+    ]
+  },
+  {
+    "topics": [
+      "account",
+      "transfer"
+    ],
+    "model": "imports",
+    "rule": "Start",
+    "from": "empty",
+    "to": "ordered",
+    "inputs": [
+      "historical",
+      "homogeneous"
+    ]
+  },
+  {
+    "topics": [
+      "account",
+      "transfer"
+    ],
+    "model": "imports",
+    "rule": "Append",
+    "from": "ordered",
+    "to": "inserted",
+    "inputs": [
+      "increasing",
+      "postdates",
+      "noTimeout"
+    ]
+  },
+  {
+    "topics": [
+      "balance-invariant-transfers"
+    ],
+    "model": "capacity",
+    "rule": "Cap",
+    "from": "ready",
+    "to": "computed",
+    "inputs": [
+      "sideSelected",
+      "bounded"
+    ]
+  },
+  {
+    "topics": [
+      "balance-bounds"
+    ],
+    "model": "capacity",
+    "rule": "Accept",
+    "from": "computed",
+    "to": "recorded",
+    "inputs": [
+      "noOverflow",
+      "sideFits"
+    ]
+  },
+  {
+    "topics": [
+      "balance-conditional-transfers"
+    ],
+    "model": "capacity",
+    "rule": "Restore",
+    "from": "recorded",
+    "to": "restored",
+    "inputs": [
+      "controlBalanced"
+    ]
+  },
+  {
+    "topics": [
+      "currency-exchange"
+    ],
+    "model": "exchange",
+    "rule": "Quote",
+    "from": "new",
+    "to": "priced",
+    "inputs": [
+      "rateBound",
+      "unitsBound"
+    ]
+  },
+  {
+    "topics": [
+      "currency-exchange"
+    ],
+    "model": "exchange",
+    "rule": "Execute",
+    "from": "priced",
+    "to": "exchanged",
+    "inputs": [
+      "linked",
+      "funded",
+      "feeBound"
+    ]
+  },
+  {
+    "topics": [
+      "correcting-transfers"
+    ],
+    "model": "returns",
+    "rule": "Bind",
+    "from": "fresh",
+    "to": "referenced",
+    "inputs": [
+      "originalExists",
+      "reversedPair"
+    ]
+  },
+  {
+    "topics": [
+      "correcting-transfers"
+    ],
+    "model": "returns",
+    "rule": "Refund",
+    "from": "referenced",
+    "to": "returned",
+    "inputs": [
+      "uniqueIntent",
+      "withinRemainder"
+    ]
+  },
+  {
+    "topics": [
+      "correcting-transfers"
+    ],
+    "model": "returns",
+    "rule": "Retry",
+    "from": "returned",
+    "to": "unchanged",
+    "inputs": [
+      "identical"
+    ]
+  },
+  {
+    "topics": [
+      "multi-debit-credit-transfers"
+    ],
+    "model": "split",
+    "rule": "Prepare",
+    "from": "fresh",
+    "to": "staged",
+    "inputs": [
+      "oneUnit",
+      "matchingTotals"
+    ]
+  },
+  {
+    "topics": [
+      "multi-debit-credit-transfers"
+    ],
+    "model": "split",
+    "rule": "Apply",
+    "from": "staged",
+    "to": "committed",
+    "inputs": [
+      "linked",
+      "complete"
+    ]
+  },
+  {
+    "topics": [
+      "account-filter"
+    ],
+    "model": "history",
+    "rule": "Select",
+    "from": "idle",
+    "to": "filtered",
+    "inputs": [
+      "validRange",
+      "side",
+      "limit"
+    ]
+  },
+  {
+    "topics": [
+      "get_account_transfers"
+    ],
+    "model": "history",
+    "rule": "Read",
+    "from": "filtered",
+    "to": "records",
+    "inputs": [
+      "predicates"
+    ]
+  },
+  {
+    "topics": [
+      "get_account_balances"
+    ],
+    "model": "history",
+    "rule": "Balances",
+    "from": "records",
+    "to": "snapshots",
+    "inputs": [
+      "retained"
+    ]
+  },
+  {
+    "topics": [
+      "query-filter"
+    ],
+    "model": "queries",
+    "rule": "Search",
+    "from": "start",
+    "to": "matches",
+    "inputs": [
+      "validWindow",
+      "intersection"
+    ]
+  },
+  {
+    "topics": [
+      "query_accounts"
+    ],
+    "model": "queries",
+    "rule": "Forward",
+    "from": "matches",
+    "to": "later",
+    "inputs": [
+      "ordered",
+      "afterCursor"
+    ]
+  },
+  {
+    "topics": [
+      "query_transfers"
+    ],
+    "model": "queries",
+    "rule": "Reverse",
+    "from": "matches",
+    "to": "earlier",
+    "inputs": [
+      "ordered",
+      "beforeCursor"
+    ]
+  },
+  {
+    "topics": [
+      "lookup_accounts",
+      "lookup_transfers"
+    ],
+    "model": "lookup",
+    "rule": "Find",
+    "from": "requested",
+    "to": "present",
+    "inputs": [
+      "sameId",
+      "stored"
+    ]
+  },
+  {
+    "topics": [
+      "lookup_accounts",
+      "lookup_transfers"
+    ],
+    "model": "lookup",
+    "rule": "Omit",
+    "from": "requested",
+    "to": "missing",
+    "inputs": [
+      "absent"
+    ]
+  },
+  {
+    "topics": [
+      "lookup_accounts",
+      "lookup_transfers"
+    ],
+    "model": "lookup",
+    "rule": "Verify",
+    "from": "present",
+    "to": "matched",
+    "inputs": [
+      "sameFields"
+    ]
+  },
+  {
+    "topics": [
+      "create_accounts",
+      "create_transfers"
+    ],
+    "model": "outcomes",
+    "rule": "Created",
+    "from": "submitted",
+    "to": "committed",
+    "inputs": [
+      "success"
+    ]
+  },
+  {
+    "topics": [
+      "create_accounts",
+      "create_transfers"
+    ],
+    "model": "outcomes",
+    "rule": "Exists",
+    "from": "submitted",
+    "to": "reused",
+    "inputs": [
+      "existing",
+      "equal"
+    ]
+  },
+  {
+    "topics": [
+      "create_accounts",
+      "create_transfers"
+    ],
+    "model": "outcomes",
+    "rule": "Conflict",
+    "from": "submitted",
+    "to": "blocked",
+    "inputs": [
+      "mismatch"
+    ]
+  },
+  {
+    "topics": [
+      "create_accounts",
+      "create_transfers"
+    ],
+    "model": "outcomes",
+    "rule": "Error",
+    "from": "submitted",
+    "to": "refused",
+    "inputs": [
+      "rejected"
+    ]
+  },
+  {
+    "topics": [
+      "sessions"
+    ],
+    "model": "sessions",
+    "rule": "Dispatch",
+    "from": "idle",
+    "to": "inflight",
+    "inputs": [
+      "registered"
+    ]
+  },
+  {
+    "topics": [
+      "sessions"
+    ],
+    "model": "sessions",
+    "rule": "Reply",
+    "from": "inflight",
+    "to": "complete",
+    "inputs": [
+      "correlated"
+    ]
+  },
+  {
+    "topics": [
+      "sessions"
+    ],
+    "model": "sessions",
+    "rule": "Lose",
+    "from": "inflight",
+    "to": "uncertain",
+    "inputs": [
+      "disconnected"
+    ]
+  },
+  {
+    "topics": [
+      "reliable-transaction-submission"
+    ],
+    "model": "sessions",
+    "rule": "Recover",
+    "from": "uncertain",
+    "to": "reconciled",
+    "inputs": [
+      "originalId",
+      "verified"
+    ]
+  },
+  {
+    "topics": [
+      "time"
+    ],
+    "model": "time",
+    "rule": "Reserve",
+    "from": "fresh",
+    "to": "live",
+    "inputs": [
+      "fitsClock",
+      "assigned"
+    ]
+  },
+  {
+    "topics": [
+      "two-phase-transfers"
+    ],
+    "model": "time",
+    "rule": "Expire",
+    "from": "live",
+    "to": "released",
+    "inputs": [
+      "expiredObserved"
+    ]
+  },
+  {
+    "topics": [
+      "two-phase-transfers"
+    ],
+    "model": "time",
+    "rule": "Capture",
+    "from": "live",
+    "to": "posted",
+    "inputs": [
+      "beforeDeadline",
+      "withinAmount"
+    ]
+  },
+  {
+    "topics": [
+      "rate-limiting"
+    ],
+    "model": "limits",
+    "rule": "Admit",
+    "from": "ready",
+    "to": "held",
+    "inputs": [
+      "slotsFit",
+      "bytesFit"
+    ]
+  },
+  {
+    "topics": [
+      "rate-limiting"
+    ],
+    "model": "limits",
+    "rule": "Charge",
+    "from": "held",
+    "to": "paid",
+    "inputs": [
+      "spendFits",
+      "linked"
+    ]
+  },
+  {
+    "topics": [
+      "rate-limiting"
+    ],
+    "model": "limits",
+    "rule": "Release",
+    "from": "held",
+    "to": "reusable",
+    "inputs": [
+      "expired"
+    ]
+  }
+]

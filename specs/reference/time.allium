@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | live | released | posted }
+entity Lesson {
+    stage: Stage
+    fitsClock: Flag
+    assigned: Flag
+    expiredObserved: Flag
+    beforeDeadline: Flag
+    withinAmount: Flag
+}
+given { item: Lesson }
+rule Reserve {
+    when: Reserve(fitsClock, assigned)
+    requires: item.stage = fresh
+    requires: fitsClock = yes
+    requires: assigned = yes
+    ensures: item.stage = live
+    ensures: item.fitsClock = fitsClock
+    ensures: item.assigned = assigned
+    ensures: item.expiredObserved = item.expiredObserved
+    ensures: item.beforeDeadline = item.beforeDeadline
+    ensures: item.withinAmount = item.withinAmount
+}
+rule Expire {
+    when: Expire(expiredObserved)
+    requires: item.stage = live
+    requires: expiredObserved = yes
+    ensures: item.stage = released
+    ensures: item.fitsClock = item.fitsClock
+    ensures: item.assigned = item.assigned
+    ensures: item.expiredObserved = expiredObserved
+    ensures: item.beforeDeadline = item.beforeDeadline
+    ensures: item.withinAmount = item.withinAmount
+}
+rule Capture {
+    when: Capture(beforeDeadline, withinAmount)
+    requires: item.stage = live
+    requires: beforeDeadline = yes
+    requires: withinAmount = yes
+    ensures: item.stage = posted
+    ensures: item.fitsClock = item.fitsClock
+    ensures: item.assigned = item.assigned
+    ensures: item.expiredObserved = item.expiredObserved
+    ensures: item.beforeDeadline = beforeDeadline
+    ensures: item.withinAmount = withinAmount
+}
+invariant ValidClock {
+    item.stage = fresh or (item.fitsClock = yes and item.assigned = yes)
+}
+invariant NoClientExpiry {
+    item.stage != released or item.expiredObserved = yes
+}
+invariant LiveCapture {
+    item.stage != posted or (item.beforeDeadline = yes and item.withinAmount = yes)
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.fitsClock
+        view.assigned
+        view.expiredObserved
+        view.beforeDeadline
+        view.withinAmount
+    provides:
+        Reserve(fitsClock: Flag, assigned: Flag)
+        Expire(expiredObserved: Flag)
+        Capture(beforeDeadline: Flag, withinAmount: Flag)
+}

@@ -1,0 +1,64 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { requested | present | missing | matched }
+entity Lesson {
+    stage: Stage
+    sameId: Flag
+    stored: Flag
+    absent: Flag
+    sameFields: Flag
+}
+given { item: Lesson }
+rule Find {
+    when: Find(sameId, stored)
+    requires: item.stage = requested
+    requires: sameId = yes
+    requires: stored = yes
+    ensures: item.stage = present
+    ensures: item.sameId = sameId
+    ensures: item.stored = stored
+    ensures: item.absent = item.absent
+    ensures: item.sameFields = item.sameFields
+}
+rule Omit {
+    when: Omit(absent)
+    requires: item.stage = requested
+    requires: absent = yes
+    ensures: item.stage = missing
+    ensures: item.sameId = item.sameId
+    ensures: item.stored = item.stored
+    ensures: item.absent = absent
+    ensures: item.sameFields = item.sameFields
+}
+rule Verify {
+    when: Verify(sameFields)
+    requires: item.stage = present
+    requires: sameFields = yes
+    ensures: item.stage = matched
+    ensures: item.sameId = item.sameId
+    ensures: item.stored = item.stored
+    ensures: item.absent = item.absent
+    ensures: item.sameFields = sameFields
+}
+invariant NoFabrication {
+    (item.stage != present and item.stage != matched) or (item.sameId = yes and item.stored = yes)
+}
+invariant NoPlaceholder {
+    item.stage != missing or item.absent = yes
+}
+invariant BoundPayload {
+    item.stage != matched or item.sameFields = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.sameId
+        view.stored
+        view.absent
+        view.sameFields
+    provides:
+        Find(sameId: Flag, stored: Flag)
+        Omit(absent: Flag)
+        Verify(sameFields: Flag)
+}

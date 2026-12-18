@@ -1,0 +1,386 @@
+{
+  "create_accounts": {
+    "created": {
+      "name": "AccountCreated",
+      "value": 4294967295
+    },
+    "linked_event_failed": {
+      "name": "AccountLinkedEventFailed",
+      "value": 1
+    },
+    "linked_event_chain_open": {
+      "name": "AccountLinkedEventChainOpen",
+      "value": 2
+    },
+    "imported_event_expected": {
+      "name": "AccountImportedEventExpected",
+      "value": 22
+    },
+    "imported_event_not_expected": {
+      "name": "AccountImportedEventNotExpected",
+      "value": 23
+    },
+    "timestamp_must_be_zero": {
+      "name": "AccountTimestampMustBeZero",
+      "value": 3
+    },
+    "imported_event_timestamp_out_of_range": {
+      "name": "AccountImportedEventTimestampOutOfRange",
+      "value": 24
+    },
+    "imported_event_timestamp_must_not_advance": {
+      "name": "AccountImportedEventTimestampMustNotAdvance",
+      "value": 25
+    },
+    "reserved_field": {
+      "name": "AccountReservedField",
+      "value": 4
+    },
+    "reserved_flag": {
+      "name": "AccountReservedFlag",
+      "value": 5
+    },
+    "id_must_not_be_zero": {
+      "name": "AccountIDMustNotBeZero",
+      "value": 6
+    },
+    "id_must_not_be_int_max": {
+      "name": "AccountIDMustNotBeIntMax",
+      "value": 7
+    },
+    "exists_with_different_flags": {
+      "name": "AccountExistsWithDifferentFlags",
+      "value": 15
+    },
+    "exists_with_different_user_data_128": {
+      "name": "AccountExistsWithDifferentUserData128",
+      "value": 16
+    },
+    "exists_with_different_user_data_64": {
+      "name": "AccountExistsWithDifferentUserData64",
+      "value": 17
+    },
+    "exists_with_different_user_data_32": {
+      "name": "AccountExistsWithDifferentUserData32",
+      "value": 18
+    },
+    "exists_with_different_ledger": {
+      "name": "AccountExistsWithDifferentLedger",
+      "value": 19
+    },
+    "exists_with_different_code": {
+      "name": "AccountExistsWithDifferentCode",
+      "value": 20
+    },
+    "exists": {
+      "name": "AccountExists",
+      "value": 21
+    },
+    "flags_are_mutually_exclusive": {
+      "name": "AccountFlagsAreMutuallyExclusive",
+      "value": 8
+    },
+    "debits_pending_must_be_zero": {
+      "name": "AccountDebitsPendingMustBeZero",
+      "value": 9
+    },
+    "debits_posted_must_be_zero": {
+      "name": "AccountDebitsPostedMustBeZero",
+      "value": 10
+    },
+    "credits_pending_must_be_zero": {
+      "name": "AccountCreditsPendingMustBeZero",
+      "value": 11
+    },
+    "credits_posted_must_be_zero": {
+      "name": "AccountCreditsPostedMustBeZero",
+      "value": 12
+    },
+    "ledger_must_not_be_zero": {
+      "name": "AccountLedgerMustNotBeZero",
+      "value": 13
+    },
+    "code_must_not_be_zero": {
+      "name": "AccountCodeMustNotBeZero",
+      "value": 14
+    },
+    "imported_event_timestamp_must_not_regress": {
+      "name": "AccountImportedEventTimestampMustNotRegress",
+      "value": 26
+    }
+  },
+  "create_transfers": {
+    "created": {
+      "name": "TransferCreated",
+      "value": 4294967295
+    },
+    "linked_event_failed": {
+      "name": "TransferLinkedEventFailed",
+      "value": 1
+    },
+    "linked_event_chain_open": {
+      "name": "TransferLinkedEventChainOpen",
+      "value": 2
+    },
+    "imported_event_expected": {
+      "name": "TransferImportedEventExpected",
+      "value": 56
+    },
+    "imported_event_not_expected": {
+      "name": "TransferImportedEventNotExpected",
+      "value": 57
+    },
+    "timestamp_must_be_zero": {
+      "name": "TransferTimestampMustBeZero",
+      "value": 3
+    },
+    "imported_event_timestamp_out_of_range": {
+      "name": "TransferImportedEventTimestampOutOfRange",
+      "value": 58
+    },
+    "imported_event_timestamp_must_not_advance": {
+      "name": "TransferImportedEventTimestampMustNotAdvance",
+      "value": 59
+    },
+    "reserved_flag": {
+      "name": "TransferReservedFlag",
+      "value": 4
+    },
+    "id_must_not_be_zero": {
+      "name": "TransferIDMustNotBeZero",
+      "value": 5
+    },
+    "id_must_not_be_int_max": {
+      "name": "TransferIDMustNotBeIntMax",
+      "value": 6
+    },
+    "exists_with_different_flags": {
+      "name": "TransferExistsWithDifferentFlags",
+      "value": 36
+    },
+    "exists_with_different_pending_id": {
+      "name": "TransferExistsWithDifferentPendingID",
+      "value": 40
+    },
+    "exists_with_different_timeout": {
+      "name": "TransferExistsWithDifferentTimeout",
+      "value": 44
+    },
+    "exists_with_different_debit_account_id": {
+      "name": "TransferExistsWithDifferentDebitAccountID",
+      "value": 37
+    },
+    "exists_with_different_credit_account_id": {
+      "name": "TransferExistsWithDifferentCreditAccountID",
+      "value": 38
+    },
+    "exists_with_different_amount": {
+      "name": "TransferExistsWithDifferentAmount",
+      "value": 39
+    },
+    "exists_with_different_user_data_128": {
+      "name": "TransferExistsWithDifferentUserData128",
+      "value": 41
+    },
+    "exists_with_different_user_data_64": {
+      "name": "TransferExistsWithDifferentUserData64",
+      "value": 42
+    },
+    "exists_with_different_user_data_32": {
+      "name": "TransferExistsWithDifferentUserData32",
+      "value": 43
+    },
+    "exists_with_different_ledger": {
+      "name": "TransferExistsWithDifferentLedger",
+      "value": 67
+    },
+    "exists_with_different_code": {
+      "name": "TransferExistsWithDifferentCode",
+      "value": 45
+    },
+    "exists": {
+      "name": "TransferExists",
+      "value": 46
+    },
+    "id_already_failed": {
+      "name": "TransferIDAlreadyFailed",
+      "value": 68
+    },
+    "flags_are_mutually_exclusive": {
+      "name": "TransferFlagsAreMutuallyExclusive",
+      "value": 7
+    },
+    "debit_account_id_must_not_be_zero": {
+      "name": "TransferDebitAccountIDMustNotBeZero",
+      "value": 8
+    },
+    "debit_account_id_must_not_be_int_max": {
+      "name": "TransferDebitAccountIDMustNotBeIntMax",
+      "value": 9
+    },
+    "credit_account_id_must_not_be_zero": {
+      "name": "TransferCreditAccountIDMustNotBeZero",
+      "value": 10
+    },
+    "credit_account_id_must_not_be_int_max": {
+      "name": "TransferCreditAccountIDMustNotBeIntMax",
+      "value": 11
+    },
+    "accounts_must_be_different": {
+      "name": "TransferAccountsMustBeDifferent",
+      "value": 12
+    },
+    "pending_id_must_be_zero": {
+      "name": "TransferPendingIDMustBeZero",
+      "value": 13
+    },
+    "pending_id_must_not_be_zero": {
+      "name": "TransferPendingIDMustNotBeZero",
+      "value": 14
+    },
+    "pending_id_must_not_be_int_max": {
+      "name": "TransferPendingIDMustNotBeIntMax",
+      "value": 15
+    },
+    "pending_id_must_be_different": {
+      "name": "TransferPendingIDMustBeDifferent",
+      "value": 16
+    },
+    "timeout_reserved_for_pending_transfer": {
+      "name": "TransferTimeoutReservedForPendingTransfer",
+      "value": 17
+    },
+    "closing_transfer_must_be_pending": {
+      "name": "TransferClosingTransferMustBePending",
+      "value": 64
+    },
+    "ledger_must_not_be_zero": {
+      "name": "TransferLedgerMustNotBeZero",
+      "value": 19
+    },
+    "code_must_not_be_zero": {
+      "name": "TransferCodeMustNotBeZero",
+      "value": 20
+    },
+    "debit_account_not_found": {
+      "name": "TransferDebitAccountNotFound",
+      "value": 21
+    },
+    "credit_account_not_found": {
+      "name": "TransferCreditAccountNotFound",
+      "value": 22
+    },
+    "accounts_must_have_the_same_ledger": {
+      "name": "TransferAccountsMustHaveTheSameLedger",
+      "value": 23
+    },
+    "transfer_must_have_the_same_ledger_as_accounts": {
+      "name": "TransferTransferMustHaveTheSameLedgerAsAccounts",
+      "value": 24
+    },
+    "pending_transfer_not_found": {
+      "name": "TransferPendingTransferNotFound",
+      "value": 25
+    },
+    "pending_transfer_not_pending": {
+      "name": "TransferPendingTransferNotPending",
+      "value": 26
+    },
+    "pending_transfer_has_different_debit_account_id": {
+      "name": "TransferPendingTransferHasDifferentDebitAccountID",
+      "value": 27
+    },
+    "pending_transfer_has_different_credit_account_id": {
+      "name": "TransferPendingTransferHasDifferentCreditAccountID",
+      "value": 28
+    },
+    "pending_transfer_has_different_ledger": {
+      "name": "TransferPendingTransferHasDifferentLedger",
+      "value": 29
+    },
+    "pending_transfer_has_different_code": {
+      "name": "TransferPendingTransferHasDifferentCode",
+      "value": 30
+    },
+    "exceeds_pending_transfer_amount": {
+      "name": "TransferExceedsPendingTransferAmount",
+      "value": 31
+    },
+    "pending_transfer_has_different_amount": {
+      "name": "TransferPendingTransferHasDifferentAmount",
+      "value": 32
+    },
+    "pending_transfer_already_posted": {
+      "name": "TransferPendingTransferAlreadyPosted",
+      "value": 33
+    },
+    "pending_transfer_already_voided": {
+      "name": "TransferPendingTransferAlreadyVoided",
+      "value": 34
+    },
+    "pending_transfer_expired": {
+      "name": "TransferPendingTransferExpired",
+      "value": 35
+    },
+    "imported_event_timestamp_must_not_regress": {
+      "name": "TransferImportedEventTimestampMustNotRegress",
+      "value": 60
+    },
+    "imported_event_timestamp_must_postdate_debit_account": {
+      "name": "TransferImportedEventTimestampMustPostdateDebitAccount",
+      "value": 61
+    },
+    "imported_event_timestamp_must_postdate_credit_account": {
+      "name": "TransferImportedEventTimestampMustPostdateCreditAccount",
+      "value": 62
+    },
+    "imported_event_timeout_must_be_zero": {
+      "name": "TransferImportedEventTimeoutMustBeZero",
+      "value": 63
+    },
+    "debit_account_already_closed": {
+      "name": "TransferDebitAccountAlreadyClosed",
+      "value": 65
+    },
+    "credit_account_already_closed": {
+      "name": "TransferCreditAccountAlreadyClosed",
+      "value": 66
+    },
+    "overflows_debits_pending": {
+      "name": "TransferOverflowsDebitsPending",
+      "value": 47
+    },
+    "overflows_credits_pending": {
+      "name": "TransferOverflowsCreditsPending",
+      "value": 48
+    },
+    "overflows_debits_posted": {
+      "name": "TransferOverflowsDebitsPosted",
+      "value": 49
+    },
+    "overflows_credits_posted": {
+      "name": "TransferOverflowsCreditsPosted",
+      "value": 50
+    },
+    "overflows_debits": {
+      "name": "TransferOverflowsDebits",
+      "value": 51
+    },
+    "overflows_credits": {
+      "name": "TransferOverflowsCredits",
+      "value": 52
+    },
+    "overflows_timeout": {
+      "name": "TransferOverflowsTimeout",
+      "value": 53
+    },
+    "exceeds_credits": {
+      "name": "TransferExceedsCredits",
+      "value": 54
+    },
+    "exceeds_debits": {
+      "name": "TransferExceedsDebits",
+      "value": 55
+    }
+  }
+}

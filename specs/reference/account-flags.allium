@@ -1,0 +1,66 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { absent | active | locked | changed }
+entity Lesson {
+    stage: Stage
+    validFields: Flag
+    compatibleLimits: Flag
+    initiallyClosed: Flag
+    withinLimit: Flag
+}
+given { item: Lesson }
+rule Open {
+    when: Open(validFields, compatibleLimits)
+    requires: item.stage = absent
+    requires: validFields = yes
+    requires: compatibleLimits = yes
+    ensures: item.stage = active
+    ensures: item.validFields = validFields
+    ensures: item.compatibleLimits = compatibleLimits
+    ensures: item.initiallyClosed = item.initiallyClosed
+    ensures: item.withinLimit = item.withinLimit
+}
+rule LockAtCreation {
+    when: LockAtCreation(validFields, compatibleLimits, initiallyClosed)
+    requires: item.stage = absent
+    requires: validFields = yes
+    requires: compatibleLimits = yes
+    requires: initiallyClosed = yes
+    ensures: item.stage = locked
+    ensures: item.validFields = validFields
+    ensures: item.compatibleLimits = compatibleLimits
+    ensures: item.initiallyClosed = initiallyClosed
+    ensures: item.withinLimit = item.withinLimit
+}
+rule Write {
+    when: Write(withinLimit)
+    requires: item.stage = active
+    requires: withinLimit = yes
+    ensures: item.stage = changed
+    ensures: item.validFields = item.validFields
+    ensures: item.compatibleLimits = item.compatibleLimits
+    ensures: item.initiallyClosed = item.initiallyClosed
+    ensures: item.withinLimit = withinLimit
+}
+invariant ValidAccount {
+    item.stage = absent or (item.validFields = yes and item.compatibleLimits = yes)
+}
+invariant NoLockedWrite {
+    item.stage != changed or item.withinLimit = yes
+}
+invariant ExplicitLock {
+    item.stage != locked or item.initiallyClosed = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.validFields
+        view.compatibleLimits
+        view.initiallyClosed
+        view.withinLimit
+    provides:
+        Open(validFields: Flag, compatibleLimits: Flag)
+        LockAtCreation(validFields: Flag, compatibleLimits: Flag, initiallyClosed: Flag)
+        Write(withinLimit: Flag)
+}

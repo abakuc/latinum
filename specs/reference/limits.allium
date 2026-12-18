@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { ready | held | paid | reusable }
+entity Lesson {
+    stage: Stage
+    slotsFit: Flag
+    bytesFit: Flag
+    spendFits: Flag
+    linked: Flag
+    expired: Flag
+}
+given { item: Lesson }
+rule Admit {
+    when: Admit(slotsFit, bytesFit)
+    requires: item.stage = ready
+    requires: slotsFit = yes
+    requires: bytesFit = yes
+    ensures: item.stage = held
+    ensures: item.slotsFit = slotsFit
+    ensures: item.bytesFit = bytesFit
+    ensures: item.spendFits = item.spendFits
+    ensures: item.linked = item.linked
+    ensures: item.expired = item.expired
+}
+rule Charge {
+    when: Charge(spendFits, linked)
+    requires: item.stage = held
+    requires: spendFits = yes
+    requires: linked = yes
+    ensures: item.stage = paid
+    ensures: item.slotsFit = item.slotsFit
+    ensures: item.bytesFit = item.bytesFit
+    ensures: item.spendFits = spendFits
+    ensures: item.linked = linked
+    ensures: item.expired = item.expired
+}
+rule Release {
+    when: Release(expired)
+    requires: item.stage = held
+    requires: expired = yes
+    ensures: item.stage = reusable
+    ensures: item.slotsFit = item.slotsFit
+    ensures: item.bytesFit = item.bytesFit
+    ensures: item.spendFits = item.spendFits
+    ensures: item.linked = item.linked
+    ensures: item.expired = expired
+}
+invariant Capacity {
+    item.stage = ready or (item.slotsFit = yes and item.bytesFit = yes)
+}
+invariant CoupledPayment {
+    item.stage != paid or (item.spendFits = yes and item.linked = yes)
+}
+invariant NoEarlyReuse {
+    item.stage != reusable or item.expired = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.slotsFit
+        view.bytesFit
+        view.spendFits
+        view.linked
+        view.expired
+    provides:
+        Admit(slotsFit: Flag, bytesFit: Flag)
+        Charge(spendFits: Flag, linked: Flag)
+        Release(expired: Flag)
+}

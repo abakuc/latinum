@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { ready | computed | recorded | restored }
+entity Lesson {
+    stage: Stage
+    sideSelected: Flag
+    bounded: Flag
+    noOverflow: Flag
+    sideFits: Flag
+    controlBalanced: Flag
+}
+given { item: Lesson }
+rule Cap {
+    when: Cap(sideSelected, bounded)
+    requires: item.stage = ready
+    requires: sideSelected = yes
+    requires: bounded = yes
+    ensures: item.stage = computed
+    ensures: item.sideSelected = sideSelected
+    ensures: item.bounded = bounded
+    ensures: item.noOverflow = item.noOverflow
+    ensures: item.sideFits = item.sideFits
+    ensures: item.controlBalanced = item.controlBalanced
+}
+rule Accept {
+    when: Accept(noOverflow, sideFits)
+    requires: item.stage = computed
+    requires: noOverflow = yes
+    requires: sideFits = yes
+    ensures: item.stage = recorded
+    ensures: item.sideSelected = item.sideSelected
+    ensures: item.bounded = item.bounded
+    ensures: item.noOverflow = noOverflow
+    ensures: item.sideFits = sideFits
+    ensures: item.controlBalanced = item.controlBalanced
+}
+rule Restore {
+    when: Restore(controlBalanced)
+    requires: item.stage = recorded
+    requires: controlBalanced = yes
+    ensures: item.stage = restored
+    ensures: item.sideSelected = item.sideSelected
+    ensures: item.bounded = item.bounded
+    ensures: item.noOverflow = item.noOverflow
+    ensures: item.sideFits = item.sideFits
+    ensures: item.controlBalanced = controlBalanced
+}
+invariant CapApplied {
+    item.stage = ready or (item.sideSelected = yes and item.bounded = yes)
+}
+invariant NoWrap {
+    (item.stage != recorded and item.stage != restored) or (item.noOverflow = yes and item.sideFits = yes)
+}
+invariant Restitution {
+    item.stage != restored or item.controlBalanced = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.sideSelected
+        view.bounded
+        view.noOverflow
+        view.sideFits
+        view.controlBalanced
+    provides:
+        Cap(sideSelected: Flag, bounded: Flag)
+        Accept(noOverflow: Flag, sideFits: Flag)
+        Restore(controlBalanced: Flag)
+}

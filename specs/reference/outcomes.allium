@@ -1,0 +1,84 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { submitted | committed | reused | blocked | refused }
+entity Lesson {
+    stage: Stage
+    success: Flag
+    existing: Flag
+    equal: Flag
+    mismatch: Flag
+    rejected: Flag
+}
+given { item: Lesson }
+rule Created {
+    when: Created(success)
+    requires: item.stage = submitted
+    requires: success = yes
+    ensures: item.stage = committed
+    ensures: item.success = success
+    ensures: item.existing = item.existing
+    ensures: item.equal = item.equal
+    ensures: item.mismatch = item.mismatch
+    ensures: item.rejected = item.rejected
+}
+rule Exists {
+    when: Exists(existing, equal)
+    requires: item.stage = submitted
+    requires: existing = yes
+    requires: equal = yes
+    ensures: item.stage = reused
+    ensures: item.success = item.success
+    ensures: item.existing = existing
+    ensures: item.equal = equal
+    ensures: item.mismatch = item.mismatch
+    ensures: item.rejected = item.rejected
+}
+rule Conflict {
+    when: Conflict(mismatch)
+    requires: item.stage = submitted
+    requires: mismatch = yes
+    ensures: item.stage = blocked
+    ensures: item.success = item.success
+    ensures: item.existing = item.existing
+    ensures: item.equal = item.equal
+    ensures: item.mismatch = mismatch
+    ensures: item.rejected = item.rejected
+}
+rule Error {
+    when: Error(rejected)
+    requires: item.stage = submitted
+    requires: rejected = yes
+    ensures: item.stage = refused
+    ensures: item.success = item.success
+    ensures: item.existing = item.existing
+    ensures: item.equal = item.equal
+    ensures: item.mismatch = item.mismatch
+    ensures: item.rejected = rejected
+}
+invariant Write {
+    item.stage != committed or item.success = yes
+}
+invariant ExactReplay {
+    item.stage != reused or (item.existing = yes and item.equal = yes)
+}
+invariant Different {
+    item.stage != blocked or item.mismatch = yes
+}
+invariant Refusal {
+    item.stage != refused or item.rejected = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.success
+        view.existing
+        view.equal
+        view.mismatch
+        view.rejected
+    provides:
+        Created(success: Flag)
+        Exists(existing: Flag, equal: Flag)
+        Conflict(mismatch: Flag)
+        Error(rejected: Flag)
+}

@@ -1,0 +1,51 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | staged | committed }
+entity Lesson {
+    stage: Stage
+    oneUnit: Flag
+    matchingTotals: Flag
+    linked: Flag
+    complete: Flag
+}
+given { item: Lesson }
+rule Prepare {
+    when: Prepare(oneUnit, matchingTotals)
+    requires: item.stage = fresh
+    requires: oneUnit = yes
+    requires: matchingTotals = yes
+    ensures: item.stage = staged
+    ensures: item.oneUnit = oneUnit
+    ensures: item.matchingTotals = matchingTotals
+    ensures: item.linked = item.linked
+    ensures: item.complete = item.complete
+}
+rule Apply {
+    when: Apply(linked, complete)
+    requires: item.stage = staged
+    requires: linked = yes
+    requires: complete = yes
+    ensures: item.stage = committed
+    ensures: item.oneUnit = item.oneUnit
+    ensures: item.matchingTotals = item.matchingTotals
+    ensures: item.linked = linked
+    ensures: item.complete = complete
+}
+invariant NoMixing {
+    item.stage = fresh or (item.oneUnit = yes and item.matchingTotals = yes)
+}
+invariant NoPartialEffect {
+    item.stage != committed or (item.linked = yes and item.complete = yes)
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.oneUnit
+        view.matchingTotals
+        view.linked
+        view.complete
+    provides:
+        Prepare(oneUnit: Flag, matchingTotals: Flag)
+        Apply(linked: Flag, complete: Flag)
+}
