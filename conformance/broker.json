@@ -1,0 +1,89 @@
+[
+  {
+    "topics": [
+      "oidc"
+    ],
+    "model": "login",
+    "rule": "Callback",
+    "from": "pending",
+    "to": "returned",
+    "inputs": [
+      "bound",
+      "unused"
+    ]
+  },
+  {
+    "topics": [
+      "oidc"
+    ],
+    "model": "login",
+    "rule": "Verify",
+    "from": "returned",
+    "to": "authenticated",
+    "inputs": [
+      "signedForClient",
+      "fresh"
+    ]
+  },
+  {
+    "topics": [
+      "oidc"
+    ],
+    "model": "login",
+    "rule": "Map",
+    "from": "authenticated",
+    "to": "mapped",
+    "inputs": [
+      "enrolled"
+    ]
+  },
+  {
+    "topics": [
+      "payment"
+    ],
+    "model": "decision",
+    "rule": "Record",
+    "from": "empty",
+    "to": "proposed",
+    "inputs": [
+      "sealed"
+    ]
+  },
+  {
+    "topics": [
+      "payment"
+    ],
+    "model": "decision",
+    "rule": "Release",
+    "from": "proposed",
+    "to": "released",
+    "inputs": [
+      "currentReview",
+      "atomic"
+    ]
+  },
+  {
+    "topics": [
+      "payment"
+    ],
+    "model": "decision",
+    "rule": "Refuse",
+    "from": "proposed",
+    "to": "stopped",
+    "inputs": [
+      "stoppedAtomically"
+    ]
+  },
+  {
+    "topics": [
+      "payment"
+    ],
+    "model": "decision",
+    "rule": "Observe",
+    "from": "released",
+    "to": "recovered",
+    "inputs": [
+      "exact"
+    ]
+  }
+]

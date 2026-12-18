@@ -1,0 +1,84 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | proposed | released | stopped | recovered }
+entity Broker {
+    stage: Stage
+    sealed: Flag
+    currentReview: Flag
+    atomic: Flag
+    stoppedAtomically: Flag
+    exact: Flag
+}
+given { item: Broker }
+rule Record {
+    when: Record(sealed)
+    requires: item.stage = empty
+    requires: sealed = yes
+    ensures: item.stage = proposed
+    ensures: item.sealed = sealed
+    ensures: item.currentReview = item.currentReview
+    ensures: item.atomic = item.atomic
+    ensures: item.stoppedAtomically = item.stoppedAtomically
+    ensures: item.exact = item.exact
+}
+rule Release {
+    when: Release(currentReview, atomic)
+    requires: item.stage = proposed
+    requires: currentReview = yes
+    requires: atomic = yes
+    ensures: item.stage = released
+    ensures: item.sealed = item.sealed
+    ensures: item.currentReview = currentReview
+    ensures: item.atomic = atomic
+    ensures: item.stoppedAtomically = item.stoppedAtomically
+    ensures: item.exact = item.exact
+}
+rule Refuse {
+    when: Refuse(stoppedAtomically)
+    requires: item.stage = proposed
+    requires: stoppedAtomically = yes
+    ensures: item.stage = stopped
+    ensures: item.sealed = item.sealed
+    ensures: item.currentReview = item.currentReview
+    ensures: item.atomic = item.atomic
+    ensures: item.stoppedAtomically = stoppedAtomically
+    ensures: item.exact = item.exact
+}
+rule Observe {
+    when: Observe(exact)
+    requires: item.stage = released
+    requires: exact = yes
+    ensures: item.stage = recovered
+    ensures: item.sealed = item.sealed
+    ensures: item.currentReview = item.currentReview
+    ensures: item.atomic = item.atomic
+    ensures: item.stoppedAtomically = item.stoppedAtomically
+    ensures: item.exact = exact
+}
+invariant Sealed {
+    item.stage = empty or item.sealed = yes
+}
+invariant NoBypass {
+    (item.stage != released and item.stage != recovered) or (item.currentReview = yes and item.atomic = yes)
+}
+invariant Stop {
+    item.stage != stopped or (item.stoppedAtomically = yes)
+}
+invariant Recover {
+    item.stage != recovered or item.exact = yes
+}
+surface BrokerEvents {
+    facing view: Broker
+    exposes:
+        view.stage
+        view.sealed
+        view.currentReview
+        view.atomic
+        view.stoppedAtomically
+        view.exact
+    provides:
+        Record(sealed: Flag)
+        Release(currentReview: Flag, atomic: Flag)
+        Refuse(stoppedAtomically: Flag)
+        Observe(exact: Flag)
+}
