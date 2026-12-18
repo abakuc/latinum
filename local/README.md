@@ -12,7 +12,7 @@ Run one profile at a time per checkout. The preparation step downloads the pinne
 
 The harness seeds a ledger and waits for the seed event. It kills a sender after the uncertain write and restarts it against the same store. It kills that sender after the ledger commits, before the control store receives a terminal result. Two retries race a changed amount. The consumer is killed before its transaction and again after commit before acknowledgement. The supervisor compares the payload digests, verifies the stored projection, inbox, audit and outbox records, and checks broker redelivery. The harness checks final balances and destroys the named Compose project and volumes. Cleanup is destructive within that disposable project.
 
-The fixed single-tenant application records immutable write sets under a local store. AWS uses Floci DynamoDB, Cloudflare uses Miniflare with a SQLite-backed Durable Object, and GCP uses Floci Firestore. The store is an internal fixture with no identity service. Its receipt handling is limited to one operation, one asset and one projection. It does not provide an API for customer traffic.
+The fixed single-tenant application records immutable write sets under a local store. AWS uses Floci DynamoDB, Cloudflare uses Miniflare with a SQLite-backed Durable Object, and GCP uses Floci Firestore. The internal fixture uses the isolated sign-in exercise below. Its receipt handling is limited to one operation, one asset and one projection. It does not provide an API for customer traffic.
 
 This exercise is narrower than [the fault schedule](../conformance/rig.md). The four process failures share one synthetic operation. They do not cover independent fault schedules, broker outage, storage failover, stale projections or malicious input. Independent evaluation, real cloud qualification, live banking and release are outside this fixture.
 
@@ -27,3 +27,28 @@ The single scope uses a SHA-256 key over the original bytes for quarantine. Each
 Run `bash local/refusal-test.sh` to exercise unsupported configuration using local sentinels. It needs no Docker daemon. The disposable runner accepts a local Unix socket, explicitly defaults to /var/run/docker.sock and refuses nondefault Docker contexts, external builder selectors and the endpoint variables listed in run.sh. The fixture does not take arbitrary service URLs. Never supply credentials or real endpoints.
 
 The Go client checks HTTP method, origin and path, refuses redirects and checks the actual socket target before dialing. A fresh broker must log the denial of an invalid synthetic credential and return the mandatory probe before the projection binding is installed. After binding, the launcher checks the probe on the projection queue and its dead-letter copy. These probes are drained before the bridge starts. Launch still needs the real bridge event and a verified seed receipt. See the [readiness challenges](../conformance/readiness.md).
+
+## Sign-in and transfer authority
+
+Two pinned Dex instances share only the disposable network. One supplies synthetic password identities. The other authenticates against it as an OIDC client. The scripted browser follows a fixed code flow with S256 PKCE, a fresh session per actor and a one-use callback. It never listens on a host port. All credentials in these YAML files are deliberately public fixture strings. Never reuse them. Loopback HTTP is for this isolated comparison only.
+
+The issuer, connector and exact subject pair select one person in directory.json. Group data comes from this synthetic directory, not an email or upstream group synchronisation. Cedar checks the intersection with the ledger grants. A second login for the checker is bound to the proposed instruction. Password reauthentication here does not establish phishing-resistant authentication.
+
+The store races two outcomes in a separate scope, then races two copies of the real approval. It checks the proposal and audit, a single conditional decision, its audit, charge and dispatch, and refusal of a later stop. The sender recomputes the fixed instruction seal from its own configuration pin before reservation, submission and retry. The charge is one immutable marker for this single-payment scope. It does not implement a shared rolling limit. The processes trust each other inside the isolated namespace.
+
+## Preview the mapping
+
+Open Connection.html in the Latinum-lab artifact or use Node 22 from the repository root.
+
+    npm ci --prefix local --ignore-scripts
+    npm ci --prefix conformance/authority --ignore-scripts
+    node --test local/broker.test.mjs
+    node local/console.mjs /tmp/Connection.html
+
+The page previews all nine combinations using the fixture role resolver. It exports only a proposed generation. It has no activation API. A new mapping or issuer requires independent approval, new registration, a reviewed sender pin and fresh isolated tests.
+
+## Evidence
+
+The synthetic ledger workflow retains a per-provider authority snapshot, receipt and separate OCAF RC-001 replays after cleanup. The revision identifies the checked-out CI tree, including a possible pull request merge commit. The consistency check rejects a changed actor. The inputs are supplied by trusted test processes and do not establish independence.
+
+The GBP 25 posting is outside RC-001's example scale. The separate examples assign the two roles to Alice and Bob and bind the context to the snapshot digest. At GBP 5000 a separate reviewer is permitted and self-review is blocked. GBP 55000 with only one reviewer is blocked. All three require reassessment at expiry. These scenarios do not assert that OCAF evaluated the original payment or authorise a real one.

@@ -25,4 +25,34 @@ jobs:
       - run: cargo +1.85.1 test --locked --manifest-path core/Cargo.toml
       - run: go test ./...
       - run: bash local/refusal-test.sh
-      - run: bash local/run.sh "${{ matrix.provider }}"
+      - id: exercise
+        run: bash local/run.sh "${{ matrix.provider }}"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: abakuc/ocaf
+          ref: 2d81cee2c589a68dad1d71aa5056643628b40e0f
+          persist-credentials: false
+          path: ocaf
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Verify approval records and replay separate OCAF scenarios
+        env:
+          SNAPSHOT: ${{ steps.exercise.outputs.snapshot }}
+          PROVIDER: ${{ matrix.provider }}
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          printf '%s' "$SNAPSHOT" | base64 -d > evidence/snapshot.json
+          node local/receipt.mjs "$PROVIDER" "$GITHUB_SHA" evidence/snapshot.json evidence/receipt.json
+          sed 's/|checker|release/|maker|release/g' evidence/snapshot.json > "$RUNNER_TEMP/self.json"
+          if node local/receipt.mjs "$PROVIDER" "$GITHUB_SHA" "$RUNNER_TEMP/self.json" "$RUNNER_TEMP/bad.json" 2>/dev/null; then exit 1; fi
+          make -C ocaf build
+          node local/assurance.mjs ocaf evidence/receipt.json evidence/ocaf
+          cd evidence
+          sha256sum *.json ocaf/*.json > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-authority-${{ matrix.provider }}
+          path: evidence/
+          if-no-files-found: error

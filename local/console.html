@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Latinum · Connection preview</title>
+<style>
+body{margin:0;background:#f5f6ef;color:#153e38;font:16px/1.6 system-ui}
+header{background:#153e38;color:white;border-bottom:5px solid #bdee8d}
+main,header div{max-width:850px;margin:auto;padding:28px 5%}
+h1,h2{font:normal clamp(30px,5vw,48px) Georgia;margin:8px 0}h2{font-size:25px}
+small{color:#bdee8d;letter-spacing:.12em}
+section{background:white;padding:22px;border-radius:12px;margin-bottom:16px}
+select,button{font:inherit;color:inherit;background:white;padding:9px;border:1px solid #9ebdb6;border-radius:5px}
+button{background:#163e38;color:white}button:disabled{opacity:.5}label{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between;margin:10px 0}
+table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:9px 2px;border-bottom:1px solid #dce4df}
+#result{padding:14px;background:#e2f4dc}#result.warn{background:#ffe3cc;color:#76270e}code{overflow-wrap:anywhere}
+</style>
+<header><div><small>ABAKUC / LATINUM · OFFLINE PREVIEW</small><h1>Map your identity provider</h1>Work · OIDC via Dex · Synthetic GBP ledger 1</div></header>
+<main><section><h2>1. Check the connection</h2><p id="connection"></p>
+This exercise uses two fixed synthetic subjects. Group membership comes from a trusted local directory. No credentials are needed here.</section>
+<section><h2>2. Map groups to roles</h2><p>Each assignment is limited by the person's existing ledger grants.</p>
+<label>Operations<select id="operations"></select></label><label>Treasury<select id="treasury"></select></label></section>
+<section><h2>3. Check separation of duties</h2>
+<table><thead><tr><th>Person</th><th>Propose</th><th>Review another</th></tr></thead><tbody id="roles"></tbody></table>
+<p id="result" aria-live="polite"></p>
+<button id="save">Download proposed mapping</button>
+<p>The draft requires separate review and fresh login tests before activation. Nothing is applied to a running service.</p></section></main>
+<script>
+const previews=/*PREVIEWS*/, el=id=>document.getElementById(id)
+function render(){
+ const current=previews.find(x=>x.operations===el('operations').value&&x.treasury===el('treasury').value)
+ el('connection').textContent=current.draft.upstream+' → '+current.draft.issuer+' · Draft generation '+current.draft.generation
+ el('roles').replaceChildren()
+ for(const row of current.roles){
+ const tr=document.createElement('tr')
+ for(const value of [row.person,row.maker?'Yes':'No',row.checker?'Yes':'No']){
+ const td=document.createElement('td');td.textContent=value;tr.append(td)
+ }
+ el('roles').append(tr)
+ }
+ el('result').className=current.viable?'':'warn'
+ el('result').textContent=current.viable?'A maker and a separate checker are available. Nobody can review their own instruction.':'Blocked. This mapping leaves no valid maker and checker pair.'
+ el('save').disabled=!current.viable
+ el('save').onclick=()=>{
+ if(!current.viable)return
+ const link=document.createElement('a')
+ link.download='directory.proposed.json'
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(current.draft,null,2)],{type:'application/json'}))
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+ }
+}
+for(const group of ['operations','treasury']){
+ const select=el(group)
+ for(const [value,name] of [['create','Maker'],['review','Checker'],['disabled','No access']])select.add(new Option(name,value))
+ select.value=group==='operations'?'create':'review'
+ select.onchange=render
+}
+render()
+</script></html>
