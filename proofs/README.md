@@ -1,0 +1,15 @@
+# Finite model scope
+
+The manifest pins the Allium 3 sources, initial valuations, required inputs, pre-states and guard removals. Allium 3.0.3 and Bend 2.0.37 are the proposed tool versions. Run `allium check specs/submission.allium` and repeat for delivery and isolation. A syntax check alone establishes no invariant.
+
+| Model | One instance represents | Safety obligations |
+|---|---|---|
+| submission | One scoped intent | Reservation precedes dispatch, retry keeps identity, closure requires evidence |
+| delivery | One consumer and event | Validation precedes use, receipt precedes acknowledgement, duplicate admission requires equality |
+| isolation | One local launch | Only synthetic and isolated configuration can start after readiness |
+
+The initial valuation and total simultaneous assignments define each transition. A failed guard refuses the input and preserves state. Lost replies and process death leave durable state unchanged. A duplicate after commit follows Redeliver or Replay. Commit cannot be accepted again on that path.
+
+For each model enumerate all states and event values, compare the transitions with an independent interpretation, then check generated invariant and reference proofs with the pinned BendTT kernel. Require each declared guard removal to violate the acceptance checks and the marked mutations to fail proof checking. Reject a known false proof. Keep generated proof files, tool identities and results outside the source tree.
+
+The models assume honest classification of inputs. They do not prove transaction atomicity, the correctness of a decoder, identifier uniqueness, real isolation, cross-process recovery, timing, eventual delivery or the number of database writes. No implementation is qualified by this packet.

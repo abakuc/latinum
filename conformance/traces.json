@@ -1,0 +1,6 @@
+[
+  {"model":"submission","steps":[["Reserve","no",false,"fresh"],["Reserve","yes",true,"reserved"],["Submit","yes",true,"uncertain"],["Retry","no",false,"uncertain"],["Decline","no",false,"uncertain"],["Retry","yes",true,"uncertain"],["Confirm","no",false,"uncertain"],["Confirm","yes",true,"posted"],["Submit","yes",false,"posted"]]},
+  {"model":"submission","steps":[["Reserve","yes",true,"reserved"],["Submit","yes",true,"uncertain"],["Decline","yes",true,"rejected"],["Confirm","yes",false,"rejected"]]},
+  {"model":"delivery","steps":[["Receive","no",false,"waiting"],["Receive","yes",true,"received"],["Acknowledge","yes",false,"received"],["Commit","no","yes",false,"received"],["Commit","yes","yes",true,"committed"],["Commit","yes","yes",false,"committed"],["Redeliver","yes",true,"committed"],["Acknowledge","no",false,"committed"],["Acknowledge","yes",true,"acknowledged"],["Replay","no",false,"acknowledged"],["Replay","yes",true,"committed"],["Acknowledge","yes",true,"acknowledged"]]},
+  {"model":"isolation","steps":[["Prepare","no","yes",false,"offline"],["Prepare","yes","no",false,"offline"],["Prepare","yes","yes",true,"prepared"],["Launch","no",false,"prepared"],["Launch","yes",true,"running"],["Stop",true,"offline"]]}
+]
