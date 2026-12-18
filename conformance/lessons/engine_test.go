@@ -241,7 +241,26 @@ func basic(c session, run func(string, func())) {
 		c.post(tx(91, 91, 92, 1, 9))
 	})
 	run("010", func() {
-		const capacity = 8189
+		// Probe this SDK and replica with zero IDs so the search cannot
+		// allocate accounts. Query limits need not equal write limits.
+		probe := make([]tb.Account, 16384)
+		lo, hi := 0, len(probe)
+		for lo+1 < hi {
+			mid := (lo + hi) / 2
+			results, err := c.CreateAccounts(probe[:mid])
+			if errors.Is(err, tb.ErrTooMuchData) {
+				hi = mid
+				continue
+			}
+			require(err == nil && len(results) == mid, "capacity probe ", err)
+			for _, r := range results {
+				require(r.Status == tb.AccountIDMustNotBeZero, r.Status)
+			}
+			lo = mid
+		}
+		require(lo > 0 && hi < len(probe), "unbounded capacity probe")
+		capacity := lo
+		fmt.Println("CreateAccounts capacity", capacity)
 		a := make([]tb.Account, capacity+1)
 		for i := range a {
 			a[i] = plain(100000+uint64(i), 10)
@@ -250,7 +269,7 @@ func basic(c session, run func(string, func())) {
 		require(errors.Is(err, tb.ErrTooMuchData), "batch limit ", err)
 		c.create(a[:capacity]...)
 		c.create(a[capacity:]...)
-		c.totals(100000+capacity, 0, 0, 0, 0)
+		c.totals(100000+uint64(capacity), 0, 0, 0, 0)
 	})
 	run("011", func() {
 		tr := tx(111, 91, 92, 5, 9)
