@@ -1,0 +1,48 @@
+services:
+  broker:
+    user: rabbitmq
+    hostname: localhost
+    image: rabbitmq:4.2.3-alpine@sha256:f5efafa65aada6282656e2b5e61fca04de994c55559dbc1622dee0f05e3cb928
+    environment:
+      RABBITMQ_DEFAULT_USER: fixture
+      RABBITMQ_DEFAULT_PASS: fixture
+    network_mode: none
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 25
+  aws:
+    profiles: [aws]
+    image: floci/floci:2.7.0@sha256:a1e100040c3930a17ac3cf475a26688bd9c11b87ddfed37a3064259312338687
+    network_mode: service:broker
+  gcp:
+    profiles: [gcp]
+    image: floci/floci-gcp:0.16.0@sha256:0c739d6decbd18119713e3945c313a1b5bb409ff8aa872a5c11162912e63a921
+    network_mode: service:broker
+  store:
+    image: ${COMPOSE_PROJECT_NAME}-fixture
+    build: .
+    network_mode: service:broker
+    command: ["node", "--experimental-strip-types", "store.ts", "${PROFILE:?select profile}"]
+    depends_on:
+      broker:
+        condition: service_healthy
+  ledger:
+    image: ${COMPOSE_PROJECT_NAME}-fixture
+    network_mode: service:broker
+    security_opt: ["seccomp=unconfined"]
+    cap_drop: [ALL]
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        ./tigerbeetle format --cluster=0 --replica=0 --replica-count=1 --development /tmp/0_0.tigerbeetle
+        exec ./tigerbeetle start --addresses=127.0.0.1:3000 --development /tmp/0_0.tigerbeetle
+  demo:
+    image: ${COMPOSE_PROJECT_NAME}-fixture
+    network_mode: service:broker
+    security_opt: ["seccomp=unconfined"]
+    cap_drop: [ALL]
+    command: ["timeout", "120", "./demo"]
+    depends_on: [store, ledger]

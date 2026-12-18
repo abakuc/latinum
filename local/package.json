@@ -1,0 +1,1 @@
+{"name":"latinum-local","private":true,"type":"module","dependencies":{"@aws-sdk/client-dynamodb":"3.1193.0","@google-cloud/firestore":"9.4.1","miniflare":"4.20260730.0"}}
