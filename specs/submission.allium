@@ -1,0 +1,78 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | reserved | uncertain | posted | rejected }
+entity Session {
+    stage: Stage
+    bound: Flag
+    stable: Flag
+    confirmed: Flag
+}
+given { item: Session }
+rule Reserve {
+    when: Reserve(durable)
+    requires: item.stage = fresh
+    requires: durable = yes
+    ensures: item.stage = reserved
+    ensures: item.bound = durable
+    ensures: item.stable = item.stable
+    ensures: item.confirmed = item.confirmed
+}
+rule Submit {
+    when: Submit(same)
+    requires: item.stage = reserved
+    requires: same = yes
+    ensures: item.stage = uncertain
+    ensures: item.bound = item.bound
+    ensures: item.stable = same
+    ensures: item.confirmed = item.confirmed
+}
+rule Retry {
+    when: Retry(same)
+    requires: item.stage = uncertain
+    requires: same = yes
+    ensures: item.stage = uncertain
+    ensures: item.bound = item.bound
+    ensures: item.stable = same
+    ensures: item.confirmed = item.confirmed
+}
+rule Confirm {
+    when: Confirm(matched)
+    requires: item.stage = uncertain
+    requires: matched = yes
+    ensures: item.stage = posted
+    ensures: item.bound = item.bound
+    ensures: item.stable = item.stable
+    ensures: item.confirmed = matched
+}
+rule Decline {
+    when: Decline(definitive)
+    requires: item.stage = uncertain
+    requires: definitive = yes
+    ensures: item.stage = rejected
+    ensures: item.bound = item.bound
+    ensures: item.stable = item.stable
+    ensures: item.confirmed = definitive
+}
+invariant IntentBeforeSend {
+    item.stage = fresh or item.bound = yes
+}
+invariant StableRequest {
+    item.stage = fresh or item.stage = reserved or item.stable = yes
+}
+invariant EvidenceBeforeClosure {
+    (item.stage != posted and item.stage != rejected) or item.confirmed = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.bound
+        view.stable
+        view.confirmed
+    provides:
+        Reserve(durable: Flag)
+        Submit(same: Flag)
+        Retry(same: Flag)
+        Confirm(matched: Flag)
+        Decline(definitive: Flag)
+}

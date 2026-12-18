@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { offline | prepared | running }
+entity Session {
+    stage: Stage
+    isolated: Flag
+    synthetic: Flag
+    ready: Flag
+}
+given { item: Session }
+rule Prepare {
+    when: Prepare(local, fixtures)
+    requires: item.stage = offline
+    requires: local = yes
+    requires: fixtures = yes
+    ensures: item.stage = prepared
+    ensures: item.isolated = local
+    ensures: item.synthetic = fixtures
+    ensures: item.ready = item.ready
+}
+rule Launch {
+    when: Launch(healthy)
+    requires: item.stage = prepared
+    requires: healthy = yes
+    ensures: item.stage = running
+    ensures: item.isolated = item.isolated
+    ensures: item.synthetic = item.synthetic
+    ensures: item.ready = healthy
+}
+rule Stop {
+    when: Stop()
+    requires: item.stage = running
+    ensures: item.stage = offline
+    ensures: item.isolated = no
+    ensures: item.synthetic = no
+    ensures: item.ready = no
+}
+invariant LocalOnly {
+    item.stage = offline or item.isolated = yes
+}
+invariant SyntheticOnly {
+    item.stage = offline or item.synthetic = yes
+}
+invariant HealthyBeforeTraffic {
+    item.stage != running or item.ready = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.isolated
+        view.synthetic
+        view.ready
+    provides:
+        Prepare(local: Flag, fixtures: Flag)
+        Launch(healthy: Flag)
+        Stop()
+}

@@ -1,0 +1,194 @@
+[
+  {
+    "name": "latinum-submission",
+    "repo": "latinum",
+    "source": "specs/submission.allium",
+    "initial": "specs/submission.initial.json",
+    "required_yes": {
+      "Reserve": [
+        "durable"
+      ],
+      "Submit": [
+        "same"
+      ],
+      "Retry": [
+        "same"
+      ],
+      "Confirm": [
+        "matched"
+      ],
+      "Decline": [
+        "definitive"
+      ]
+    },
+    "required_state": {
+      "Reserve": {
+        "stage": "fresh"
+      },
+      "Submit": {
+        "stage": "reserved"
+      },
+      "Retry": {
+        "stage": "uncertain"
+      },
+      "Confirm": {
+        "stage": "uncertain"
+      },
+      "Decline": {
+        "stage": "uncertain"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Reserve",
+        "remove": "    requires: durable = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Submit",
+        "remove": "    requires: same = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Retry",
+        "remove": "    requires: same = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Confirm",
+        "remove": "    requires: matched = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Decline",
+        "remove": "    requires: definitive = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:0d24c99a039ec94f00861bb5c1a4f32525ffcc294c635d4d4246bcbb08d00411",
+    "initial_sha256": "sha256:3c1d9fbf8c9e66f0c2eef0cf3cdd62046185bbd64d48058310d2a6f2fcfd87f3"
+  },
+  {
+    "name": "latinum-delivery",
+    "repo": "latinum",
+    "source": "specs/delivery.allium",
+    "initial": "specs/delivery.initial.json",
+    "required_yes": {
+      "Receive": [
+        "authentic"
+      ],
+      "Commit": [
+        "atomic",
+        "first"
+      ],
+      "Redeliver": [
+        "identical"
+      ],
+      "Acknowledge": [
+        "durable"
+      ],
+      "Replay": [
+        "identical"
+      ]
+    },
+    "required_state": {
+      "Receive": {
+        "stage": "waiting"
+      },
+      "Commit": {
+        "stage": "received"
+      },
+      "Redeliver": {
+        "stage": "committed"
+      },
+      "Acknowledge": {
+        "stage": "committed"
+      },
+      "Replay": {
+        "stage": "acknowledged"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Receive",
+        "remove": "    requires: authentic = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Commit",
+        "remove": "    requires: atomic = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Commit",
+        "remove": "    requires: first = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Redeliver",
+        "remove": "    requires: identical = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Acknowledge",
+        "remove": "    requires: durable = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Replay",
+        "remove": "    requires: identical = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:27e1ba33d792bd1e0a75c7beff6cb52cf56d1e7718739d6ccab046337694c3dc",
+    "initial_sha256": "sha256:9f3a88edee17dce2b59aa34084f58c43fc7257bd0d07cfe7a536277e435b1632"
+  },
+  {
+    "name": "latinum-isolation",
+    "repo": "latinum",
+    "source": "specs/isolation.allium",
+    "initial": "specs/isolation.initial.json",
+    "required_yes": {
+      "Prepare": [
+        "local",
+        "fixtures"
+      ],
+      "Launch": [
+        "healthy"
+      ]
+    },
+    "required_state": {
+      "Prepare": {
+        "stage": "offline"
+      },
+      "Launch": {
+        "stage": "prepared"
+      },
+      "Stop": {
+        "stage": "running"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Prepare",
+        "remove": "    requires: local = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Prepare",
+        "remove": "    requires: fixtures = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Launch",
+        "remove": "    requires: healthy = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:1c8372dfc1e337faa10f85b88eeca44799ff2609ebedd98b5394d9abf3780b63",
+    "initial_sha256": "sha256:78a89f6f6c20acd182bbea6898440229b3cd9e8d8697c7edb32b2dc49306cdbc"
+  }
+]

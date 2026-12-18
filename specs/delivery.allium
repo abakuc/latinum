@@ -1,0 +1,79 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { waiting | received | committed | acknowledged }
+entity Session {
+    stage: Stage
+    valid: Flag
+    stored: Flag
+    once: Flag
+}
+given { item: Session }
+rule Receive {
+    when: Receive(authentic)
+    requires: item.stage = waiting
+    requires: authentic = yes
+    ensures: item.stage = received
+    ensures: item.valid = authentic
+    ensures: item.stored = item.stored
+    ensures: item.once = item.once
+}
+rule Commit {
+    when: Commit(atomic, first)
+    requires: item.stage = received
+    requires: atomic = yes
+    requires: first = yes
+    ensures: item.stage = committed
+    ensures: item.valid = item.valid
+    ensures: item.stored = atomic
+    ensures: item.once = first
+}
+rule Redeliver {
+    when: Redeliver(identical)
+    requires: item.stage = committed
+    requires: identical = yes
+    ensures: item.stage = committed
+    ensures: item.valid = item.valid
+    ensures: item.stored = item.stored
+    ensures: item.once = identical
+}
+rule Acknowledge {
+    when: Acknowledge(durable)
+    requires: item.stage = committed
+    requires: durable = yes
+    ensures: item.stage = acknowledged
+    ensures: item.valid = item.valid
+    ensures: item.stored = durable
+    ensures: item.once = item.once
+}
+rule Replay {
+    when: Replay(identical)
+    requires: item.stage = acknowledged
+    requires: identical = yes
+    ensures: item.stage = committed
+    ensures: item.valid = item.valid
+    ensures: item.stored = item.stored
+    ensures: item.once = identical
+}
+invariant ValidateBeforeUse {
+    item.stage = waiting or item.valid = yes
+}
+invariant PersistBeforeAck {
+    (item.stage != acknowledged and item.stage != committed) or item.stored = yes
+}
+invariant UniqueEffect {
+    (item.stage != acknowledged and item.stage != committed) or item.once = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.valid
+        view.stored
+        view.once
+    provides:
+        Receive(authentic: Flag)
+        Commit(atomic: Flag, first: Flag)
+        Redeliver(identical: Flag)
+        Acknowledge(durable: Flag)
+        Replay(identical: Flag)
+}
