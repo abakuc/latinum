@@ -1,5 +1,7 @@
 services:
   broker:
+    user: rabbitmq
+    hostname: localhost
     image: rabbitmq:4.2.3-alpine@sha256:f5efafa65aada6282656e2b5e61fca04de994c55559dbc1622dee0f05e3cb928
     environment:
       RABBITMQ_DEFAULT_USER: fixture
