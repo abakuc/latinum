@@ -3,6 +3,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PROFILE=${1:?expected aws, cloudflare or gcp}
 case "$PROFILE" in aws|gcp|cloudflare) ;; *) exit 2 ;; esac
+# Refuse overrides before creating a temporary scope or contacting a daemon.
+for name in LATINUM_ENDPOINT LATINUM_STORE_URL TIGERBEETLE_ADDRESS AMQP_URL RABBITMQ_URL AWS_ENDPOINT_URL AWS_ENDPOINT_URL_DYNAMODB FIRESTORE_EMULATOR_HOST CLOUDFLARE_API_BASE_URL; do
+  if [[ -n ${!name:-} ]]; then echo "Local fixture refuses $name" >&2; exit 2; fi
+done
+case "${DOCKER_CONTEXT:-default}" in default) ;; *) echo 'Use a local Docker socket' >&2; exit 2 ;; esac
+case "${DOCKER_HOST:-unix:///var/run/docker.sock}" in unix:///*) ;; *) echo 'Remote Docker host refused' >&2; exit 2 ;; esac
+if [[ -n ${BUILDX_BUILDER:-} || -n ${BUILDKIT_HOST:-} ]]; then echo 'External builder refused' >&2; exit 2; fi
+unset DOCKER_CONTEXT
+export DOCKER_HOST=${DOCKER_HOST:-unix:///var/run/docker.sock}
 [[ "$(uname -sm)" == "Linux x86_64" ]] || exit 2
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

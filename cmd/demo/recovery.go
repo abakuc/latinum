@@ -59,7 +59,7 @@ func interrupt(ctx context.Context, phase string) [32]byte {
 
 func readRecord(key string) string {
 	data := must(json.Marshal([]string{key, ""}))
-	r := must(httpLocal.Post("http://127.0.0.1:8888/lookup", "application/json", bytes.NewReader(data)))
+	r := must(httpLocal.Post(storeOrigin+"/lookup", "application/json", bytes.NewReader(data)))
 	defer r.Body.Close()
 	b := must(io.ReadAll(io.LimitReader(r.Body, 16385)))
 	require(r.StatusCode == 200 && len(b) <= 16384, "receipt lookup failed")
@@ -114,7 +114,7 @@ func worker(ctx context.Context, flow *session, phase string, transfer tb.Transf
 		// Kill the sender before a successful posting can be recorded locally.
 		stopAt(phase, []byte(intent))
 	case beforeCommit, afterCommit:
-		conn := must(amqp.Dial(broker))
+		conn := must(dialBroker(broker))
 		defer conn.Close()
 		ch := must(conn.Channel())
 		client := must(tb.NewClient(tb.ToUint128(0), "127.0.0.1:3000"))

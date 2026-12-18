@@ -10,7 +10,6 @@ import (
 	"io"
 	"log"
 	"math/big"
-	"net/http"
 	"os"
 	"os/exec"
 	"strconv"
@@ -25,8 +24,6 @@ const queue = "latinum.cdc.projections"
 const exchange = "latinum.cdc"
 const broker = "amqp://fixture:fixture@127.0.0.1:5672/"
 const intent = "synthetic/gbp/cluster-0/transfer-102/2/3/2500/1"
-
-var httpLocal = &http.Client{Transport: &http.Transport{}, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 func must[T any](v T, err error) T {
 	if err != nil {
@@ -47,7 +44,7 @@ func require(ok bool, detail any) {
 
 func store(key, value string) string {
 	data := must(json.Marshal([]string{key, value}))
-	r := must(httpLocal.Post("http://127.0.0.1:8888/commit", "application/json", bytes.NewReader(data)))
+	r := must(httpLocal.Post(storeOrigin+"/commit", "application/json", bytes.NewReader(data)))
 	defer r.Body.Close()
 	b := must(io.ReadAll(io.LimitReader(r.Body, 256)))
 	require(r.StatusCode == 200, string(b))
@@ -59,7 +56,6 @@ func topology(ch *amqp.Channel) {
 	check(err)
 	_, err = ch.QueueDeclare(queue, true, false, false, false, amqp.Table{"x-dead-letter-exchange": "", "x-dead-letter-routing-key": queue + ".dlq"})
 	check(err)
-	check(ch.QueueBind(queue, "", exchange, false, nil))
 }
 
 type event struct {
@@ -111,11 +107,11 @@ func main() {
 	}
 	var conn *amqp.Connection
 	for ctx.Err() == nil {
-		r, err := httpLocal.Get("http://127.0.0.1:8888/ready")
+		r, err := httpLocal.Get(storeOrigin + "/ready")
 		if err == nil {
 			r.Body.Close()
 			if r.StatusCode == 200 {
-				conn, err = amqp.Dial(broker)
+				conn, err = dialBroker(broker)
 				if err == nil {
 					break
 				}
@@ -127,6 +123,7 @@ func main() {
 	defer conn.Close()
 	ch := must(conn.Channel())
 	topology(ch)
+	readiness(&flow, ch)
 	client := must(tb.NewClient(tb.ToUint128(0), "127.0.0.1:3000"))
 	defer client.Close()
 	for _, a := range must(client.CreateAccounts([]tb.Account{{ID: id(1), Ledger: 1, Code: 1}, {ID: id(2), Ledger: 1, Code: 1}, {ID: id(3), Ledger: 1, Code: 1}})) {
