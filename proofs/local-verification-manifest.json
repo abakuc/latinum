@@ -407,8 +407,11 @@
       "Reopen": [
         "matchingVoid"
       ],
-      "Finalise": [
-        "matchingPost"
+      "RejectPost": [
+        "alreadyClosed"
+      ],
+      "UndoAfterRefusal": [
+        "matchingVoid"
       ],
       "Resume": [
         "allowed"
@@ -421,8 +424,11 @@
       "Reopen": {
         "stage": "closed"
       },
-      "Finalise": {
+      "RejectPost": {
         "stage": "closed"
+      },
+      "UndoAfterRefusal": {
+        "stage": "refused"
       },
       "Resume": {
         "stage": "reopened"
@@ -446,8 +452,13 @@
         "bend_rejects": true
       },
       {
-        "rule": "Finalise",
-        "remove": "    requires: matchingPost = yes\n",
+        "rule": "RejectPost",
+        "remove": "    requires: alreadyClosed = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "UndoAfterRefusal",
+        "remove": "    requires: matchingVoid = yes\n",
         "bend_rejects": true
       },
       {
@@ -456,8 +467,8 @@
         "bend_rejects": true
       }
     ],
-    "source_sha256": "sha256:d2fc7383644798adba1d23dbc33841aea58abd508f80c2d51bd70aca94498728",
-    "initial_sha256": "sha256:e16aab9d7f430042f3c70fbdf270d6a5ef1248fecae6a27f4f1498bb9f9ab8d9"
+    "source_sha256": "sha256:8567f81290e1b0dd48d603a74182c89f6935858a0a1ca386ae6d5f543a07a5d7",
+    "initial_sha256": "sha256:edc3719f9d0283a3b2b135c5770aea50f7b83308e82753c194e03bab6ddd029f"
   },
   {
     "name": "latinum-ref-imports",

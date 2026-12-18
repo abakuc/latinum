@@ -1,12 +1,12 @@
 -- allium: 3
 enum Flag { no | yes }
-enum Stage { open | closed | reopened | final | usable }
+enum Stage { open | closed | reopened | refused | usable }
 entity Lesson {
     stage: Stage
     pending: Flag
     selected: Flag
     matchingVoid: Flag
-    matchingPost: Flag
+    alreadyClosed: Flag
     allowed: Flag
 }
 given { item: Lesson }
@@ -19,7 +19,7 @@ rule Close {
     ensures: item.pending = pending
     ensures: item.selected = selected
     ensures: item.matchingVoid = item.matchingVoid
-    ensures: item.matchingPost = item.matchingPost
+    ensures: item.alreadyClosed = item.alreadyClosed
     ensures: item.allowed = item.allowed
 }
 rule Reopen {
@@ -30,18 +30,29 @@ rule Reopen {
     ensures: item.pending = item.pending
     ensures: item.selected = item.selected
     ensures: item.matchingVoid = matchingVoid
-    ensures: item.matchingPost = item.matchingPost
+    ensures: item.alreadyClosed = item.alreadyClosed
     ensures: item.allowed = item.allowed
 }
-rule Finalise {
-    when: Finalise(matchingPost)
+rule RejectPost {
+    when: RejectPost(alreadyClosed)
     requires: item.stage = closed
-    requires: matchingPost = yes
-    ensures: item.stage = final
+    requires: alreadyClosed = yes
+    ensures: item.stage = refused
     ensures: item.pending = item.pending
     ensures: item.selected = item.selected
     ensures: item.matchingVoid = item.matchingVoid
-    ensures: item.matchingPost = matchingPost
+    ensures: item.alreadyClosed = alreadyClosed
+    ensures: item.allowed = item.allowed
+}
+rule UndoAfterRefusal {
+    when: UndoAfterRefusal(matchingVoid)
+    requires: item.stage = refused
+    requires: matchingVoid = yes
+    ensures: item.stage = reopened
+    ensures: item.pending = item.pending
+    ensures: item.selected = item.selected
+    ensures: item.matchingVoid = matchingVoid
+    ensures: item.alreadyClosed = item.alreadyClosed
     ensures: item.allowed = item.allowed
 }
 rule Resume {
@@ -52,7 +63,7 @@ rule Resume {
     ensures: item.pending = item.pending
     ensures: item.selected = item.selected
     ensures: item.matchingVoid = item.matchingVoid
-    ensures: item.matchingPost = item.matchingPost
+    ensures: item.alreadyClosed = item.alreadyClosed
     ensures: item.allowed = allowed
 }
 invariant Explicit {
@@ -61,8 +72,8 @@ invariant Explicit {
 invariant Reversible {
     (item.stage != reopened and item.stage != usable) or item.matchingVoid = yes
 }
-invariant Permanent {
-    item.stage != final or item.matchingPost = yes
+invariant Refusal {
+    item.stage != refused or item.alreadyClosed = yes
 }
 invariant ResumeAfterVoid {
     item.stage != usable or item.allowed = yes
@@ -74,11 +85,12 @@ surface LessonEvents {
         view.pending
         view.selected
         view.matchingVoid
-        view.matchingPost
+        view.alreadyClosed
         view.allowed
     provides:
         Close(pending: Flag, selected: Flag)
         Reopen(matchingVoid: Flag)
-        Finalise(matchingPost: Flag)
+        RejectPost(alreadyClosed: Flag)
+        UndoAfterRefusal(matchingVoid: Flag)
         Resume(allowed: Flag)
 }

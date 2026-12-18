@@ -157,11 +157,23 @@
       "close-account"
     ],
     "model": "closing",
-    "rule": "Finalise",
+    "rule": "RejectPost",
     "from": "closed",
-    "to": "final",
+    "to": "refused",
     "inputs": [
-      "matchingPost"
+      "alreadyClosed"
+    ]
+  },
+  {
+    "topics": [
+      "close-account"
+    ],
+    "model": "closing",
+    "rule": "UndoAfterRefusal",
+    "from": "refused",
+    "to": "reopened",
+    "inputs": [
+      "matchingVoid"
     ]
   },
   {
