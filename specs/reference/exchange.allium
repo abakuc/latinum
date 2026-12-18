@@ -1,0 +1,56 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { new | priced | exchanged }
+entity Lesson {
+    stage: Stage
+    rateBound: Flag
+    unitsBound: Flag
+    linked: Flag
+    funded: Flag
+    feeBound: Flag
+}
+given { item: Lesson }
+rule Quote {
+    when: Quote(rateBound, unitsBound)
+    requires: item.stage = new
+    requires: rateBound = yes
+    requires: unitsBound = yes
+    ensures: item.stage = priced
+    ensures: item.rateBound = rateBound
+    ensures: item.unitsBound = unitsBound
+    ensures: item.linked = item.linked
+    ensures: item.funded = item.funded
+    ensures: item.feeBound = item.feeBound
+}
+rule Execute {
+    when: Execute(linked, funded, feeBound)
+    requires: item.stage = priced
+    requires: linked = yes
+    requires: funded = yes
+    requires: feeBound = yes
+    ensures: item.stage = exchanged
+    ensures: item.rateBound = item.rateBound
+    ensures: item.unitsBound = item.unitsBound
+    ensures: item.linked = linked
+    ensures: item.funded = funded
+    ensures: item.feeBound = feeBound
+}
+invariant BoundQuote {
+    item.stage = new or (item.rateBound = yes and item.unitsBound = yes)
+}
+invariant AllLegs {
+    item.stage != exchanged or (item.linked = yes and item.funded = yes and item.feeBound = yes)
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.rateBound
+        view.unitsBound
+        view.linked
+        view.funded
+        view.feeBound
+    provides:
+        Quote(rateBound: Flag, unitsBound: Flag)
+        Execute(linked: Flag, funded: Flag, feeBound: Flag)
+}

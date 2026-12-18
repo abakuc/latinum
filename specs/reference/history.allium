@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { idle | filtered | records | snapshots }
+entity Lesson {
+    stage: Stage
+    validRange: Flag
+    side: Flag
+    limit: Flag
+    predicates: Flag
+    retained: Flag
+}
+given { item: Lesson }
+rule Select {
+    when: Select(validRange, side, limit)
+    requires: item.stage = idle
+    requires: validRange = yes
+    requires: side = yes
+    requires: limit = yes
+    ensures: item.stage = filtered
+    ensures: item.validRange = validRange
+    ensures: item.side = side
+    ensures: item.limit = limit
+    ensures: item.predicates = item.predicates
+    ensures: item.retained = item.retained
+}
+rule Read {
+    when: Read(predicates)
+    requires: item.stage = filtered
+    requires: predicates = yes
+    ensures: item.stage = records
+    ensures: item.validRange = item.validRange
+    ensures: item.side = item.side
+    ensures: item.limit = item.limit
+    ensures: item.predicates = predicates
+    ensures: item.retained = item.retained
+}
+rule Balances {
+    when: Balances(retained)
+    requires: item.stage = records
+    requires: retained = yes
+    ensures: item.stage = snapshots
+    ensures: item.validRange = item.validRange
+    ensures: item.side = item.side
+    ensures: item.limit = item.limit
+    ensures: item.predicates = item.predicates
+    ensures: item.retained = retained
+}
+invariant Filter {
+    item.stage = idle or (item.validRange = yes and item.side = yes and item.limit = yes)
+}
+invariant Matching {
+    (item.stage != records and item.stage != snapshots) or item.predicates = yes
+}
+invariant HistoryOnly {
+    item.stage != snapshots or item.retained = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.validRange
+        view.side
+        view.limit
+        view.predicates
+        view.retained
+    provides:
+        Select(validRange: Flag, side: Flag, limit: Flag)
+        Read(predicates: Flag)
+        Balances(retained: Flag)
+}

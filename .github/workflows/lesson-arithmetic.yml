@@ -21,6 +21,12 @@ jobs:
           "$lean" --version
           cp "$GITHUB_WORKSPACE/proofs/Tigerlings.lean" .
           "$lean" -DwarningAsError=true Tigerlings.lean
+          cp "$GITHUB_WORKSPACE/proofs/Reference.lean" .
+          "$lean" -DwarningAsError=true Reference.lean
+          printf "import Std\nexample : (13 : Nat) + 61 ≤ 73 := by decide\n" > OverReturn.lean
+          if "$lean" OverReturn.lean > refund.log 2>&1; then exit 1; fi
+          grep -i "decide" refund.log
+          sha256sum Reference.lean OverReturn.lean
           sed 's/(credit + amount) = debit + credit/(credit + amount + 1) = debit + credit/' Tigerlings.lean > Broken.lean
           if "$lean" Broken.lean > negative.log 2>&1; then exit 1; fi
           grep -F 'omega could not prove' negative.log

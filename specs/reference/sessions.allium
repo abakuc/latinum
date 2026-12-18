@@ -1,0 +1,84 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { idle | inflight | complete | uncertain | reconciled }
+entity Lesson {
+    stage: Stage
+    registered: Flag
+    correlated: Flag
+    disconnected: Flag
+    originalId: Flag
+    verified: Flag
+}
+given { item: Lesson }
+rule Dispatch {
+    when: Dispatch(registered)
+    requires: item.stage = idle
+    requires: registered = yes
+    ensures: item.stage = inflight
+    ensures: item.registered = registered
+    ensures: item.correlated = item.correlated
+    ensures: item.disconnected = item.disconnected
+    ensures: item.originalId = item.originalId
+    ensures: item.verified = item.verified
+}
+rule Reply {
+    when: Reply(correlated)
+    requires: item.stage = inflight
+    requires: correlated = yes
+    ensures: item.stage = complete
+    ensures: item.registered = item.registered
+    ensures: item.correlated = correlated
+    ensures: item.disconnected = item.disconnected
+    ensures: item.originalId = item.originalId
+    ensures: item.verified = item.verified
+}
+rule Lose {
+    when: Lose(disconnected)
+    requires: item.stage = inflight
+    requires: disconnected = yes
+    ensures: item.stage = uncertain
+    ensures: item.registered = item.registered
+    ensures: item.correlated = item.correlated
+    ensures: item.disconnected = disconnected
+    ensures: item.originalId = item.originalId
+    ensures: item.verified = item.verified
+}
+rule Recover {
+    when: Recover(originalId, verified)
+    requires: item.stage = uncertain
+    requires: originalId = yes
+    requires: verified = yes
+    ensures: item.stage = reconciled
+    ensures: item.registered = item.registered
+    ensures: item.correlated = item.correlated
+    ensures: item.disconnected = item.disconnected
+    ensures: item.originalId = originalId
+    ensures: item.verified = verified
+}
+invariant OneOutstanding {
+    item.stage = idle or item.registered = yes
+}
+invariant MatchingReply {
+    item.stage != complete or item.correlated = yes
+}
+invariant Uncertainty {
+    item.stage != uncertain or item.disconnected = yes
+}
+invariant StableRecovery {
+    item.stage != reconciled or (item.disconnected = yes and item.originalId = yes and item.verified = yes)
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.registered
+        view.correlated
+        view.disconnected
+        view.originalId
+        view.verified
+    provides:
+        Dispatch(registered: Flag)
+        Reply(correlated: Flag)
+        Lose(disconnected: Flag)
+        Recover(originalId: Flag, verified: Flag)
+}

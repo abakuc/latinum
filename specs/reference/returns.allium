@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | referenced | returned | unchanged }
+entity Lesson {
+    stage: Stage
+    originalExists: Flag
+    reversedPair: Flag
+    uniqueIntent: Flag
+    withinRemainder: Flag
+    identical: Flag
+}
+given { item: Lesson }
+rule Bind {
+    when: Bind(originalExists, reversedPair)
+    requires: item.stage = fresh
+    requires: originalExists = yes
+    requires: reversedPair = yes
+    ensures: item.stage = referenced
+    ensures: item.originalExists = originalExists
+    ensures: item.reversedPair = reversedPair
+    ensures: item.uniqueIntent = item.uniqueIntent
+    ensures: item.withinRemainder = item.withinRemainder
+    ensures: item.identical = item.identical
+}
+rule Refund {
+    when: Refund(uniqueIntent, withinRemainder)
+    requires: item.stage = referenced
+    requires: uniqueIntent = yes
+    requires: withinRemainder = yes
+    ensures: item.stage = returned
+    ensures: item.originalExists = item.originalExists
+    ensures: item.reversedPair = item.reversedPair
+    ensures: item.uniqueIntent = uniqueIntent
+    ensures: item.withinRemainder = withinRemainder
+    ensures: item.identical = item.identical
+}
+rule Retry {
+    when: Retry(identical)
+    requires: item.stage = returned
+    requires: identical = yes
+    ensures: item.stage = unchanged
+    ensures: item.originalExists = item.originalExists
+    ensures: item.reversedPair = item.reversedPair
+    ensures: item.uniqueIntent = item.uniqueIntent
+    ensures: item.withinRemainder = item.withinRemainder
+    ensures: item.identical = identical
+}
+invariant Origin {
+    item.stage = fresh or (item.originalExists = yes and item.reversedPair = yes)
+}
+invariant Limited {
+    (item.stage != returned and item.stage != unchanged) or (item.uniqueIntent = yes and item.withinRemainder = yes)
+}
+invariant NoSecondEffect {
+    item.stage != unchanged or item.identical = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.originalExists
+        view.reversedPair
+        view.uniqueIntent
+        view.withinRemainder
+        view.identical
+    provides:
+        Bind(originalExists: Flag, reversedPair: Flag)
+        Refund(uniqueIntent: Flag, withinRemainder: Flag)
+        Retry(identical: Flag)
+}

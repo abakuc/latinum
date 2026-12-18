@@ -1,0 +1,71 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { start | matches | later | earlier }
+entity Lesson {
+    stage: Stage
+    validWindow: Flag
+    intersection: Flag
+    ordered: Flag
+    afterCursor: Flag
+    beforeCursor: Flag
+}
+given { item: Lesson }
+rule Search {
+    when: Search(validWindow, intersection)
+    requires: item.stage = start
+    requires: validWindow = yes
+    requires: intersection = yes
+    ensures: item.stage = matches
+    ensures: item.validWindow = validWindow
+    ensures: item.intersection = intersection
+    ensures: item.ordered = item.ordered
+    ensures: item.afterCursor = item.afterCursor
+    ensures: item.beforeCursor = item.beforeCursor
+}
+rule Forward {
+    when: Forward(ordered, afterCursor)
+    requires: item.stage = matches
+    requires: ordered = yes
+    requires: afterCursor = yes
+    ensures: item.stage = later
+    ensures: item.validWindow = item.validWindow
+    ensures: item.intersection = item.intersection
+    ensures: item.ordered = ordered
+    ensures: item.afterCursor = afterCursor
+    ensures: item.beforeCursor = item.beforeCursor
+}
+rule Reverse {
+    when: Reverse(ordered, beforeCursor)
+    requires: item.stage = matches
+    requires: ordered = yes
+    requires: beforeCursor = yes
+    ensures: item.stage = earlier
+    ensures: item.validWindow = item.validWindow
+    ensures: item.intersection = item.intersection
+    ensures: item.ordered = ordered
+    ensures: item.afterCursor = item.afterCursor
+    ensures: item.beforeCursor = beforeCursor
+}
+invariant Intersection {
+    item.stage = start or (item.validWindow = yes and item.intersection = yes)
+}
+invariant NextPage {
+    item.stage != later or (item.ordered = yes and item.afterCursor = yes)
+}
+invariant PreviousPage {
+    item.stage != earlier or (item.ordered = yes and item.beforeCursor = yes)
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.validWindow
+        view.intersection
+        view.ordered
+        view.afterCursor
+        view.beforeCursor
+    provides:
+        Search(validWindow: Flag, intersection: Flag)
+        Forward(ordered: Flag, afterCursor: Flag)
+        Reverse(ordered: Flag, beforeCursor: Flag)
+}

@@ -17,3 +17,7 @@ The models assume honest classification of inputs. They do not prove transaction
 ## Separate exercise packet
 
 See the [exercise map](../specs/tigerlings/README.md), [lesson manifest](tigerlings.json) and [Lean lemmas](Tigerlings.lean). These have a separate proof scope and do not extend the three component models above.
+
+## Reference projections
+
+The component manifest also includes the [reference models](../specs/reference/README.md). Its first three entries are the original required profile. Each extra entry has separate initial values and guard removals. Run the pinned portable proof gate against the full manifest and the protected minimum. Check Reference.lean using Lean 4.34.0 with warnings treated as errors. The hosted arithmetic job also rejects a false return bound.

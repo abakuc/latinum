@@ -9,3 +9,5 @@ The [first milestone](https://github.com/abakuc/latinum/issues/1) is a synthetic
 Review the [behavioural contract](specs/contract.md), [proof scope](proofs/README.md) and [fault schedule](conformance/rig.md). Each trace starts at its model's initial valuation. A step lists the event, arguments in surface order, expected acceptance and resulting stage.
 
 The [ledger exercise companion](specs/tigerlings/README.md) maps the Tigerlings topics to finite specifications, arithmetic lemmas and implementation challenges.
+
+The [reference index](specs/reference/index.md) and [proof scope](specs/reference/README.md) cover ledger flags, request results, FX, returns and the other coding recipes.

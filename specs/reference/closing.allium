@@ -1,0 +1,84 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { open | closed | reopened | final | usable }
+entity Lesson {
+    stage: Stage
+    pending: Flag
+    selected: Flag
+    matchingVoid: Flag
+    matchingPost: Flag
+    allowed: Flag
+}
+given { item: Lesson }
+rule Close {
+    when: Close(pending, selected)
+    requires: item.stage = open
+    requires: pending = yes
+    requires: selected = yes
+    ensures: item.stage = closed
+    ensures: item.pending = pending
+    ensures: item.selected = selected
+    ensures: item.matchingVoid = item.matchingVoid
+    ensures: item.matchingPost = item.matchingPost
+    ensures: item.allowed = item.allowed
+}
+rule Reopen {
+    when: Reopen(matchingVoid)
+    requires: item.stage = closed
+    requires: matchingVoid = yes
+    ensures: item.stage = reopened
+    ensures: item.pending = item.pending
+    ensures: item.selected = item.selected
+    ensures: item.matchingVoid = matchingVoid
+    ensures: item.matchingPost = item.matchingPost
+    ensures: item.allowed = item.allowed
+}
+rule Finalise {
+    when: Finalise(matchingPost)
+    requires: item.stage = closed
+    requires: matchingPost = yes
+    ensures: item.stage = final
+    ensures: item.pending = item.pending
+    ensures: item.selected = item.selected
+    ensures: item.matchingVoid = item.matchingVoid
+    ensures: item.matchingPost = matchingPost
+    ensures: item.allowed = item.allowed
+}
+rule Resume {
+    when: Resume(allowed)
+    requires: item.stage = reopened
+    requires: allowed = yes
+    ensures: item.stage = usable
+    ensures: item.pending = item.pending
+    ensures: item.selected = item.selected
+    ensures: item.matchingVoid = item.matchingVoid
+    ensures: item.matchingPost = item.matchingPost
+    ensures: item.allowed = allowed
+}
+invariant Explicit {
+    item.stage = open or (item.pending = yes and item.selected = yes)
+}
+invariant Reversible {
+    (item.stage != reopened and item.stage != usable) or item.matchingVoid = yes
+}
+invariant Permanent {
+    item.stage != final or item.matchingPost = yes
+}
+invariant ResumeAfterVoid {
+    item.stage != usable or item.allowed = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.pending
+        view.selected
+        view.matchingVoid
+        view.matchingPost
+        view.allowed
+    provides:
+        Close(pending: Flag, selected: Flag)
+        Reopen(matchingVoid: Flag)
+        Finalise(matchingPost: Flag)
+        Resume(allowed: Flag)
+}
