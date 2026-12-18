@@ -1,1 +1,1 @@
-{"name":"latinum-local","private":true,"type":"module","dependencies":{"@aws-sdk/client-dynamodb":"3.1193.0","@google-cloud/firestore":"9.4.1","miniflare":"5.20261216.0"}}
+{"name":"latinum-local","private":true,"type":"module","dependencies":{"@aws-sdk/client-dynamodb":"3.1193.0","@cedar-policy/cedar-wasm":"4.14.0","@google-cloud/firestore":"9.4.1","jose":"6.3.1","miniflare":"5.20261216.0"}}

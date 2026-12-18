@@ -100,12 +100,14 @@ func projection(e event) string {
 func worker(ctx context.Context, flow *session, phase string, transfer tb.Transfer) {
 	switch phase {
 	case beforeSend:
+		require(authorised(transfer, readRecord), "unapproved reservation")
 		require(store("reserve", intent) == "created", "reservation")
 		flow.advance(0, 0, 1)
 		require(store("uncertain", intent) == "created", "dispatch")
 		flow.advance(0, 1, 1)
 		stopAt(phase, []byte(intent))
 	case afterSend:
+		require(authorised(transfer, readRecord), "unapproved submission")
 		recoverIntent(flow)
 		flow.advance(0, 2, 1)
 		client := must(tb.NewClient(tb.ToUint128(0), "127.0.0.1:3000"))
@@ -150,6 +152,7 @@ func raceRetries(flow session, client tb.Client, transfer tb.Transfer) {
 				require(result == "conflict", "accepted altered amount")
 			} else {
 				require(result == "duplicate", "retry identity")
+				require(authorised(transfer, readRecord), "unapproved retry")
 				local.advance(0, 2, 1)
 				require(must(client.CreateTransfers([]tb.Transfer{transfer}))[0].Status == tb.TransferExists, "retry posted a second transfer")
 			}

@@ -1,12 +1,14 @@
+import { approve } from "./local/approval.mjs"
 // Single-tenant fixture. Each write set is immutable. The first record is the
 // conditional receipt. Side records commit in the same storage transaction.
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { Miniflare } from 'miniflare'
 import { Firestore } from '@google-cloud/firestore'
-import { DynamoDBClient, CreateTableCommand, GetItemCommand, TransactWriteItemsCommand } from '@aws-sdk/client-dynamodb'
+import { DynamoDBClient, CreateTableCommand, ScanCommand, GetItemCommand, TransactWriteItemsCommand } from '@aws-sdk/client-dynamodb'
 
 // Empty rows request a read-only lookup. Missing records return the empty string.
+let snapshot:()=>Promise<unknown>
 type Commit = (key:string, value:string, rows:string[]) => Promise<string>
 const classify = (previous:string,value:string) => previous === value ? 'duplicate' : 'conflict'
 
@@ -16,6 +18,11 @@ async function aws():Promise<Commit> {
   const TableName = 'latinum'
   await db.send(new CreateTableCommand({TableName, BillingMode:'PAY_PER_REQUEST',
     KeySchema:[{AttributeName:'id',KeyType:'HASH'}], AttributeDefinitions:[{AttributeName:'id',AttributeType:'S'}]}))
+  snapshot=async()=>{
+    const {Items,Count,ScannedCount,LastEvaluatedKey}=await db.send(new ScanCommand({TableName,ConsistentRead:true,Limit:40}))
+    if(LastEvaluatedKey)throw Error("incomplete snapshot")
+    return {Items,Count,ScannedCount}
+  }
   return async (key,value,rows) => {
     if (!rows.length) {
       const {Item}=await db.send(new GetItemCommand({TableName,Key:{id:{S:key}},ConsistentRead:true}))
@@ -37,6 +44,10 @@ async function gcp():Promise<Commit> {
   process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:4588'
   const db = new Firestore({projectId:'demo-latinum'})
   const table = db.collection('ledger')
+  snapshot=async()=>({documents:(await table.limit(40).get()).docs.map(doc=>({
+    name:"projects/demo-latinum/databases/(default)/documents/ledger/"+doc.id,
+    fields:{payload:{stringValue:doc.get("payload")}},createTime:doc.createTime.toDate().toISOString(),updateTime:doc.updateTime.toDate().toISOString()
+  }))})
   return (key,value,rows) => db.runTransaction(async tx=>{
     const receipt=await tx.get(table.doc(key))
     if (!rows.length) return receipt.exists ? receipt.get('payload') : ''
@@ -69,6 +80,11 @@ async function cloudflare():Promise<Commit> {
   })
   const ns=await mf.getDurableObjectNamespace('LEDGER')
   const ledger=ns.get(ns.idFromName('synthetic-gbp'))
+  snapshot=async()=>{
+    const response=await ledger.fetch("http://ledger/snapshot")
+    if(!response.ok)throw Error("snapshot failed")
+    return response.json()
+  }
   return async (key,value,rows)=>{
     const r=await ledger.fetch('http://ledger/commit',{method:'POST',body:JSON.stringify({key,value,rows})})
     if (!r.ok) throw Error('durable transaction failed')
@@ -80,6 +96,9 @@ const profile=process.argv[2]
 const selected=({aws,gcp,cloudflare} as const)[profile]
 if(!['aws','gcp','cloudflare'].includes(profile)) throw Error('unsupported profile')
 const commit=await selected()
+const receipt=await approve(commit)
+console.log("authority", JSON.stringify(receipt))
+console.log("authority-snapshot",JSON.stringify(await snapshot()))
 createServer(async(req,res)=>{
   if(req.url==='/ready') return res.end('ready')
   const lookup=req.url==='/lookup'
@@ -93,6 +112,7 @@ createServer(async(req,res)=>{
     const [key,value]=JSON.parse(body)
     if(typeof key!=='string'||typeof value!=='string'||(!lookup && !value)||!/^[a-z0-9_-]{1,128}$/.test(key)) throw Error('invalid record')
     if (lookup) return res.end(await commit(key,'',[]))
+    if(!/^(reserve|uncertain|posted|fixture-seed|projection-.+|quarantine-.+)$/.test(key))throw Error("reserved record")
     const rows=[key,'audit-'+key]
     if(key==='posted') rows.push('outbox-'+key)
     if(key.startsWith('projection-')) rows.push('inbox-'+key)

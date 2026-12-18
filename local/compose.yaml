@@ -20,12 +20,29 @@ services:
     profiles: [gcp]
     image: floci/floci-gcp:0.16.0@sha256:0c739d6decbd18119713e3945c313a1b5bb409ff8aa872a5c11162912e63a921
     network_mode: service:broker
+  upstream:
+    image: ghcr.io/dexidp/dex@sha256:ca5daa7da6be22465702e0d93ef74e064231460681093ac253e1479960c829b3
+    network_mode: service:broker
+    entrypoint: ["/usr/local/bin/dex", "serve", "/etc/dex/upstream.yaml"]
+    volumes: ["./upstream.yaml:/etc/dex/upstream.yaml:ro"]
+  identity:
+    image: ghcr.io/dexidp/dex@sha256:ca5daa7da6be22465702e0d93ef74e064231460681093ac253e1479960c829b3
+    network_mode: service:broker
+    depends_on:
+      upstream:
+        condition: service_started
+      broker:
+        condition: service_healthy
+    entrypoint: ["/usr/local/bin/dex", "serve", "/etc/dex/broker.yaml"]
+    volumes: ["./broker.yaml:/etc/dex/broker.yaml:ro"]
   store:
     image: ${COMPOSE_PROJECT_NAME}-fixture
     build: .
     network_mode: service:broker
     command: ["node", "--experimental-strip-types", "store.ts", "${PROFILE:?select profile}"]
     depends_on:
+      identity:
+        condition: service_started
       broker:
         condition: service_healthy
   ledger:

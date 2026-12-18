@@ -16,12 +16,15 @@ export DOCKER_HOST=${DOCKER_HOST:-unix:///var/run/docker.sock}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp local/{compose.yaml,store.ts,object.mjs,package.json,package-lock.json,.dockerignore,Dockerfile} "$work/"
+mkdir "$work/authority"
+cp conformance/authority/{fixture.mjs,schema.cedarschema,transfer.cedar} "$work/authority/"
+cp local/{broker.test.mjs,broker.yaml,upstream.yaml,login.mjs,approval.mjs,directory.json} "$work/"
 export COMPOSE_PROJECT_NAME="latinum-${PROFILE}-$(basename "$work" | tr "[:upper:]" "[:lower:]" | tr -dc "a-z0-9")"
 compose() { docker compose -f "$work/compose.yaml" --profile "$PROFILE" "$@"; }
 cleanup() {
   status=$?
   trap - EXIT
-  if (( status )); then compose logs --no-color --tail 50 || true; fi
+  if (( status )); then compose logs --no-color --tail 50 demo store ledger broker || true; fi
   compose down -v --remove-orphans --timeout 5
   for kind in container volume network; do
     ids=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
@@ -44,6 +47,9 @@ sha256sum "$work"/{demo,tigerbeetle,decisions.wasm}
 compose build store
 trap cleanup EXIT
 compose up --no-build --pull missing --abort-on-container-exit --exit-code-from demo
+compose logs --no-color --no-log-prefix store | grep -E "^authority(-snapshot)? " > "$work/observations"
+test "$(wc -l < "$work/observations")" -eq 2
+cat "$work/observations"
 # The pinned Go client may infer ErrCredentials on an interrupted handshake.
 # Require the broker itself to attest the failed login in this fresh scope.
 compose logs --no-color broker > "$work/broker.log"

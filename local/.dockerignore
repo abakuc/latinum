@@ -5,3 +5,10 @@
 !decisions.wasm
 !store.ts
 !object.mjs
+!login.mjs
+!approval.mjs
+!broker.test.mjs
+!directory.json
+!*.yaml
+!authority/
+!authority/*

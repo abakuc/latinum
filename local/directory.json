@@ -1,0 +1,26 @@
+{
+  "generation": 1,
+  "tenant": "synthetic",
+  "ledger": "1",
+  "issuer": "http://127.0.0.1:5556",
+  "connector": "work",
+  "upstream": "http://127.0.0.1:5557",
+  "mapping": [
+    {"group":"operations","role":"create"},
+    {"group":"treasury","role":"review"}
+  ],
+  "people": {
+    "maker": {
+      "sub":"ChNDZ1Z0WVd0bGNoSUZiRzlqWVd3EgR3b3Jr",
+      "upstream":"CgVtYWtlchIFbG9jYWw",
+      "groups":["operations","treasury"],
+      "grants":["create","review"]
+    },
+    "checker": {
+      "sub":"ChZDZ2RqYUdWamEyVnlFZ1ZzYjJOaGJBEgR3b3Jr",
+      "upstream":"CgdjaGVja2VyEgVsb2NhbA",
+      "groups":["treasury"],
+      "grants":["review"]
+    }
+  }
+}
