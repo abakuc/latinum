@@ -24,4 +24,5 @@ jobs:
       - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
       - run: cargo +1.85.1 test --locked --manifest-path core/Cargo.toml
       - run: go test ./...
+      - run: bash local/refusal-test.sh
       - run: bash local/run.sh "${{ matrix.provider }}"
