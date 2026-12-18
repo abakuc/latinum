@@ -1,3 +1,4 @@
+import { exercise } from "./enterprise/providers.mjs"
 import { approve } from "./local/approval.mjs"
 // Single-tenant fixture. Each write set is immutable. The first record is the
 // conditional receipt. Side records commit in the same storage transaction.
@@ -99,6 +100,7 @@ const commit=await selected()
 const receipt=await approve(commit)
 console.log("authority", JSON.stringify(receipt))
 console.log("authority-snapshot",JSON.stringify(await snapshot()))
+await exercise(commit)
 createServer(async(req,res)=>{
   if(req.url==='/ready') return res.end('ready')
   const lookup=req.url==='/lookup'

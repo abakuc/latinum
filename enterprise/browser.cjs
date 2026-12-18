@@ -1,0 +1,210 @@
+// Disposable browser challenge. No real authenticator or account is used.
+const { chromium } = require('playwright-core')
+const assert = require('node:assert/strict')
+const { spawn } = require('node:child_process')
+const fs = require('node:fs')
+const { tmpdir } = require('node:os')
+const { join } = require('node:path')
+const { once } = require('node:events')
+const { createInterface } = require('node:readline')
+const address = 'http://localhost:8791'
+const dir = fs.mkdtempSync(join(tmpdir(), 'latinum-test-'))
+let server, browser, issuer
+async function start() {
+  server = spawn(process.execPath, ['server.mjs', dir], {
+    cwd: __dirname,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  const [ready] = await once(server.stdout, 'data')
+  assert(ready.toString().includes(address))
+  console.log('started', server.pid)
+}
+async function stop() {
+  const ended = once(server, 'exit')
+  server.kill('SIGKILL')
+  assert.equal((await ended)[1], 'SIGKILL')
+  server = null
+}
+const input = process.argv.includes('--barriers') ? createInterface({ input: process.stdin }) : null
+async function barrier(step) {
+  if (!input) return
+  console.log('observe', step, dir)
+  const [reply] = await once(input, 'line')
+  assert.equal(reply, 'continue')
+}
+async function connect(actor, person, draft) {
+  issuer.as(person)
+  const url = await actor.p.evaluate(async draft => {
+    const res = await fetch('/connect', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ draft }),
+    })
+    return (await res.json()).url
+  }, draft)
+  assert(url)
+  const result = await actor.p.goto(url)
+  assert.equal(result.url(), address + '/')
+  assert(result.ok())
+}
+async function run() {
+  if (process.argv.includes('--federated'))
+    issuer = await (await import('./issuer.test-support.mjs')).startIssuer(dir)
+  await start()
+  browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
+  const actors = {}
+  const invites = JSON.parse(fs.readFileSync(join(dir, 'invitations.json')))
+  for (const tenant of ['north', 'south'])
+    for (const person of ['owner', 'deputy', 'alice', 'bob', 'carol']) {
+      const p = await browser.newPage({ viewport: { width: 390, height: 840 } })
+      const dev = await p.context().newCDPSession(p)
+      await dev.send('WebAuthn.enable')
+      await dev.send('WebAuthn.addVirtualAuthenticator', {
+        options: {
+          protocol: 'ctap2',
+          transport: 'internal',
+          hasResidentKey: true,
+          hasUserVerification: true,
+          isUserVerified: true,
+          automaticPresenceSimulation: true,
+        },
+      })
+      await p.goto(address)
+      const who = { tenant, person }
+      const command = async (body, flags = {}) =>
+        p.evaluate(
+          async ({ body, flags }) => {
+            async function api(path, body) {
+              const res = await fetch('/' + path, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(body),
+              })
+              if (!res.ok) return null
+              return res.json()
+            }
+            const begin = await api('begin', body)
+            if (!begin) return null
+            const cred = await (body.action === 'register'
+              ? SimpleWebAuthnBrowser.startRegistration({ optionsJSON: begin.options })
+              : SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: begin.options }))
+            const packet = { ticket: begin.ticket, credential: cred }
+            if (flags.tamper) packet.action = 'activate'
+            const result = await api('finish', packet)
+            if (await api('finish', packet)) throw Error('replayed assertion')
+            return result
+          },
+          { body, flags },
+        )
+      const key = tenant + '/' + person
+      const token = invites[key]
+      assert(token)
+      assert(await command({ ...who, action: 'register', token }))
+      assert.equal(await command({ ...who, action: 'register', token }), null)
+      const login = async () => assert(await command({ ...who, action: 'login' }))
+      await login()
+      actors[key] = { command, login, p }
+    }
+  const act = (t, name) => actors[t + '/' + name]
+  for (const t of ['north', 'south']) {
+    const owner = act(t, 'owner'),
+      deputy = act(t, 'deputy')
+    const setup = {
+      action: 'draft',
+      provider: 'passkey',
+      makers: 'operations',
+      reviewers: 'treasury',
+    }
+    if (issuer) Object.assign(setup, { provider: 'work', makers: 'payments', reviewers: 'finance' })
+    assert.equal(await owner.command(setup, { tamper: true }), null)
+    const { draft } = await owner.command(setup)
+    if (issuer) {
+      assert.equal(await owner.command({ action: 'test', draft: draft.id }), null)
+      for (const name of ['alice', 'bob', 'carol']) await connect(act(t, name), name, true)
+    }
+    assert(await owner.command({ action: 'test', draft: draft.id }))
+    const activation = { action: 'activate', draft: draft.id }
+    assert.equal(await owner.command(activation), null)
+    assert(await deputy.command(activation))
+    const maker = act(t, 'alice')
+    const one = {
+      action: 'submit',
+      id: 'one',
+      amount: t === 'north' ? '6000' : '2500',
+      payee: 'supplier',
+    }
+    assert.equal(await maker.command(one), null)
+    await maker.login()
+    if (issuer) {
+      assert.equal(await maker.command(one), null)
+      await connect(maker, 'alice', false)
+    }
+    assert(await maker.command(one))
+    if (t === 'north') assert(await maker.command({ ...one, id: 'two' }))
+    await maker.p.reload()
+    await maker.p.waitForSelector('text=supplier')
+    assert(await maker.p.evaluate(() => document.body.scrollWidth <= innerWidth))
+  }
+  await barrier('waiting')
+  await stop()
+  await start()
+  for (const t of ['north', 'south']) {
+    for (const person of ['bob', 'carol']) {
+      await act(t, person).login()
+      if (issuer) await connect(act(t, person), person, false)
+    }
+    const bob = act(t, 'bob'),
+      carol = act(t, 'carol')
+    await bob.p.reload()
+    await bob.p.waitForSelector('text=supplier')
+    const list = await bob.p.evaluate(async () => (await fetch('/queue')).json())
+    assert.equal(list.notices.length, t === 'north' ? 2 : 1)
+    assert.equal(list.scope, t + '/gbp')
+    const cmds = list.items.map(({ id, seal }) => ({ id, seal, action: 'approve' }))
+    assert(await bob.command({ action: 'read', id: 'one' }))
+    assert.equal(await bob.command({ ...cmds[0], seal: 'changed' }), null)
+    for (const c of cmds) assert(await bob.command(c))
+    if (t === 'north') {
+      // Different browser contexts use separate authenticators. Prepare the
+      // assertions sequentially on Carol's authenticator, race their completion.
+      const results = await carol.p.evaluate(async cmds => {
+        const post = (path, body) =>
+          fetch('/' + path, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          })
+        const ready = []
+        for (const c of cmds) {
+          const start = await (await post('begin', c)).json()
+          ready.push({
+            ticket: start.ticket,
+            credential: await SimpleWebAuthnBrowser.startAuthentication({
+              optionsJSON: start.options,
+            }),
+          })
+        }
+        return Promise.all(ready.map(async x => (await post('finish', x)).ok))
+      }, cmds)
+      assert.equal(results.filter(Boolean).length, 1)
+    }
+  }
+  await stop()
+  await barrier('released')
+  console.log(
+    'verified registration, replay rejection, activation, restart, scoped inbox and competing assertions',
+  )
+}
+run()
+  .catch(e => {
+    console.error(e)
+    process.exitCode = 1
+  })
+  .finally(async () => {
+    if (server?.exitCode === null && !server.signalCode) await stop()
+    if (browser) await browser.close()
+    issuer?.close()
+    input?.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+    console.log('cleaned', !fs.existsSync(dir))
+  })

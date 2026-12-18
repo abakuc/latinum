@@ -17,6 +17,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp local/{compose.yaml,store.ts,object.mjs,package.json,package-lock.json,.dockerignore,Dockerfile} "$work/"
 mkdir "$work/authority"
+mkdir "$work/enterprise"
+cp enterprise/{domain,providers}.mjs "$work/enterprise/"
 cp conformance/authority/{fixture.mjs,schema.cedarschema,transfer.cedar} "$work/authority/"
 cp local/{broker.test.mjs,broker.yaml,upstream.yaml,login.mjs,approval.mjs,directory.json} "$work/"
 export COMPOSE_PROJECT_NAME="latinum-${PROFILE}-$(basename "$work" | tr "[:upper:]" "[:lower:]" | tr -dc "a-z0-9")"
@@ -47,6 +49,8 @@ sha256sum "$work"/{demo,tigerbeetle,decisions.wasm}
 compose build store
 trap cleanup EXIT
 compose up --no-build --pull missing --abort-on-container-exit --exit-code-from demo
+compose logs --no-color --no-log-prefix store > "$work/store-activity"
+for tenant in north south; do grep -F "tenant comparison $tenant/gbp one conditional winner, retry refused, 6000 charged" "$work/store-activity"; done
 compose logs --no-color --no-log-prefix store | grep -E "^authority(-snapshot)? " > "$work/observations"
 test "$(wc -l < "$work/observations")" -eq 2
 cat "$work/observations"

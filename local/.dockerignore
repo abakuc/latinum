@@ -12,3 +12,5 @@
 !*.yaml
 !authority/
 !authority/*
+!enterprise/
+!enterprise/*

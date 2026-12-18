@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Latinum | Approval desk</title>
+  <link rel="stylesheet" href="/style.css" />
+  <header>
+    <div>
+      <small>ABAKUC &nbsp; / &nbsp; LATINUM &nbsp; · &nbsp; LOCAL LAB</small>
+      <h1>Approval desk</h1>
+      <span id="identity">Sign in with your passkey</span>
+    </div>
+  </header>
+  <main>
+    <p id="status" role="status">Synthetic records only. This console cannot move money.</p>
+    <section id="entry">
+      <h2>Choose your workspace</h2>
+      <label
+        >Tenant<select id="tenant">
+          <option value="north">North</option>
+          <option value="south">South</option>
+        </select></label
+      >
+      <label
+        >Person<select id="person">
+          <option value="owner">Owner · administrator</option>
+          <option value="deputy">Deputy · administrator</option>
+          <option value="alice">Alice · maker</option>
+          <option value="bob">Bob · reviewer</option>
+          <option value="carol">Carol · reviewer</option>
+        </select></label
+      >
+      <button id="login">Use passkey</button>
+      <details>
+        <summary>First visit</summary>
+        <label>One-use invitation<input id="token" type="password" autocomplete="off" /></label>
+        <button id="register">Register passkey</button>
+      </details>
+    </section>
+    <div id="desk" hidden>
+      <nav><button id="refresh">Refresh</button><button id="logout">Sign out</button></nav>
+      <section id="admin">
+        <h2>Identity provider</h2>
+        <p id="live"></p>
+        <label
+          >Trusted provider<select id="provider">
+            <option value="passkey">Local passkey directory</option>
+            <option value="work">Work · Dex OIDC</option>
+          </select></label
+        >
+        <label>Maker group<input id="makers" maxlength="80" value="operations" /></label>
+        <label>Reviewer group<input id="reviewers" maxlength="80" value="treasury" /></label>
+        <p id="preview"></p>
+        <button id="draft">Save draft</button>
+        <div id="pending"></div>
+      </section>
+      <section id="payment">
+        <h2>Request a payment</h2>
+        <label>Operation ID<input id="key" maxlength="32" /></label>
+        <label>Payee reference<input id="payee" maxlength="48" /></label>
+        <label>Amount in GBP pence<input id="amount" inputmode="numeric" /></label>
+        <button id="submit">Submit with passkey</button>
+      </section>
+      <section>
+        <h2>Last 24 hours</h2>
+        <p id="limit"></p>
+        <progress id="meter" max="10000"></progress>
+      </section>
+      <section>
+        <h2>Notifications</h2>
+        <div id="notices"></div>
+      </section>
+      <section>
+        <h2>Review queue</h2>
+        <div id="items"></div>
+      </section>
+    </div>
+    <footer>A release writes a dispatch intent. It does not post to a live ledger.</footer>
+  </main>
+  <script src="/webauthn.js"></script>
+  <script src="/app.js"></script>
+</html>
