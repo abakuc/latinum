@@ -85,14 +85,14 @@ func nonzero(s json.Number) bool {
 
 func parse(body []byte) (event, bool) {
 	var e event
-	if json.Unmarshal(body, &e) != nil {
+	if !unambiguous(body) || json.Unmarshal(body, &e) != nil {
 		return e, false
 	}
 	if !nonzero(e.Debit.ID) || !nonzero(e.Credit.ID) || e.Debit.ID == e.Credit.ID || !nonzero(e.Transfer.Amount) || !nonzero(e.Transfer.ID) {
 		return e, false
 	}
 	ts, err := strconv.ParseUint(e.Timestamp, 10, 64)
-	return e, err == nil && ts > 0 && e.Type == "single_phase" && e.Ledger == 1 && e.Transfer.Code == 1 && e.Transfer.Timestamp == e.Timestamp
+	return e, err == nil && ts > 0 && e.Timestamp == strconv.FormatUint(ts, 10) && e.Type == "single_phase" && e.Ledger == 1 && e.Transfer.Code == 1 && e.Transfer.Timestamp == e.Timestamp
 }
 func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
@@ -138,9 +138,10 @@ func main() {
 	defer func() { cancel(); _ = bridge.Wait() }()
 	seed := tb.Transfer{ID: id(101), Ledger: 1, Code: 1, DebitAccountID: id(1), CreditAccountID: id(2), Amount: id(10000)}
 	require(must(client.CreateTransfers([]tb.Transfer{seed}))[0].Status == tb.TransferCreated, "seed")
-	d, seedEvent := take(ctx, ch)
+	d, seedEvent := take(ctx, ch, authoritative(client, seed))
 	require(seedEvent.Transfer.ID.String() == "101" && seedEvent.Transfer.Amount.String() == "10000", seedEvent)
 	require(store("fixture-seed", string(d.Body)) == "created", "seed receipt")
+	require(readRecord("fixture-seed") == string(d.Body) && readRecord("audit-fixture-seed") == string(d.Body), "incomplete seed receipt")
 	check(d.Ack(false))
 	flow.advance(2, 1, 1)
 	binding := sha256.Sum256([]byte(intent))
@@ -157,7 +158,7 @@ func main() {
 	require(readRecord("outbox-posted") == intent && readRecord("audit-posted") == intent, "terminal write set")
 	first := interrupt(ctx, beforeCommit)
 	second := interrupt(ctx, afterCommit)
-	retry, e := take(ctx, ch)
+	retry, e := take(ctx, ch, actual)
 	require(retry.Redelivered && first == second && second == sha256.Sum256(retry.Body), "expected identical broker redelivery")
 	require(e.Timestamp == strconv.FormatUint(actual.Timestamp, 10), "ledger timestamp mismatch")
 	key := projection(e)
@@ -169,8 +170,11 @@ func main() {
 	require(store(key, string(retry.Body)) == "duplicate", "duplicate receipt")
 	flow.advance(1, 2, 1)
 	require(store(key, "changed") == "conflict", "changed event")
+	require(records.verified(key, retry.Body), "changed receipt before ack")
 	flow.advance(1, 3, 1)
 	check(retry.Ack(false))
+	challenges(&flow, ch, e, retry.Body, d.Body, seedEvent)
+	require(authoritative(client, transfer) == actual, "posting changed after replay")
 	balances := must(client.LookupAccounts([]tb.Uint128{id(2), id(3)}))
 	require(len(balances) == 2 && balances[0].ID == id(2) && balances[0].CreditsPosted == id(10000) && balances[0].DebitsPosted == id(2500) && balances[1].ID == id(3) && balances[1].CreditsPosted == id(2500) && balances[1].DebitsPosted == id(0), "unexpected balances")
 	flow.advance(2, 2, 0)

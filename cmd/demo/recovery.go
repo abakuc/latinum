@@ -75,22 +75,22 @@ func recoverIntent(flow *session) {
 	flow.advance(0, 1, 1)
 }
 
-func take(ctx context.Context, ch *amqp.Channel) (amqp.Delivery, event) {
-	for ctx.Err() == nil {
-		d, ok, err := ch.Get(queue, false)
-		check(err)
-		if !ok {
-			time.Sleep(150 * time.Millisecond)
-			continue
-		}
-		e, valid := parse(d.Body)
-		if !valid {
-			check(d.Reject(false))
-			panic("unexpected CDC structure")
-		}
-		return d, e
+func authoritative(client tb.Client, expected tb.Transfer) tb.Transfer {
+	rows := must(client.LookupTransfers([]tb.Uint128{expected.ID}))
+	require(len(rows) == 1, "missing authoritative transfer")
+	expected.Timestamp = rows[0].Timestamp
+	require(rows[0] == expected, "authoritative transfer mismatch")
+	return rows[0]
+}
+
+func take(ctx context.Context, ch *amqp.Channel, expected tb.Transfer) (amqp.Delivery, event) {
+	d := fetch(ctx, ch, queue)
+	e, valid := parse(d.Body)
+	if !valid || !matches(e, expected) {
+		records.quarantine(d, "invalid")
+		panic("unexpected CDC identity")
 	}
-	panic(ctx.Err())
+	return d, e
 }
 
 func projection(e event) string {
@@ -117,7 +117,9 @@ func worker(ctx context.Context, flow *session, phase string, transfer tb.Transf
 		conn := must(amqp.Dial(broker))
 		defer conn.Close()
 		ch := must(conn.Channel())
-		d, e := take(ctx, ch)
+		client := must(tb.NewClient(tb.ToUint128(0), "127.0.0.1:3000"))
+		defer client.Close()
+		d, e := take(ctx, ch, authoritative(client, transfer))
 		require(e.Transfer.ID.String() == "102" && e.Transfer.Amount.String() == "2500" && e.Debit.ID.String() == "2" && e.Credit.ID.String() == "3", "unexpected transfer")
 		flow.advance(1, 0, 1)
 		key := projection(e)
