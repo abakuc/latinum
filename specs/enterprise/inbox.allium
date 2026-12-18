@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | waiting | partial | terminal }
+entity Enterprise {
+    stage: Stage
+    scoped: Flag
+    notified: Flag
+    independent: Flag
+    quorum: Flag
+    atomic: Flag
+}
+given { item: Enterprise }
+rule Submit {
+    when: Submit(scoped, notified)
+    requires: item.stage = empty
+    requires: scoped = yes
+    requires: notified = yes
+    ensures: item.stage = waiting
+    ensures: item.scoped = scoped
+    ensures: item.notified = notified
+    ensures: item.independent = item.independent
+    ensures: item.quorum = item.quorum
+    ensures: item.atomic = item.atomic
+}
+rule Vote {
+    when: Vote(independent)
+    requires: item.stage = waiting
+    requires: independent = yes
+    ensures: item.stage = partial
+    ensures: item.scoped = item.scoped
+    ensures: item.notified = item.notified
+    ensures: item.independent = independent
+    ensures: item.quorum = item.quorum
+    ensures: item.atomic = item.atomic
+}
+rule End {
+    when: End(quorum, atomic)
+    requires: item.stage = partial
+    requires: quorum = yes
+    requires: atomic = yes
+    ensures: item.stage = terminal
+    ensures: item.scoped = item.scoped
+    ensures: item.notified = item.notified
+    ensures: item.independent = item.independent
+    ensures: item.quorum = quorum
+    ensures: item.atomic = atomic
+}
+invariant NoOrphans {
+    item.stage = empty or (item.scoped = yes and item.notified = yes)
+}
+invariant NoSelfVote {
+    (item.stage != partial and item.stage != terminal) or item.independent = yes
+}
+invariant Commit {
+    item.stage != terminal or (item.quorum = yes and item.atomic = yes)
+}
+surface EnterpriseEvents {
+    facing view: Enterprise
+    exposes:
+        view.stage
+        view.scoped
+        view.notified
+        view.independent
+        view.quorum
+        view.atomic
+    provides:
+        Submit(scoped: Flag, notified: Flag)
+        Vote(independent: Flag)
+        End(quorum: Flag, atomic: Flag)
+}

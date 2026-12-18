@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | pending | used | expired }
+entity Enterprise {
+    stage: Stage
+    bound: Flag
+    valid: Flag
+    verified: Flag
+    fresh: Flag
+    overdue: Flag
+}
+given { item: Enterprise }
+rule Begin {
+    when: Begin(bound)
+    requires: item.stage = empty
+    requires: bound = yes
+    ensures: item.stage = pending
+    ensures: item.bound = bound
+    ensures: item.valid = item.valid
+    ensures: item.verified = item.verified
+    ensures: item.fresh = item.fresh
+    ensures: item.overdue = item.overdue
+}
+rule Finish {
+    when: Finish(valid, verified, fresh)
+    requires: item.stage = pending
+    requires: valid = yes
+    requires: verified = yes
+    requires: fresh = yes
+    ensures: item.stage = used
+    ensures: item.bound = item.bound
+    ensures: item.valid = valid
+    ensures: item.verified = verified
+    ensures: item.fresh = fresh
+    ensures: item.overdue = item.overdue
+}
+rule Expire {
+    when: Expire(overdue)
+    requires: item.stage = pending
+    requires: overdue = yes
+    ensures: item.stage = expired
+    ensures: item.bound = item.bound
+    ensures: item.valid = item.valid
+    ensures: item.verified = item.verified
+    ensures: item.fresh = item.fresh
+    ensures: item.overdue = overdue
+}
+invariant Bound {
+    item.stage = empty or item.bound = yes
+}
+invariant StepUp {
+    item.stage != used or (item.valid = yes and item.verified = yes and item.fresh = yes)
+}
+invariant Deadline {
+    item.stage != expired or item.overdue = yes
+}
+surface EnterpriseEvents {
+    facing view: Enterprise
+    exposes:
+        view.stage
+        view.bound
+        view.valid
+        view.verified
+        view.fresh
+        view.overdue
+    provides:
+        Begin(bound: Flag)
+        Finish(valid: Flag, verified: Flag, fresh: Flag)
+        Expire(overdue: Flag)
+}

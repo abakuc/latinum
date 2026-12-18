@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { idle | ready | debited | blocked }
+entity Enterprise {
+    stage: Stage
+    tenant: Flag
+    monotonic: Flag
+    room: Flag
+    conditional: Flag
+    exceeded: Flag
+}
+given { item: Enterprise }
+rule Select {
+    when: Select(tenant, monotonic)
+    requires: item.stage = idle
+    requires: tenant = yes
+    requires: monotonic = yes
+    ensures: item.stage = ready
+    ensures: item.tenant = tenant
+    ensures: item.monotonic = monotonic
+    ensures: item.room = item.room
+    ensures: item.conditional = item.conditional
+    ensures: item.exceeded = item.exceeded
+}
+rule Charge {
+    when: Charge(room, conditional)
+    requires: item.stage = ready
+    requires: room = yes
+    requires: conditional = yes
+    ensures: item.stage = debited
+    ensures: item.tenant = item.tenant
+    ensures: item.monotonic = item.monotonic
+    ensures: item.room = room
+    ensures: item.conditional = conditional
+    ensures: item.exceeded = item.exceeded
+}
+rule Refuse {
+    when: Refuse(exceeded)
+    requires: item.stage = ready
+    requires: exceeded = yes
+    ensures: item.stage = blocked
+    ensures: item.tenant = item.tenant
+    ensures: item.monotonic = item.monotonic
+    ensures: item.room = item.room
+    ensures: item.conditional = item.conditional
+    ensures: item.exceeded = exceeded
+}
+invariant Scope {
+    item.stage = idle or (item.tenant = yes and item.monotonic = yes)
+}
+invariant NoOverspend {
+    item.stage != debited or (item.room = yes and item.conditional = yes)
+}
+invariant Deny {
+    item.stage != blocked or item.exceeded = yes
+}
+surface EnterpriseEvents {
+    facing view: Enterprise
+    exposes:
+        view.stage
+        view.tenant
+        view.monotonic
+        view.room
+        view.conditional
+        view.exceeded
+    provides:
+        Select(tenant: Flag, monotonic: Flag)
+        Charge(room: Flag, conditional: Flag)
+        Refuse(exceeded: Flag)
+}
