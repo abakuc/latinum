@@ -1,0 +1,52 @@
+name: Lesson comparisons
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lessons:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Build comparisons and verify the engine archive
+        run: |
+          set -euo pipefail
+          go test -p=2 ./conformance/lessons -run '^TestCoverage$'
+          go test -p=2 -c -trimpath -buildvcs=false -o "$RUNNER_TEMP/lessons" ./conformance/lessons
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o tb.zip https://github.com/tigerbeetle/tigerbeetle/releases/download/0.18.1/tigerbeetle-x86_64-linux.zip
+          echo "9e8f2cd6e0e4b80a846caf73ec3e881cc3dae92f1196e136caab358124d29a49  tb.zip" | sha256sum -c -
+          unzip -p tb.zip tigerbeetle > engine
+          chmod 0555 engine lessons
+          sha256sum engine lessons
+      - name: Compare synthetic cases on an isolated loopback replica
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          name="lessons-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          # The engine needs io_uring. Use only on a disposable hosted runner.
+          docker run --rm --name "$name" --network none --cap-drop ALL \
+            --security-opt seccomp=unconfined --security-opt no-new-privileges \
+            --user node --memory 2g --pids-limit 256 --cpus 2 \
+            --mount "type=bind,src=$RUNNER_TEMP/engine,dst=/engine,readonly" \
+            --mount "type=bind,src=$RUNNER_TEMP/lessons,dst=/lessons,readonly" \
+            -e LATINUM_ISOLATED=yes -e ENGINE_HASH="$(sha256sum engine | cut -d' ' -f1)" \
+            --entrypoint /lessons node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 \
+            -test.v -test.run '^TestLessons$' -test.timeout=3m -engine | tee report
+          for lesson in $(seq -f '%03g' 0 33); do
+            test "$(grep -c -- "--- PASS: TestLessons/$lesson " report)" = 1
+          done
+          test -z "$(docker ps -aq --filter "name=^/$name$")"
+          trap - EXIT
