@@ -6,6 +6,7 @@ import { Miniflare } from 'miniflare'
 import { Firestore } from '@google-cloud/firestore'
 import { DynamoDBClient, CreateTableCommand, GetItemCommand, TransactWriteItemsCommand } from '@aws-sdk/client-dynamodb'
 
+// Empty rows request a read-only lookup. Missing records return the empty string.
 type Commit = (key:string, value:string, rows:string[]) => Promise<string>
 const classify = (previous:string,value:string) => previous === value ? 'duplicate' : 'conflict'
 
@@ -16,6 +17,10 @@ async function aws():Promise<Commit> {
   await db.send(new CreateTableCommand({TableName, BillingMode:'PAY_PER_REQUEST',
     KeySchema:[{AttributeName:'id',KeyType:'HASH'}], AttributeDefinitions:[{AttributeName:'id',AttributeType:'S'}]}))
   return async (key,value,rows) => {
+    if (!rows.length) {
+      const {Item}=await db.send(new GetItemCommand({TableName,Key:{id:{S:key}},ConsistentRead:true}))
+      return Item?.payload?.S ?? ''
+    }
     try {
       await db.send(new TransactWriteItemsCommand({TransactItems:rows.map(id=>({Put:{
         TableName, Item:{id:{S:id},payload:{S:value}},ConditionExpression:'attribute_not_exists(id)'}}))}))
@@ -34,6 +39,7 @@ async function gcp():Promise<Commit> {
   const table = db.collection('ledger')
   return (key,value,rows) => db.runTransaction(async tx=>{
     const receipt=await tx.get(table.doc(key))
+    if (!rows.length) return receipt.exists ? receipt.get('payload') : ''
     if (receipt.exists) return classify(receipt.get('payload'),value)
     for(const row of rows) tx.create(table.doc(row),{payload:value})
     return 'created'
@@ -59,7 +65,8 @@ if(!['aws','gcp','cloudflare'].includes(profile)) throw Error('unsupported profi
 const commit=await selected()
 createServer(async(req,res)=>{
   if(req.url==='/ready') return res.end('ready')
-  if(req.url!=='/commit'||req.method!=='POST') return res.writeHead(404).end()
+  const lookup=req.url==='/lookup'
+  if((!lookup && req.url!=='/commit')||req.method!=='POST') return res.writeHead(404).end()
   try{
     let body=''
     for await(const part of req){
@@ -67,7 +74,8 @@ createServer(async(req,res)=>{
       if(body.length>16384) throw Error('oversize')
     }
     const [key,value]=JSON.parse(body)
-    if(typeof key!=='string'||typeof value!=='string'||!value||!/^[a-z0-9_-]{1,128}$/.test(key)) throw Error('invalid record')
+    if(typeof key!=='string'||typeof value!=='string'||(!lookup && !value)||!/^[a-z0-9_-]{1,128}$/.test(key)) throw Error('invalid record')
+    if (lookup) return res.end(await commit(key,'',[]))
     const rows=[key,'audit-'+key]
     if(key==='posted') rows.push('outbox-'+key)
     if(key.startsWith('projection-')) rows.push('inbox-'+key)
