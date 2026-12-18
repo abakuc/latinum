@@ -1,0 +1,10 @@
+namespace Latinum {
+  entity Actor = {
+    tenant: String, ledger: String, human: Bool,
+    maker: Bool, checker: Bool
+  };
+  entity Instruction = { tenant: String, ledger: String, author: Actor };
+  action "propose", "approve", "reject", "cancel"
+    appliesTo { principal: Actor, resource: Instruction,
+      context: { current: Bool, steppedUp: Bool } };
+}
