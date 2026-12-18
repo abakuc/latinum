@@ -13,3 +13,5 @@ The [ledger exercise companion](specs/tigerlings/README.md) maps the Tigerlings 
 The [reference index](specs/reference/index.md) and [proof scope](specs/reference/README.md) cover ledger flags, request results, FX, returns and the other coding recipes.
 
 See the proposed [identity and transfer approval contract](specs/authority/README.md) for provider onboarding, Cedar permissions and optional maker-checker routes.
+
+Run the [synthetic Cedar comparisons](conformance/authority/README.md) to exercise provider aliases, thresholds, approval, rejection and revocation without connecting an identity provider.
