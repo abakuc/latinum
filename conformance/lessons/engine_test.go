@@ -167,6 +167,7 @@ func TestLessons(t *testing.T) {
 		t.Cleanup(c.Close)
 		require(c.Nop() == nil, "cluster readiness")
 	})
+	reference(c, run)
 	basic(c, run)
 	advanced(c, run)
 }

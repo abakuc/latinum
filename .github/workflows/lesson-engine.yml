@@ -22,7 +22,7 @@ jobs:
       - name: Build comparisons and verify the engine archive
         run: |
           set -euo pipefail
-          go test -p=2 ./conformance/lessons -run '^TestCoverage$'
+          go test -p=2 ./conformance/lessons -run '^Test(Coverage|ReferenceInventory)$'
           go test -p=2 -c -trimpath -buildvcs=false -o "$RUNNER_TEMP/lessons" ./conformance/lessons
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 -o tb.zip https://github.com/tigerbeetle/tigerbeetle/releases/download/0.18.1/tigerbeetle-x86_64-linux.zip
@@ -42,6 +42,7 @@ jobs:
             --user node --memory 2g --pids-limit 256 --cpus 2 \
             --mount "type=bind,src=$RUNNER_TEMP/engine,dst=/engine,readonly" \
             --mount "type=bind,src=$RUNNER_TEMP/lessons,dst=/lessons,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/conformance/statuses.json,dst=/statuses.json,readonly" \
             -e LATINUM_ISOLATED=yes -e ENGINE_HASH="$(sha256sum engine | cut -d' ' -f1)" \
             --entrypoint /lessons node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 \
             -test.v -test.run '^TestLessons$' -test.timeout=3m -engine | tee report
