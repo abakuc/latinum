@@ -15,3 +15,5 @@ The [reference index](specs/reference/index.md) and [proof scope](specs/referenc
 See the proposed [identity and transfer approval contract](specs/authority/README.md) for provider onboarding, Cedar permissions and optional maker-checker routes.
 
 Run the [synthetic Cedar comparisons](conformance/authority/README.md) to exercise provider aliases, thresholds, approval, rejection and revocation without connecting an identity provider.
+
+The lab also includes an offline [provider mapping preview](local/README.md#preview-the-mapping). The disposable stack exercises two Dex instances, Cedar and a durable release before posting.

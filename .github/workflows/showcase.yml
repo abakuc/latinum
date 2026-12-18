@@ -30,10 +30,13 @@ jobs:
           make -C ocaf build
           mkdir lab
           node showcase/build.mjs ocaf lab/Latinum.html
+          npm ci --prefix local --ignore-scripts --no-audit --no-fund
+          npm ci --prefix conformance/authority --ignore-scripts --no-audit --no-fund
+          node local/console.mjs lab/Connection.html
           npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright-core@1.52.0
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" node showcase/check.cjs lab/Latinum.html
           cd lab
-          sha256sum Latinum.html | tee SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+          sha256sum Latinum.html Connection.html | tee SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Latinum-lab

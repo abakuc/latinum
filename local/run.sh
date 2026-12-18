@@ -50,6 +50,11 @@ compose up --no-build --pull missing --abort-on-container-exit --exit-code-from 
 compose logs --no-color --no-log-prefix store | grep -E "^authority(-snapshot)? " > "$work/observations"
 test "$(wc -l < "$work/observations")" -eq 2
 cat "$work/observations"
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+  sed -n "s/^authority-snapshot //p" "$work/observations" > "$work/snapshot.json"
+  test "$(wc -l < "$work/snapshot.json")" -eq 1
+  printf "snapshot=%s\n" "$(base64 -w0 "$work/snapshot.json")" >> "$GITHUB_OUTPUT"
+fi
 # The pinned Go client may infer ErrCredentials on an interrupted handshake.
 # Require the broker itself to attest the failed login in this fresh scope.
 compose logs --no-color broker > "$work/broker.log"
