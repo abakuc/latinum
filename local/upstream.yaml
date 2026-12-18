@@ -1,0 +1,25 @@
+issuer: http://127.0.0.1:5557
+storage:
+  type: memory
+web:
+  http: 127.0.0.1:5557
+oauth2:
+  skipApprovalScreen: true
+  pkce:
+    enforce: true
+    codeChallengeMethodsSupported: [S256]
+enablePasswordDB: true
+staticPasswords:
+  - email: maker@example.invalid
+    username: maker
+    userID: maker
+    hash: '$2a$10$.8jIEgPyymDJ/l1l8by5f.ZEmZmNJKyeGfT32ckdd4cttfnQjUafC'
+  - email: checker@example.invalid
+    username: checker
+    userID: checker
+    hash: '$2a$10$UCp1w8AHSterK1l6lNFARuPy2RvEtJEAHr3d8zkJLm.M2e11kbUL.'
+staticClients:
+  - id: broker
+    name: Broker
+    secret: disposable-broker
+    redirectURIs: [http://127.0.0.1:5556/callback]

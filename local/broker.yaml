@@ -1,0 +1,25 @@
+issuer: http://127.0.0.1:5556
+storage:
+  type: memory
+web:
+  http: 127.0.0.1:5556
+oauth2:
+  skipApprovalScreen: true
+  pkce:
+    enforce: true
+    codeChallengeMethodsSupported: [S256]
+staticClients:
+  - id: latinum
+    name: Latinum
+    secret: disposable-latinum
+    redirectURIs: [http://127.0.0.1:8890/callback]
+connectors:
+  - type: oidc
+    id: work
+    name: Work
+    config:
+      issuer: http://127.0.0.1:5557
+      clientID: broker
+      clientSecret: disposable-broker
+      redirectURI: http://127.0.0.1:5556/callback
+      pkceChallenge: S256
