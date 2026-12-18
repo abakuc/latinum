@@ -55,6 +55,9 @@ rule Next {
     ensures: item.failed = item.failed
     ensures: item.newChain = newChain
 }
+invariant Prefix {
+    item.stage = empty or item.linked = yes
+}
 invariant Conjunction {
     (item.stage != applied and item.stage != independent) or (item.linked = yes and item.terminated = yes and item.allValid = yes)
 }
