@@ -44,3 +44,8 @@ sha256sum "$work"/{demo,tigerbeetle,decisions.wasm}
 compose build store
 trap cleanup EXIT
 compose up --no-build --pull missing --abort-on-container-exit --exit-code-from demo
+# The pinned Go client may infer ErrCredentials on an interrupted handshake.
+# Require the broker itself to attest the failed login in this fresh scope.
+compose logs --no-color broker > "$work/broker.log"
+grep -F "PLAIN login refused: user 'fixture' - invalid credentials" "$work/broker.log" >/dev/null
+echo "Verified RabbitMQ authentication refusal in $COMPOSE_PROJECT_NAME"

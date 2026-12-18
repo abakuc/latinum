@@ -59,13 +59,16 @@ func readiness(flow *session, ch *amqp.Channel) {
 	ctx, cancel := context.WithTimeout(flow.ctx, 10*time.Second)
 	defer cancel()
 	invalid, err := dialBroker("amqp://fixture:expired-fixture@127.0.0.1:5672/")
-	if invalid != nil {
+	// DialConfig can return a partially initialized connection with an error.
+	// For a dropped handshake the SDK infers ErrCredentials. The supervisor
+	// separately requires RabbitMQ to log an explicit denial for this user.
+	if err == nil {
 		_ = invalid.Close()
 		panic("invalid fixture credentials accepted")
 	}
 	var denial *amqp.Error
-	require(errors.As(err, &denial) && denial.Server && denial.Code == amqp.AccessRefused, "broker did not explicitly deny invalid credential")
-	log.Print("readiness: stale credential refused by broker")
+	require(err == amqp.ErrCredentials || (errors.As(err, &denial) && denial.Server && denial.Code == amqp.AccessRefused), err)
+	log.Print("readiness: credential handshake failed")
 
 	// On a fresh scope this queue has no binding. RabbitMQ can confirm a
 	// mandatory publish even when it also returns the message as unroutable.
