@@ -1,0 +1,591 @@
+[
+  {
+    "exercises": [
+      "000"
+    ],
+    "model": "bootstrap",
+    "rule": "Acquire",
+    "from": "absent",
+    "to": "installed",
+    "inputs": [
+      "authentic"
+    ]
+  },
+  {
+    "exercises": [
+      "001"
+    ],
+    "model": "bootstrap",
+    "rule": "Format",
+    "from": "installed",
+    "to": "formatted",
+    "inputs": [
+      "freshFile"
+    ]
+  },
+  {
+    "exercises": [
+      "002"
+    ],
+    "model": "bootstrap",
+    "rule": "Start",
+    "from": "formatted",
+    "to": "serving",
+    "inputs": [
+      "sameCluster"
+    ]
+  },
+  {
+    "exercises": [
+      "003"
+    ],
+    "model": "accounts",
+    "rule": "Create",
+    "from": "empty",
+    "to": "single",
+    "inputs": [
+      "uniqueId"
+    ]
+  },
+  {
+    "exercises": [
+      "004"
+    ],
+    "model": "accounts",
+    "rule": "AddPeer",
+    "from": "single",
+    "to": "paired",
+    "inputs": [
+      "distinctPeer"
+    ]
+  },
+  {
+    "exercises": [
+      "005"
+    ],
+    "model": "accounts",
+    "rule": "Post",
+    "from": "paired",
+    "to": "posted",
+    "inputs": [
+      "equalLegs"
+    ]
+  },
+  {
+    "exercises": [
+      "007"
+    ],
+    "model": "ledger",
+    "rule": "Resolve",
+    "from": "unmapped",
+    "to": "mapped",
+    "inputs": [
+      "knownAsset"
+    ]
+  },
+  {
+    "exercises": [
+      "006"
+    ],
+    "model": "ledger",
+    "rule": "Validate",
+    "from": "mapped",
+    "to": "matched",
+    "inputs": [
+      "sameLedger"
+    ]
+  },
+  {
+    "exercises": [
+      "005",
+      "006"
+    ],
+    "model": "ledger",
+    "rule": "Transfer",
+    "from": "matched",
+    "to": "booked",
+    "inputs": [
+      "positiveAmount"
+    ]
+  },
+  {
+    "exercises": [
+      "009",
+      "010"
+    ],
+    "model": "batch",
+    "rule": "Submit",
+    "from": "draft",
+    "to": "queued",
+    "inputs": [
+      "homogeneous",
+      "withinLimit"
+    ]
+  },
+  {
+    "exercises": [
+      "008"
+    ],
+    "model": "batch",
+    "rule": "AcceptFirst",
+    "from": "queued",
+    "to": "firstApplied",
+    "inputs": [
+      "firstValid"
+    ]
+  },
+  {
+    "exercises": [
+      "008"
+    ],
+    "model": "batch",
+    "rule": "RejectSecond",
+    "from": "firstApplied",
+    "to": "partial",
+    "inputs": [
+      "secondInvalid"
+    ]
+  },
+  {
+    "exercises": [
+      "008"
+    ],
+    "model": "batch",
+    "rule": "AcceptSecond",
+    "from": "firstApplied",
+    "to": "complete",
+    "inputs": [
+      "secondValid"
+    ]
+  },
+  {
+    "exercises": [
+      "011"
+    ],
+    "model": "identity",
+    "rule": "Create",
+    "from": "unused",
+    "to": "recorded",
+    "inputs": [
+      "freshId"
+    ]
+  },
+  {
+    "exercises": [
+      "011"
+    ],
+    "model": "identity",
+    "rule": "Retry",
+    "from": "recorded",
+    "to": "replayed",
+    "inputs": [
+      "identical"
+    ]
+  },
+  {
+    "exercises": [
+      "011"
+    ],
+    "model": "identity",
+    "rule": "Conflict",
+    "from": "recorded",
+    "to": "collision",
+    "inputs": [
+      "changedPayload"
+    ]
+  },
+  {
+    "exercises": [
+      "019"
+    ],
+    "model": "identity",
+    "rule": "Lookup",
+    "from": "recorded",
+    "to": "observed",
+    "inputs": [
+      "assignedTime"
+    ]
+  },
+  {
+    "exercises": [
+      "020"
+    ],
+    "model": "identity",
+    "rule": "Correlate",
+    "from": "observed",
+    "to": "attributed",
+    "inputs": [
+      "sameReference"
+    ]
+  },
+  {
+    "exercises": [
+      "012"
+    ],
+    "model": "balance",
+    "rule": "Deposit",
+    "from": "empty",
+    "to": "funded",
+    "inputs": [
+      "creditMatched"
+    ]
+  },
+  {
+    "exercises": [
+      "016"
+    ],
+    "model": "balance",
+    "rule": "Withdraw",
+    "from": "funded",
+    "to": "spent",
+    "inputs": [
+      "sufficient"
+    ]
+  },
+  {
+    "exercises": [
+      "013"
+    ],
+    "model": "balance",
+    "rule": "Lookup",
+    "from": "spent",
+    "to": "displayed",
+    "inputs": [
+      "exactTotals"
+    ]
+  },
+  {
+    "exercises": [
+      "014"
+    ],
+    "model": "balance",
+    "rule": "History",
+    "from": "displayed",
+    "to": "historical",
+    "inputs": [
+      "historyEnabled"
+    ]
+  },
+  {
+    "exercises": [
+      "015"
+    ],
+    "model": "balance",
+    "rule": "Filter",
+    "from": "historical",
+    "to": "selected",
+    "inputs": [
+      "matchesFilter"
+    ]
+  },
+  {
+    "exercises": [
+      "017"
+    ],
+    "model": "units",
+    "rule": "Scale",
+    "from": "decimal",
+    "to": "integral",
+    "inputs": [
+      "exactScale"
+    ]
+  },
+  {
+    "exercises": [
+      "018"
+    ],
+    "model": "units",
+    "rule": "Classify",
+    "from": "integral",
+    "to": "coded",
+    "inputs": [
+      "knownCode"
+    ]
+  },
+  {
+    "exercises": [
+      "019"
+    ],
+    "model": "units",
+    "rule": "Record",
+    "from": "coded",
+    "to": "stamped",
+    "inputs": [
+      "serverTime"
+    ]
+  },
+  {
+    "exercises": [
+      "021"
+    ],
+    "model": "chain",
+    "rule": "Begin",
+    "from": "empty",
+    "to": "staged",
+    "inputs": [
+      "linked"
+    ]
+  },
+  {
+    "exercises": [
+      "021"
+    ],
+    "model": "chain",
+    "rule": "Rollback",
+    "from": "staged",
+    "to": "aborted",
+    "inputs": [
+      "failedLeg"
+    ]
+  },
+  {
+    "exercises": [
+      "022"
+    ],
+    "model": "chain",
+    "rule": "Split",
+    "from": "staged",
+    "to": "distributed",
+    "inputs": [
+      "allValid",
+      "conserved"
+    ]
+  },
+  {
+    "exercises": [
+      "023"
+    ],
+    "model": "chain",
+    "rule": "Exchange",
+    "from": "staged",
+    "to": "swapped",
+    "inputs": [
+      "allValid",
+      "pairedAssets"
+    ]
+  },
+  {
+    "exercises": [
+      "024"
+    ],
+    "model": "pending",
+    "rule": "Reserve",
+    "from": "available",
+    "to": "held",
+    "inputs": [
+      "funded"
+    ]
+  },
+  {
+    "exercises": [
+      "024"
+    ],
+    "model": "pending",
+    "rule": "Capture",
+    "from": "held",
+    "to": "posted",
+    "inputs": [
+      "samePending",
+      "live"
+    ]
+  },
+  {
+    "exercises": [
+      "024"
+    ],
+    "model": "pending",
+    "rule": "Void",
+    "from": "held",
+    "to": "cancelled",
+    "inputs": [
+      "samePending"
+    ]
+  },
+  {
+    "exercises": [
+      "025"
+    ],
+    "model": "pending",
+    "rule": "Expire",
+    "from": "held",
+    "to": "expired",
+    "inputs": [
+      "deadlinePassed"
+    ]
+  },
+  {
+    "exercises": [
+      "026"
+    ],
+    "model": "pending",
+    "rule": "Partial",
+    "from": "held",
+    "to": "reduced",
+    "inputs": [
+      "samePending",
+      "live",
+      "withinHold"
+    ]
+  },
+  {
+    "exercises": [
+      "027"
+    ],
+    "model": "bounds",
+    "rule": "SweepDebit",
+    "from": "creditSide",
+    "to": "neutral",
+    "inputs": [
+      "correctSide"
+    ]
+  },
+  {
+    "exercises": [
+      "027"
+    ],
+    "model": "bounds",
+    "rule": "SweepCredit",
+    "from": "debitSide",
+    "to": "neutral",
+    "inputs": [
+      "correctSide"
+    ]
+  },
+  {
+    "exercises": [
+      "027"
+    ],
+    "model": "bounds",
+    "rule": "ReverseSide",
+    "from": "creditSide",
+    "to": "debitSide",
+    "inputs": [
+      "directionChanged"
+    ]
+  },
+  {
+    "exercises": [
+      "028"
+    ],
+    "model": "bounds",
+    "rule": "Test",
+    "from": "neutral",
+    "to": "eligible",
+    "inputs": [
+      "thresholdMet"
+    ]
+  },
+  {
+    "exercises": [
+      "029"
+    ],
+    "model": "bounds",
+    "rule": "Apply",
+    "from": "eligible",
+    "to": "bounded",
+    "inputs": [
+      "withinCap",
+      "controlRestored"
+    ]
+  },
+  {
+    "exercises": [
+      "030"
+    ],
+    "model": "correction",
+    "rule": "Book",
+    "from": "empty",
+    "to": "original",
+    "inputs": [
+      "immutable"
+    ]
+  },
+  {
+    "exercises": [
+      "030"
+    ],
+    "model": "correction",
+    "rule": "Reverse",
+    "from": "original",
+    "to": "reversed",
+    "inputs": [
+      "referencesOrigin",
+      "fullOffset"
+    ]
+  },
+  {
+    "exercises": [
+      "030"
+    ],
+    "model": "correction",
+    "rule": "Adjust",
+    "from": "original",
+    "to": "corrected",
+    "inputs": [
+      "referencesOrigin",
+      "differenceOnly"
+    ]
+  },
+  {
+    "exercises": [
+      "031"
+    ],
+    "model": "quota",
+    "rule": "Request",
+    "from": "open",
+    "to": "occupied",
+    "inputs": [
+      "slotFree"
+    ]
+  },
+  {
+    "exercises": [
+      "032"
+    ],
+    "model": "quota",
+    "rule": "Stream",
+    "from": "open",
+    "to": "occupied",
+    "inputs": [
+      "bytesFit"
+    ]
+  },
+  {
+    "exercises": [
+      "033"
+    ],
+    "model": "quota",
+    "rule": "Spend",
+    "from": "open",
+    "to": "debited",
+    "inputs": [
+      "moneyFits",
+      "linkedPayment"
+    ]
+  },
+  {
+    "exercises": [
+      "031",
+      "032"
+    ],
+    "model": "quota",
+    "rule": "Release",
+    "from": "occupied",
+    "to": "renewed",
+    "inputs": [
+      "windowElapsed"
+    ]
+  },
+  {
+    "exercises": [
+      "033"
+    ],
+    "model": "quota",
+    "rule": "Restore",
+    "from": "debited",
+    "to": "renewed",
+    "inputs": [
+      "windowElapsed"
+    ]
+  }
+]

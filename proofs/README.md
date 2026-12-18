@@ -13,3 +13,7 @@ The initial valuation and total simultaneous assignments define each transition.
 For each model enumerate all states and event values, compare the transitions with an independent interpretation, then check generated invariant and reference proofs with the pinned BendTT kernel. Require each declared guard removal to violate the acceptance checks and the marked mutations to fail proof checking. Reject a known false proof. Keep generated proof files, tool identities and results outside the source tree.
 
 The models assume honest classification of inputs. They do not prove transaction atomicity, the correctness of a decoder, identifier uniqueness, real isolation, cross-process recovery, timing, eventual delivery or the number of database writes. No implementation is qualified by this packet.
+
+## Separate exercise packet
+
+See the [exercise map](../specs/tigerlings/README.md), [lesson manifest](tigerlings.json) and [Lean lemmas](Tigerlings.lean). These have a separate proof scope and do not extend the three component models above.

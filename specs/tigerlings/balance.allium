@@ -1,0 +1,98 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | funded | spent | displayed | historical | selected }
+entity Lesson {
+    stage: Stage
+    creditMatched: Flag
+    sufficient: Flag
+    exactTotals: Flag
+    historyEnabled: Flag
+    matchesFilter: Flag
+}
+given { item: Lesson }
+rule Deposit {
+    when: Deposit(creditMatched)
+    requires: item.stage = empty
+    requires: creditMatched = yes
+    ensures: item.stage = funded
+    ensures: item.creditMatched = creditMatched
+    ensures: item.sufficient = item.sufficient
+    ensures: item.exactTotals = item.exactTotals
+    ensures: item.historyEnabled = item.historyEnabled
+    ensures: item.matchesFilter = item.matchesFilter
+}
+rule Withdraw {
+    when: Withdraw(sufficient)
+    requires: item.stage = funded
+    requires: sufficient = yes
+    ensures: item.stage = spent
+    ensures: item.creditMatched = item.creditMatched
+    ensures: item.sufficient = sufficient
+    ensures: item.exactTotals = item.exactTotals
+    ensures: item.historyEnabled = item.historyEnabled
+    ensures: item.matchesFilter = item.matchesFilter
+}
+rule Lookup {
+    when: Lookup(exactTotals)
+    requires: item.stage = spent
+    requires: exactTotals = yes
+    ensures: item.stage = displayed
+    ensures: item.creditMatched = item.creditMatched
+    ensures: item.sufficient = item.sufficient
+    ensures: item.exactTotals = exactTotals
+    ensures: item.historyEnabled = item.historyEnabled
+    ensures: item.matchesFilter = item.matchesFilter
+}
+rule History {
+    when: History(historyEnabled)
+    requires: item.stage = displayed
+    requires: historyEnabled = yes
+    ensures: item.stage = historical
+    ensures: item.creditMatched = item.creditMatched
+    ensures: item.sufficient = item.sufficient
+    ensures: item.exactTotals = item.exactTotals
+    ensures: item.historyEnabled = historyEnabled
+    ensures: item.matchesFilter = item.matchesFilter
+}
+rule Filter {
+    when: Filter(matchesFilter)
+    requires: item.stage = historical
+    requires: matchesFilter = yes
+    ensures: item.stage = selected
+    ensures: item.creditMatched = item.creditMatched
+    ensures: item.sufficient = item.sufficient
+    ensures: item.exactTotals = item.exactTotals
+    ensures: item.historyEnabled = item.historyEnabled
+    ensures: item.matchesFilter = matchesFilter
+}
+invariant Funded {
+    item.stage = empty or item.creditMatched = yes
+}
+invariant NoOverdraw {
+    item.stage = empty or item.stage = funded or item.sufficient = yes
+}
+invariant ReadBack {
+    item.stage = empty or item.stage = funded or item.stage = spent or item.exactTotals = yes
+}
+invariant Retained {
+    (item.stage != historical and item.stage != selected) or item.historyEnabled = yes
+}
+invariant QueryScope {
+    item.stage != selected or item.matchesFilter = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.creditMatched
+        view.sufficient
+        view.exactTotals
+        view.historyEnabled
+        view.matchesFilter
+    provides:
+        Deposit(creditMatched: Flag)
+        Withdraw(sufficient: Flag)
+        Lookup(exactTotals: Flag)
+        History(historyEnabled: Flag)
+        Filter(matchesFilter: Flag)
+}

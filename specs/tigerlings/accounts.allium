@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | single | paired | posted }
+entity Lesson {
+    stage: Stage
+    uniqueId: Flag
+    distinctPeer: Flag
+    equalLegs: Flag
+}
+given { item: Lesson }
+rule Create {
+    when: Create(uniqueId)
+    requires: item.stage = empty
+    requires: uniqueId = yes
+    ensures: item.stage = single
+    ensures: item.uniqueId = uniqueId
+    ensures: item.distinctPeer = item.distinctPeer
+    ensures: item.equalLegs = item.equalLegs
+}
+rule AddPeer {
+    when: AddPeer(distinctPeer)
+    requires: item.stage = single
+    requires: distinctPeer = yes
+    ensures: item.stage = paired
+    ensures: item.uniqueId = item.uniqueId
+    ensures: item.distinctPeer = distinctPeer
+    ensures: item.equalLegs = item.equalLegs
+}
+rule Post {
+    when: Post(equalLegs)
+    requires: item.stage = paired
+    requires: equalLegs = yes
+    ensures: item.stage = posted
+    ensures: item.uniqueId = item.uniqueId
+    ensures: item.distinctPeer = item.distinctPeer
+    ensures: item.equalLegs = equalLegs
+}
+invariant Allocated {
+    item.stage = empty or item.uniqueId = yes
+}
+invariant DistinctAccounts {
+    (item.stage != paired and item.stage != posted) or item.distinctPeer = yes
+}
+invariant DoubleEntry {
+    item.stage != posted or item.equalLegs = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.uniqueId
+        view.distinctPeer
+        view.equalLegs
+    provides:
+        Create(uniqueId: Flag)
+        AddPeer(distinctPeer: Flag)
+        Post(equalLegs: Flag)
+}

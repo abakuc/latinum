@@ -1,0 +1,101 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { available | held | posted | cancelled | expired | reduced }
+entity Lesson {
+    stage: Stage
+    funded: Flag
+    samePending: Flag
+    live: Flag
+    deadlinePassed: Flag
+    withinHold: Flag
+}
+given { item: Lesson }
+rule Reserve {
+    when: Reserve(funded)
+    requires: item.stage = available
+    requires: funded = yes
+    ensures: item.stage = held
+    ensures: item.funded = funded
+    ensures: item.samePending = item.samePending
+    ensures: item.live = item.live
+    ensures: item.deadlinePassed = item.deadlinePassed
+    ensures: item.withinHold = item.withinHold
+}
+rule Capture {
+    when: Capture(samePending, live)
+    requires: item.stage = held
+    requires: samePending = yes
+    requires: live = yes
+    ensures: item.stage = posted
+    ensures: item.funded = item.funded
+    ensures: item.samePending = samePending
+    ensures: item.live = live
+    ensures: item.deadlinePassed = item.deadlinePassed
+    ensures: item.withinHold = item.withinHold
+}
+rule Void {
+    when: Void(samePending)
+    requires: item.stage = held
+    requires: samePending = yes
+    ensures: item.stage = cancelled
+    ensures: item.funded = item.funded
+    ensures: item.samePending = samePending
+    ensures: item.live = item.live
+    ensures: item.deadlinePassed = item.deadlinePassed
+    ensures: item.withinHold = item.withinHold
+}
+rule Expire {
+    when: Expire(deadlinePassed)
+    requires: item.stage = held
+    requires: deadlinePassed = yes
+    ensures: item.stage = expired
+    ensures: item.funded = item.funded
+    ensures: item.samePending = item.samePending
+    ensures: item.live = item.live
+    ensures: item.deadlinePassed = deadlinePassed
+    ensures: item.withinHold = item.withinHold
+}
+rule Partial {
+    when: Partial(samePending, live, withinHold)
+    requires: item.stage = held
+    requires: samePending = yes
+    requires: live = yes
+    requires: withinHold = yes
+    ensures: item.stage = reduced
+    ensures: item.funded = item.funded
+    ensures: item.samePending = samePending
+    ensures: item.live = live
+    ensures: item.deadlinePassed = item.deadlinePassed
+    ensures: item.withinHold = withinHold
+}
+invariant Reserved {
+    item.stage = available or item.funded = yes
+}
+invariant ResolveOriginal {
+    item.stage = available or item.stage = held or item.stage = expired or item.samePending = yes
+}
+invariant NoLatePost {
+    (item.stage != posted and item.stage != reduced) or item.live = yes
+}
+invariant NoEarlyExpiry {
+    item.stage != expired or item.deadlinePassed = yes
+}
+invariant NoExcess {
+    item.stage != reduced or item.withinHold = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.funded
+        view.samePending
+        view.live
+        view.deadlinePassed
+        view.withinHold
+    provides:
+        Reserve(funded: Flag)
+        Capture(samePending: Flag, live: Flag)
+        Void(samePending: Flag)
+        Expire(deadlinePassed: Flag)
+        Partial(samePending: Flag, live: Flag, withinHold: Flag)
+}

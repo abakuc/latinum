@@ -1,0 +1,84 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { draft | queued | firstApplied | partial | complete }
+entity Lesson {
+    stage: Stage
+    homogeneous: Flag
+    withinLimit: Flag
+    firstValid: Flag
+    secondInvalid: Flag
+    secondValid: Flag
+}
+given { item: Lesson }
+rule Submit {
+    when: Submit(homogeneous, withinLimit)
+    requires: item.stage = draft
+    requires: homogeneous = yes
+    requires: withinLimit = yes
+    ensures: item.stage = queued
+    ensures: item.homogeneous = homogeneous
+    ensures: item.withinLimit = withinLimit
+    ensures: item.firstValid = item.firstValid
+    ensures: item.secondInvalid = item.secondInvalid
+    ensures: item.secondValid = item.secondValid
+}
+rule AcceptFirst {
+    when: AcceptFirst(firstValid)
+    requires: item.stage = queued
+    requires: firstValid = yes
+    ensures: item.stage = firstApplied
+    ensures: item.homogeneous = item.homogeneous
+    ensures: item.withinLimit = item.withinLimit
+    ensures: item.firstValid = firstValid
+    ensures: item.secondInvalid = item.secondInvalid
+    ensures: item.secondValid = item.secondValid
+}
+rule RejectSecond {
+    when: RejectSecond(secondInvalid)
+    requires: item.stage = firstApplied
+    requires: secondInvalid = yes
+    ensures: item.stage = partial
+    ensures: item.homogeneous = item.homogeneous
+    ensures: item.withinLimit = item.withinLimit
+    ensures: item.firstValid = item.firstValid
+    ensures: item.secondInvalid = secondInvalid
+    ensures: item.secondValid = item.secondValid
+}
+rule AcceptSecond {
+    when: AcceptSecond(secondValid)
+    requires: item.stage = firstApplied
+    requires: secondValid = yes
+    ensures: item.stage = complete
+    ensures: item.homogeneous = item.homogeneous
+    ensures: item.withinLimit = item.withinLimit
+    ensures: item.firstValid = item.firstValid
+    ensures: item.secondInvalid = item.secondInvalid
+    ensures: item.secondValid = secondValid
+}
+invariant BatchShape {
+    item.stage = draft or (item.homogeneous = yes and item.withinLimit = yes)
+}
+invariant FirstRemains {
+    item.stage = draft or item.stage = queued or item.firstValid = yes
+}
+invariant PartialResult {
+    item.stage != partial or item.secondInvalid = yes
+}
+invariant CompleteResult {
+    item.stage != complete or item.secondValid = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.homogeneous
+        view.withinLimit
+        view.firstValid
+        view.secondInvalid
+        view.secondValid
+    provides:
+        Submit(homogeneous: Flag, withinLimit: Flag)
+        AcceptFirst(firstValid: Flag)
+        RejectSecond(secondInvalid: Flag)
+        AcceptSecond(secondValid: Flag)
+}

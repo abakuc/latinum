@@ -1,0 +1,98 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { unused | recorded | replayed | collision | observed | attributed }
+entity Lesson {
+    stage: Stage
+    freshId: Flag
+    identical: Flag
+    changedPayload: Flag
+    assignedTime: Flag
+    sameReference: Flag
+}
+given { item: Lesson }
+rule Create {
+    when: Create(freshId)
+    requires: item.stage = unused
+    requires: freshId = yes
+    ensures: item.stage = recorded
+    ensures: item.freshId = freshId
+    ensures: item.identical = item.identical
+    ensures: item.changedPayload = item.changedPayload
+    ensures: item.assignedTime = item.assignedTime
+    ensures: item.sameReference = item.sameReference
+}
+rule Retry {
+    when: Retry(identical)
+    requires: item.stage = recorded
+    requires: identical = yes
+    ensures: item.stage = replayed
+    ensures: item.freshId = item.freshId
+    ensures: item.identical = identical
+    ensures: item.changedPayload = item.changedPayload
+    ensures: item.assignedTime = item.assignedTime
+    ensures: item.sameReference = item.sameReference
+}
+rule Conflict {
+    when: Conflict(changedPayload)
+    requires: item.stage = recorded
+    requires: changedPayload = yes
+    ensures: item.stage = collision
+    ensures: item.freshId = item.freshId
+    ensures: item.identical = item.identical
+    ensures: item.changedPayload = changedPayload
+    ensures: item.assignedTime = item.assignedTime
+    ensures: item.sameReference = item.sameReference
+}
+rule Lookup {
+    when: Lookup(assignedTime)
+    requires: item.stage = recorded
+    requires: assignedTime = yes
+    ensures: item.stage = observed
+    ensures: item.freshId = item.freshId
+    ensures: item.identical = item.identical
+    ensures: item.changedPayload = item.changedPayload
+    ensures: item.assignedTime = assignedTime
+    ensures: item.sameReference = item.sameReference
+}
+rule Correlate {
+    when: Correlate(sameReference)
+    requires: item.stage = observed
+    requires: sameReference = yes
+    ensures: item.stage = attributed
+    ensures: item.freshId = item.freshId
+    ensures: item.identical = item.identical
+    ensures: item.changedPayload = item.changedPayload
+    ensures: item.assignedTime = item.assignedTime
+    ensures: item.sameReference = sameReference
+}
+invariant Immutable {
+    item.stage = unused or item.freshId = yes
+}
+invariant NoReplacement {
+    item.stage != collision or item.changedPayload = yes
+}
+invariant Ordered {
+    (item.stage != observed and item.stage != attributed) or item.assignedTime = yes
+}
+invariant JoinKey {
+    item.stage != attributed or item.sameReference = yes
+}
+invariant RetryEvidence {
+    item.stage != replayed or item.identical = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.freshId
+        view.identical
+        view.changedPayload
+        view.assignedTime
+        view.sameReference
+    provides:
+        Create(freshId: Flag)
+        Retry(identical: Flag)
+        Conflict(changedPayload: Flag)
+        Lookup(assignedTime: Flag)
+        Correlate(sameReference: Flag)
+}

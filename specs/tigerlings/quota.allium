@@ -1,0 +1,93 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { open | occupied | debited | renewed }
+entity Lesson {
+    stage: Stage
+    slotFree: Flag
+    bytesFit: Flag
+    moneyFits: Flag
+    linkedPayment: Flag
+    windowElapsed: Flag
+}
+given { item: Lesson }
+rule Request {
+    when: Request(slotFree)
+    requires: item.stage = open
+    requires: slotFree = yes
+    ensures: item.stage = occupied
+    ensures: item.slotFree = slotFree
+    ensures: item.bytesFit = item.bytesFit
+    ensures: item.moneyFits = item.moneyFits
+    ensures: item.linkedPayment = item.linkedPayment
+    ensures: item.windowElapsed = item.windowElapsed
+}
+rule Stream {
+    when: Stream(bytesFit)
+    requires: item.stage = open
+    requires: bytesFit = yes
+    ensures: item.stage = occupied
+    ensures: item.slotFree = item.slotFree
+    ensures: item.bytesFit = bytesFit
+    ensures: item.moneyFits = item.moneyFits
+    ensures: item.linkedPayment = item.linkedPayment
+    ensures: item.windowElapsed = item.windowElapsed
+}
+rule Spend {
+    when: Spend(moneyFits, linkedPayment)
+    requires: item.stage = open
+    requires: moneyFits = yes
+    requires: linkedPayment = yes
+    ensures: item.stage = debited
+    ensures: item.slotFree = item.slotFree
+    ensures: item.bytesFit = item.bytesFit
+    ensures: item.moneyFits = moneyFits
+    ensures: item.linkedPayment = linkedPayment
+    ensures: item.windowElapsed = item.windowElapsed
+}
+rule Release {
+    when: Release(windowElapsed)
+    requires: item.stage = occupied
+    requires: windowElapsed = yes
+    ensures: item.stage = renewed
+    ensures: item.slotFree = item.slotFree
+    ensures: item.bytesFit = item.bytesFit
+    ensures: item.moneyFits = item.moneyFits
+    ensures: item.linkedPayment = item.linkedPayment
+    ensures: item.windowElapsed = windowElapsed
+}
+rule Restore {
+    when: Restore(windowElapsed)
+    requires: item.stage = debited
+    requires: windowElapsed = yes
+    ensures: item.stage = renewed
+    ensures: item.slotFree = item.slotFree
+    ensures: item.bytesFit = item.bytesFit
+    ensures: item.moneyFits = item.moneyFits
+    ensures: item.linkedPayment = item.linkedPayment
+    ensures: item.windowElapsed = windowElapsed
+}
+invariant Capacity {
+    item.stage != occupied or item.slotFree = yes or item.bytesFit = yes
+}
+invariant CoupledDebit {
+    item.stage != debited or (item.moneyFits = yes and item.linkedPayment = yes)
+}
+invariant NoEarlyRefill {
+    item.stage != renewed or item.windowElapsed = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.slotFree
+        view.bytesFit
+        view.moneyFits
+        view.linkedPayment
+        view.windowElapsed
+    provides:
+        Request(slotFree: Flag)
+        Stream(bytesFit: Flag)
+        Spend(moneyFits: Flag, linkedPayment: Flag)
+        Release(windowElapsed: Flag)
+        Restore(windowElapsed: Flag)
+}
