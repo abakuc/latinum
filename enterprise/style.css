@@ -1,0 +1,99 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #f5f6ef;
+  color: #133932;
+  margin: 0;
+  font: 16px/1.55 system-ui;
+}
+main,
+header div {
+  max-width: 800px;
+  margin: auto;
+  padding: 25px 5%;
+}
+header {
+  background: #123b34;
+  color: white;
+  border-bottom: 4px solid #c1ef8f;
+}
+small {
+  color: #c1ef8f;
+  letter-spacing: 0.11em;
+}
+h1,
+h2 {
+  font: normal 44px/1.2 Georgia;
+  margin: 8px 0;
+}
+h2 {
+  font-size: 26px;
+}
+section {
+  background: white;
+  border: 1px solid #d0dcd6;
+  padding: 20px;
+  border-radius: 12px;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+article {
+  border-top: 1px solid #d0dcd6;
+  padding: 14px 0;
+}
+label,
+summary {
+  display: block;
+  margin: 10px 0;
+  font-weight: 600;
+}
+summary {
+  cursor: pointer;
+}
+button,
+select,
+input {
+  max-width: 100%;
+  font: inherit;
+  border: 1px solid #a9beb6;
+  color: inherit;
+  background: white;
+  padding: 10px;
+  border-radius: 6px;
+}
+input,
+select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+button {
+  cursor: pointer;
+  margin: 6px 6px 0 0;
+  background: #123b34;
+  color: white;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#status {
+  background: #e2f2db;
+  padding: 14px;
+  border-radius: 8px;
+}
+#status.error {
+  background: #ffdfcf;
+  color: #862d09;
+}
+progress {
+  width: 100%;
+  accent-color: #246e48;
+}
+code {
+  font-size: 13px;
+}
+footer {
+  font-size: 14px;
+}

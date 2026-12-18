@@ -17,3 +17,5 @@ See the proposed [identity and transfer approval contract](specs/authority/READM
 Run the [synthetic Cedar comparisons](conformance/authority/README.md) to exercise provider aliases, thresholds, approval, rejection and revocation without connecting an identity provider.
 
 The lab also includes an offline [provider mapping preview](local/README.md#preview-the-mapping). The disposable stack exercises two Dex instances, Cedar and a durable release before posting.
+
+[Start the approval desk](enterprise/README.md) for tenant-managed provider activation, passkey review, persistent notifications and rolling GBP limits.
