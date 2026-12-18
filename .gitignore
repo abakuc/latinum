@@ -1,5 +1,2 @@
 /core/target/
 /local/node_modules/
-/local/demo
-/local/decisions.wasm
-/local/tigerbeetle

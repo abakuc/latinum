@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math/big"
 	"net/http"
 	"os"
 	"os/exec"
@@ -74,9 +75,20 @@ type event struct {
 	Credit struct{ ID json.Number } `json:"credit_account"`
 }
 
+func nonzero(s json.Number) bool {
+	if len(s) == 0 || len(s) > 39 {
+		return false
+	}
+	n, ok := new(big.Int).SetString(s.String(), 10)
+	return ok && n.Sign() > 0 && n.BitLen() <= 128 && n.String() == s.String()
+}
+
 func parse(body []byte) (event, bool) {
 	var e event
 	if json.Unmarshal(body, &e) != nil {
+		return e, false
+	}
+	if !nonzero(e.Debit.ID) || !nonzero(e.Credit.ID) || e.Debit.ID == e.Credit.ID || !nonzero(e.Transfer.Amount) || !nonzero(e.Transfer.ID) {
 		return e, false
 	}
 	ts, err := strconv.ParseUint(e.Timestamp, 10, 64)
@@ -88,10 +100,9 @@ func main() {
 	rt := wazero.NewRuntime(ctx)
 	defer rt.Close(ctx)
 	wasm := must(rt.Instantiate(ctx, must(os.ReadFile("/app/decisions.wasm"))))
-	step := func(m, s, e, f, want uint64) {
-		result := must(wasm.ExportedFunction("decide").Call(ctx, m, s, e, f))
-		require(result[0] == 256+want, result)
-	}
+	flow := session{ctx: ctx, decide: wasm.ExportedFunction("decide")}
+	require(loopbackOnly(), "refusing non-isolated network")
+	flow.advance(2, 0, 3)
 	var conn *amqp.Connection
 	for ctx.Err() == nil {
 		r, err := httpLocal.Get("http://127.0.0.1:8888/ready")
@@ -144,40 +155,40 @@ func main() {
 	require(seedEvent.Transfer.ID.String() == "101" && seedEvent.Transfer.Amount.String() == "10000", seedEvent)
 	require(store("fixture-seed", string(d.Body)) == "created", "seed receipt")
 	check(d.Ack(false))
-	step(2, 0, 0, 3, 11)
-	step(2, 11, 1, 1, 23)
+	flow.advance(2, 1, 1)
 	require(store("reserve", intent) == "created", "reservation")
-	step(0, 0, 0, 1, 9)
+	flow.advance(0, 0, 1)
 	require(store("uncertain", intent) == "created", "dispatch")
-	step(0, 9, 1, 1, 19)
+	flow.advance(0, 1, 1)
 	// Suppress the first response at the client boundary.
 	_ = must(client.CreateTransfers([]tb.Transfer{transfer}))
 	require(store("reserve", intent+"/changed") == "conflict", "payload collision")
 	require(store("reserve", intent) == "duplicate", "retry identity")
-	step(0, 19, 2, 1, 19)
+	flow.advance(0, 2, 1)
 	require(must(client.CreateTransfers([]tb.Transfer{transfer}))[0].Status == tb.TransferExists, "retry")
 	actual := must(client.LookupTransfers([]tb.Uint128{transfer.ID}))[0]
 	transfer.Timestamp = actual.Timestamp
 	require(actual == transfer, "authoritative mismatch")
-	step(0, 19, 3, 1, 31)
+	flow.advance(0, 3, 1)
 	require(store("posted", intent) == "created", "outcome")
 	d, e := take()
 	require(e.Transfer.ID.String() == "102" && e.Transfer.Amount.String() == "2500" && e.Debit.ID.String() == "2" && e.Credit.ID.String() == "3" && e.Timestamp == strconv.FormatUint(actual.Timestamp, 10), e)
-	step(1, 0, 0, 1, 9)
+	flow.advance(1, 0, 1)
 	key := fmt.Sprintf("projection-%s-%s-%s", e.Timestamp, e.Type, e.Transfer.ID)
 	require(store(key, string(d.Body)) == "created", "first receipt")
-	step(1, 9, 1, 3, 23)
+	flow.advance(1, 1, 3)
 	// Lose the channel before acknowledging the durable write.
 	check(ch.Close())
 	ch = must(conn.Channel())
 	retry, _ := take()
 	require(retry.Redelivered && bytes.Equal(d.Body, retry.Body), "expected broker redelivery")
 	require(store(key, string(retry.Body)) == "duplicate", "duplicate receipt")
-	step(1, 23, 2, 1, 23)
+	flow.advance(1, 2, 1)
 	require(store(key, "changed") == "conflict", "changed event")
-	step(1, 23, 3, 1, 31)
+	flow.advance(1, 3, 1)
 	check(retry.Ack(false))
 	balances := must(client.LookupAccounts([]tb.Uint128{id(2), id(3)}))
 	require(len(balances) == 2 && balances[0].ID == id(2) && balances[0].CreditsPosted == id(10000) && balances[0].DebitsPosted == id(2500) && balances[1].ID == id(3) && balances[1].CreditsPosted == id(2500) && balances[1].DebitsPosted == id(0), "unexpected balances")
+	flow.advance(2, 2, 0)
 	log.Printf("synthetic transfer %s committed at %s, redelivery reconciled, balances 7500 and 2500", e.Transfer.ID, e.Timestamp)
 }
