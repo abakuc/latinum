@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latinum · Abakuc ledger lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ea;color:#102f2b;font:17px/1.55 system-ui}
+main,header,footer{max-width:1040px;padding:20px clamp(16px,4vw,50px);margin:auto}
+header,.line{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:center}
+header{border-bottom:1px solid #b8c6bc}small,header,output{font:600 .84rem/1.6 monospace;letter-spacing:.04em}
+h1{font-size:clamp(2.25rem,6vw,4.8rem);line-height:1.01;letter-spacing:-.055em;max-width:16ch;margin:.45em 0}
+h2{font-size:1.55rem;line-height:1.15;margin:.45em 0}p{max-width:73ch}a{color:#075c56;text-underline-offset:4px}
+section{margin:30px 0;padding:clamp(16px,3vw,32px);background:#fffef9;border:1px solid #ced8cf;border-radius:16px}
+select,button{font:inherit;color:inherit;border:1px solid #90aca2;background:white;padding:.5em;border-radius:8px;max-width:100%}
+button{cursor:pointer}button[aria-pressed=true]{background:#103d38;color:white}
+.amounts{display:flex;overflow:hidden;border-radius:10px;color:white;margin:20px 0;font-size:clamp(.84rem,2vw,1.2rem)}
+.amounts b{padding:22px 8px;text-align:center;background:#00685d;flex:25}
+.amounts b+b{background:#243e55;flex:45}output{display:block;background:#ffedc6;padding:14px;border-radius:8px;margin:14px 0;color:#703208}
+pre{font:14px/1.6 monospace;background:#15332f;color:#e0faeb;white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;border-radius:9px;max-height:420px;overflow:auto}
+summary{cursor:pointer}footer{font-size:.85rem}details{margin:14px 0}label{display:block;max-width:100%}
+</style>
+<header><b>ABAKUC &nbsp; / &nbsp; LATINUM</b><span>SYNTHETIC LEDGER LAB</span></header>
+<main>
+<h1>Where did the other 45 go?</h1>
+<p>A ledger reserves 70 units. The merchant captures 25. Follow the unused balance from a specification to a checked proof, an engine test and a recovery assessment.</p>
+<section>
+<small>01 &nbsp; UNIMATRIX &nbsp; / &nbsp; CONSERVATION</small>
+<h2>One hold, two outcomes</h2>
+<div class="line"><button id="valid" aria-pressed="true">Capture 25</button><button id="invalid" aria-pressed="false">Try 71 instead</button></div>
+<div id="split" class="amounts"><b>25 captured</b><b>45 released</b></div>
+<p id="explain" aria-live="polite"></p>
+<p>For a capture within the hold, the remainder plus the capture equals the original hold. The <a href="https://github.com/abakuc/unimatrix/blob/d7afba43a72570028db44e00bff884a5600ec09e/examples/latinum/Latinum.lean">Lean proof</a> reuses the published reservation package. <a href="https://github.com/abakuc/unimatrix/actions/runs/50312092402">Inspect the proof check</a> or <a href="https://github.com/abakuc/unimatrix/actions/runs/50311377336">review the package replay</a>.</p>
+</section>
+<section>
+<small>02 &nbsp; ALLIUM &nbsp; / &nbsp; 34 LESSONS</small>
+<h2>Inspect the guard</h2>
+<label>Exercise and rule <select id="lesson"></select></label>
+<pre id="transition" aria-live="polite"></pre>
+<label>Challenge one assumption <select id="guard"></select></label>
+<p id="challenge" aria-live="polite"></p>
+<details><summary>Read the Allium model</summary><pre id="source"></pre></details>
+<p>These are contract expectations. The <a href="https://github.com/abakuc/latinum/actions/runs/50311358719">34 hosted comparisons</a> exercised TigerBeetle 0.18.1, its client and the test harness. The <a href="https://github.com/abakuc/latinum/actions/runs/50311358692">arithmetic checks</a> cover mathematical assumptions separately. This page runs neither the database nor a proof kernel.</p>
+</section>
+<section>
+<small>03 &nbsp; OCAF &nbsp; / &nbsp; OPERATIONAL RESILIENCE</small>
+<h2>Would you sign off recovery?</h2>
+<p>The synthetic case records a recovery exercise. It has no measurement showing that the impact tolerance was met. Replay the control locally using WebAssembly.</p>
+<label>Assessment context <select id="scope"><option value="current">Original at tick 10</option><option value="changed">Software changed</option><option value="expired">Expired at tick 100</option></select></label>
+<output id="decision">Waiting for the verifier</output>
+<p id="reason"></p>
+<details><summary>Inspect the synthetic packet</summary><pre id="packet"></pre></details>
+<a href="https://github.com/abakuc/ocaf/actions/runs/50311823528">Review the OSCAL export and signed transport test</a>
+</section>
+<p><a href="https://github.com/abakuc/latinum/tree/e11728e977228bebbaf4fba1dc69900d01c3b215/local">Explore the three emulator profiles</a> for TigerBeetle, RabbitMQ and the control store. This exercise makes no claim about live cloud deployments or compliance.</p>
+</main>
+<footer>Open Continuous Assurance Framework, Abakuc Limited · <a href="https://github.com/abakuc/ocaf">Source</a> · Embedded replay code and compiled module
+<details><summary>OCAF licence</summary><pre id="license"></pre></details></footer>
+<script type="module">
+/*PROFILE*/
+const lab=/*DATA*/
+const el=id=>document.getElementById(id)
+const show=(id,text)=>{el(id).textContent=text}
+function capture(ok){
+  el('valid').setAttribute('aria-pressed',String(ok))
+  el('invalid').setAttribute('aria-pressed',String(!ok))
+  el('split').replaceChildren(...(ok?['25 captured','45 released']:['70 still held']).map(s=>{
+    const b=document.createElement('b'); b.textContent=s; return b
+  }))
+  show('explain',ok?'The hold resolves. The unused 45 are available again.':'71 exceeds the hold. The ledger refuses this attempt and keeps the full reservation.')
+  el('lesson').value=String(lab.cases.findIndex(c=>c.rule==='Partial'))
+  choose()
+  el('guard').value='withinHold'
+  challenge()
+}
+function challenge(){
+  const c=lab.cases[Number(el('lesson').value)]
+  show('challenge','With '+el('guard').value+' = no, the model refuses '+c.rule+' and stays in '+c.from+'.')
+}
+function choose(){
+  const c=lab.cases[Number(el('lesson').value)]
+  show('transition',c.from+'  →  '+c.to+'\n'+c.inputs.map(k=>k+' = yes').join('   '))
+  show('source',lab.models[c.model])
+  el('guard').replaceChildren(...c.inputs.map(k=>new Option(k,k)))
+  challenge()
+}
+lab.cases.forEach((c,i)=>el('lesson').add(new Option(c.exercises.join(', ')+' · '+c.rule,String(i))))
+el('valid').onclick=()=>capture(true)
+el('invalid').onclick=()=>capture(false)
+el('lesson').onchange=choose
+el('guard').onchange=challenge
+capture(true)
+show('packet',JSON.stringify(JSON.parse(lab.packet),null,2))
+show('license',lab.license)
+const {instance}=await WebAssembly.instantiate(Uint8Array.from(atob(lab.wasm),c=>c.charCodeAt(0)))
+function replay(){
+  const mode=el('scope').value
+  const result=verify(instance.exports,lab.packet,mode==='changed'?lab.changed:lab.current,mode==='expired'?100:10)
+  show('decision',result.id+' · '+result.replayed.toUpperCase()+' · '+result.assessment.replaceAll('_',' '))
+  show('reason',result.reasons.length?'Reassessment required. '+(result.changed.length?'The software identity changed.':'The validity window ended.'):'The replay supports the recorded block. It does not establish that the target was met.')
+}
+el('scope').onchange=replay
+replay()
+</script></html>

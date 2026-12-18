@@ -1,0 +1,42 @@
+name: Offline ledger lab
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: abakuc/ocaf
+          ref: 2d81cee2c589a68dad1d71aa5056643628b40e0f
+          persist-credentials: false
+          path: ocaf
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Build pinned OCAF WebAssembly and check offline interactions
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+          make -C ocaf build
+          mkdir lab
+          node showcase/build.mjs ocaf lab/Latinum.html
+          npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright-core@1.52.0
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" node showcase/check.cjs lab/Latinum.html
+          cd lab
+          sha256sum Latinum.html | tee SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Latinum-lab
+          path: lab/
+          if-no-files-found: error
+          retention-days: 30
