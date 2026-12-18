@@ -1,0 +1,192 @@
+[
+  {
+    "topics": [
+      "configure"
+    ],
+    "model": "connection",
+    "rule": "Draft",
+    "from": "empty",
+    "to": "draft",
+    "inputs": [
+      "owner",
+      "pinned"
+    ]
+  },
+  {
+    "topics": [
+      "verify"
+    ],
+    "model": "connection",
+    "rule": "Test",
+    "from": "draft",
+    "to": "tested",
+    "inputs": [
+      "verified"
+    ]
+  },
+  {
+    "topics": [
+      "enable"
+    ],
+    "model": "connection",
+    "rule": "Activate",
+    "from": "tested",
+    "to": "active",
+    "inputs": [
+      "separate",
+      "unchanged"
+    ]
+  },
+  {
+    "topics": [
+      "authenticate"
+    ],
+    "model": "passkey",
+    "rule": "Begin",
+    "from": "empty",
+    "to": "pending",
+    "inputs": [
+      "bound"
+    ]
+  },
+  {
+    "topics": [
+      "authenticate"
+    ],
+    "model": "passkey",
+    "rule": "Finish",
+    "from": "pending",
+    "to": "used",
+    "inputs": [
+      "valid",
+      "verified",
+      "fresh"
+    ]
+  },
+  {
+    "topics": [
+      "authenticate"
+    ],
+    "model": "passkey",
+    "rule": "Expire",
+    "from": "pending",
+    "to": "expired",
+    "inputs": [
+      "overdue"
+    ]
+  },
+  {
+    "topics": [
+      "queue"
+    ],
+    "model": "inbox",
+    "rule": "Submit",
+    "from": "empty",
+    "to": "waiting",
+    "inputs": [
+      "scoped",
+      "notified"
+    ]
+  },
+  {
+    "topics": [
+      "queue"
+    ],
+    "model": "inbox",
+    "rule": "Vote",
+    "from": "waiting",
+    "to": "partial",
+    "inputs": [
+      "independent"
+    ]
+  },
+  {
+    "topics": [
+      "queue"
+    ],
+    "model": "inbox",
+    "rule": "End",
+    "from": "partial",
+    "to": "terminal",
+    "inputs": [
+      "quorum",
+      "atomic"
+    ]
+  },
+  {
+    "topics": [
+      "budget"
+    ],
+    "model": "exposure",
+    "rule": "Select",
+    "from": "idle",
+    "to": "ready",
+    "inputs": [
+      "tenant",
+      "monotonic"
+    ]
+  },
+  {
+    "topics": [
+      "budget"
+    ],
+    "model": "exposure",
+    "rule": "Charge",
+    "from": "ready",
+    "to": "debited",
+    "inputs": [
+      "room",
+      "conditional"
+    ]
+  },
+  {
+    "topics": [
+      "budget"
+    ],
+    "model": "exposure",
+    "rule": "Refuse",
+    "from": "ready",
+    "to": "blocked",
+    "inputs": [
+      "exceeded"
+    ]
+  },
+  {
+    "topics": [
+      "verify"
+    ],
+    "model": "observation",
+    "rule": "Read",
+    "from": "empty",
+    "to": "observed",
+    "inputs": [
+      "independent",
+      "pinned"
+    ]
+  },
+  {
+    "topics": [
+      "verify"
+    ],
+    "model": "observation",
+    "rule": "Check",
+    "from": "observed",
+    "to": "checked",
+    "inputs": [
+      "reconciled",
+      "negative"
+    ]
+  },
+  {
+    "topics": [
+      "verify"
+    ],
+    "model": "observation",
+    "rule": "Finish",
+    "from": "checked",
+    "to": "complete",
+    "inputs": [
+      "clean"
+    ]
+  }
+]

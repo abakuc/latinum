@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | draft | tested | active }
+entity Enterprise {
+    stage: Stage
+    owner: Flag
+    pinned: Flag
+    verified: Flag
+    separate: Flag
+    unchanged: Flag
+}
+given { item: Enterprise }
+rule Draft {
+    when: Draft(owner, pinned)
+    requires: item.stage = empty
+    requires: owner = yes
+    requires: pinned = yes
+    ensures: item.stage = draft
+    ensures: item.owner = owner
+    ensures: item.pinned = pinned
+    ensures: item.verified = item.verified
+    ensures: item.separate = item.separate
+    ensures: item.unchanged = item.unchanged
+}
+rule Test {
+    when: Test(verified)
+    requires: item.stage = draft
+    requires: verified = yes
+    ensures: item.stage = tested
+    ensures: item.owner = item.owner
+    ensures: item.pinned = item.pinned
+    ensures: item.verified = verified
+    ensures: item.separate = item.separate
+    ensures: item.unchanged = item.unchanged
+}
+rule Activate {
+    when: Activate(separate, unchanged)
+    requires: item.stage = tested
+    requires: separate = yes
+    requires: unchanged = yes
+    ensures: item.stage = active
+    ensures: item.owner = item.owner
+    ensures: item.pinned = item.pinned
+    ensures: item.verified = item.verified
+    ensures: item.separate = separate
+    ensures: item.unchanged = unchanged
+}
+invariant Valid {
+    item.stage = empty or (item.owner = yes and item.pinned = yes)
+}
+invariant Tested {
+    (item.stage != active and item.stage != tested) or item.verified = yes
+}
+invariant TwoPeople {
+    item.stage != active or (item.separate = yes and item.unchanged = yes)
+}
+surface EnterpriseEvents {
+    facing view: Enterprise
+    exposes:
+        view.stage
+        view.owner
+        view.pinned
+        view.verified
+        view.separate
+        view.unchanged
+    provides:
+        Draft(owner: Flag, pinned: Flag)
+        Test(verified: Flag)
+        Activate(separate: Flag, unchanged: Flag)
+}

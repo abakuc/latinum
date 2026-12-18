@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | observed | checked | complete }
+entity Enterprise {
+    stage: Stage
+    independent: Flag
+    pinned: Flag
+    reconciled: Flag
+    negative: Flag
+    clean: Flag
+}
+given { item: Enterprise }
+rule Read {
+    when: Read(independent, pinned)
+    requires: item.stage = empty
+    requires: independent = yes
+    requires: pinned = yes
+    ensures: item.stage = observed
+    ensures: item.independent = independent
+    ensures: item.pinned = pinned
+    ensures: item.reconciled = item.reconciled
+    ensures: item.negative = item.negative
+    ensures: item.clean = item.clean
+}
+rule Check {
+    when: Check(reconciled, negative)
+    requires: item.stage = observed
+    requires: reconciled = yes
+    requires: negative = yes
+    ensures: item.stage = checked
+    ensures: item.independent = item.independent
+    ensures: item.pinned = item.pinned
+    ensures: item.reconciled = reconciled
+    ensures: item.negative = negative
+    ensures: item.clean = item.clean
+}
+rule Finish {
+    when: Finish(clean)
+    requires: item.stage = checked
+    requires: clean = yes
+    ensures: item.stage = complete
+    ensures: item.independent = item.independent
+    ensures: item.pinned = item.pinned
+    ensures: item.reconciled = item.reconciled
+    ensures: item.negative = item.negative
+    ensures: item.clean = clean
+}
+invariant Independent {
+    item.stage = empty or (item.independent = yes and item.pinned = yes)
+}
+invariant Falsifiable {
+    (item.stage != checked and item.stage != complete) or (item.reconciled = yes and item.negative = yes)
+}
+invariant Cleanup {
+    item.stage != complete or item.clean = yes
+}
+surface EnterpriseEvents {
+    facing view: Enterprise
+    exposes:
+        view.stage
+        view.independent
+        view.pinned
+        view.reconciled
+        view.negative
+        view.clean
+    provides:
+        Read(independent: Flag, pinned: Flag)
+        Check(reconciled: Flag, negative: Flag)
+        Finish(clean: Flag)
+}

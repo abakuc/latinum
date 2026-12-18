@@ -1,0 +1,24 @@
+# Tenant administration and payment review
+
+A tenant must be able to change an identity mapping without obtaining platform credentials, keep pending work across restarts and prove who released each instruction. Extend [authority](../authority/README.md) and [broker](../broker/README.md) in a self-hosted synthetic console. A shared mutable settings file cannot provide independent activation or concurrency protection. Use an atomic version per tenant and ledger. The console must not open live infrastructure or expose the ledger to the browser.
+
+## Connection lifecycle
+
+Platform operators install trust anchors, fixed issuer, client and secret references, approved connectors and initial person grants out of band. Administrators can select an installed provider and map exact groups inside their own scope. No user-supplied URL, client secret, role graph, arbitrary policy text or email-based linking. Require a draft by an authorised owner, preview of effective grants, proof of verified identities for the proposed connection and a distinct current administrator for activation. Prevent invalid or ambiguous assignments, administrator escalation and mappings with no independent reviewer. The connection test must be bound to the draft. Changing it invalidates the test. Activation, revocation and rollback advance generation, invalidate sessions and votes and leave an audit record. Preserve independent bootstrap access for repair. Never reuse an old grant following a change.
+
+## Passkeys
+
+Permit first enrolment only after dedicated one-use scoped bootstrap or a verified bound identity, with unique credential registration. Use WebAuthn with a fixed origin, RP ID, random one-use challenges, required user verification, credential ownership and signature counter checks. Bind each authentication to the exact person, tenant, ledger, generation, pending action, canonical request and deadline. Burn challenges before asynchronous verification. Reject a replay, wrong account, wrong origin, modified operation, stale challenge or missing user verification. A failed attempt cannot dispatch a payment. Keep private keys off the server. Discard unfinished ceremonies on restart.
+
+## Queue and limits
+
+* Scope every permission check, operation, vote, inbox item and outbox record to the authenticated tenant and ledger. Never let a request select another tenant through a resource ID. The decision depends on current membership, mapped roles and reviewed policy. Require separate principals for administration and payment functions.
+* Durable submission creates a sealed waiting item and per-reviewer notifications in one transaction. Use a stable operation ID for deduplication. Refuse changed retries. Deliver notices in the authenticated inbox, with idempotent per-recipient read state. No external mail or chat delivery. Seal amount, destination, generation and required vote count. Only the maker may cancel. An eligible independent reviewer may reject. Expired and terminal instructions cannot be revived.
+* Require at least one separate human and, for the higher tier, two different humans. Recheck generation, eligibility, expiry, quorum and spending room on release. Atomically commit final vote, decision, charge, audit and one durable dispatch intent. A stop racing release cannot also win. Never contact external services inside a retryable transaction.
+* Use positive canonical integer GBP pence and a tenant/ledger-specific rolling 24-hour limit. Sum committed debits in (now minus 24 hours, now] with exact arithmetic. Count concurrent instructions once each, recheck on finalisation, reject clock rollback and fail closed on unknown policy. A series of smaller requests must not bypass the higher tier. Rejection or expiry consumes no budget. In this scope the outbox records authorisation. Never treat it as proof of posting.
+
+## Observation
+
+Use an independently controlled process to read persisted rows outside candidate APIs. Bind source revisions and fixture identities. Require results after restart, concurrent release challenges, notification scope, one charge and outbox per release, immutable decision facts, correct aggregate, tenant separation and clean teardown. Reject changed and missing records, self-approval, duplicate effect, missing or residual resources and wrong scope. Preserve failing evidence. Local comparison grants no installed evaluator, admission or production authority.
+
+[Finite cases](../../conformance/enterprise.json) project trust, current evidence, transactionality and cleanup into predicates. They do not prove signature algorithms, freshness, human identity, delivery guarantees, arithmetic, storage linearizability or independence. Test those assumptions separately. The inbox projection covers the two-review path. One-review and refusal paths require implementation comparisons.
