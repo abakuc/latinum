@@ -1,0 +1,68 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | original | reversed | corrected }
+entity Lesson {
+    stage: Stage
+    immutable: Flag
+    referencesOrigin: Flag
+    fullOffset: Flag
+    differenceOnly: Flag
+}
+given { item: Lesson }
+rule Book {
+    when: Book(immutable)
+    requires: item.stage = empty
+    requires: immutable = yes
+    ensures: item.stage = original
+    ensures: item.immutable = immutable
+    ensures: item.referencesOrigin = item.referencesOrigin
+    ensures: item.fullOffset = item.fullOffset
+    ensures: item.differenceOnly = item.differenceOnly
+}
+rule Reverse {
+    when: Reverse(referencesOrigin, fullOffset)
+    requires: item.stage = original
+    requires: referencesOrigin = yes
+    requires: fullOffset = yes
+    ensures: item.stage = reversed
+    ensures: item.immutable = item.immutable
+    ensures: item.referencesOrigin = referencesOrigin
+    ensures: item.fullOffset = fullOffset
+    ensures: item.differenceOnly = item.differenceOnly
+}
+rule Adjust {
+    when: Adjust(referencesOrigin, differenceOnly)
+    requires: item.stage = original
+    requires: referencesOrigin = yes
+    requires: differenceOnly = yes
+    ensures: item.stage = corrected
+    ensures: item.immutable = item.immutable
+    ensures: item.referencesOrigin = referencesOrigin
+    ensures: item.fullOffset = item.fullOffset
+    ensures: item.differenceOnly = differenceOnly
+}
+invariant KeepHistory {
+    item.stage = empty or item.immutable = yes
+}
+invariant Traceable {
+    item.stage = empty or item.stage = original or item.referencesOrigin = yes
+}
+invariant Reversal {
+    item.stage != reversed or item.fullOffset = yes
+}
+invariant Adjustment {
+    item.stage != corrected or item.differenceOnly = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.immutable
+        view.referencesOrigin
+        view.fullOffset
+        view.differenceOnly
+    provides:
+        Book(immutable: Flag)
+        Reverse(referencesOrigin: Flag, fullOffset: Flag)
+        Adjust(referencesOrigin: Flag, differenceOnly: Flag)
+}

@@ -1,0 +1,96 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { creditSide | neutral | debitSide | eligible | bounded }
+entity Lesson {
+    stage: Stage
+    correctSide: Flag
+    directionChanged: Flag
+    thresholdMet: Flag
+    withinCap: Flag
+    controlRestored: Flag
+}
+given { item: Lesson }
+rule SweepDebit {
+    when: SweepDebit(correctSide)
+    requires: item.stage = creditSide
+    requires: correctSide = yes
+    ensures: item.stage = neutral
+    ensures: item.correctSide = correctSide
+    ensures: item.directionChanged = item.directionChanged
+    ensures: item.thresholdMet = item.thresholdMet
+    ensures: item.withinCap = item.withinCap
+    ensures: item.controlRestored = item.controlRestored
+}
+rule SweepCredit {
+    when: SweepCredit(correctSide)
+    requires: item.stage = debitSide
+    requires: correctSide = yes
+    ensures: item.stage = neutral
+    ensures: item.correctSide = correctSide
+    ensures: item.directionChanged = item.directionChanged
+    ensures: item.thresholdMet = item.thresholdMet
+    ensures: item.withinCap = item.withinCap
+    ensures: item.controlRestored = item.controlRestored
+}
+rule ReverseSide {
+    when: ReverseSide(directionChanged)
+    requires: item.stage = creditSide
+    requires: directionChanged = yes
+    ensures: item.stage = debitSide
+    ensures: item.correctSide = item.correctSide
+    ensures: item.directionChanged = directionChanged
+    ensures: item.thresholdMet = item.thresholdMet
+    ensures: item.withinCap = item.withinCap
+    ensures: item.controlRestored = item.controlRestored
+}
+rule Test {
+    when: Test(thresholdMet)
+    requires: item.stage = neutral
+    requires: thresholdMet = yes
+    ensures: item.stage = eligible
+    ensures: item.correctSide = item.correctSide
+    ensures: item.directionChanged = item.directionChanged
+    ensures: item.thresholdMet = thresholdMet
+    ensures: item.withinCap = item.withinCap
+    ensures: item.controlRestored = item.controlRestored
+}
+rule Apply {
+    when: Apply(withinCap, controlRestored)
+    requires: item.stage = eligible
+    requires: withinCap = yes
+    requires: controlRestored = yes
+    ensures: item.stage = bounded
+    ensures: item.correctSide = item.correctSide
+    ensures: item.directionChanged = item.directionChanged
+    ensures: item.thresholdMet = item.thresholdMet
+    ensures: item.withinCap = withinCap
+    ensures: item.controlRestored = controlRestored
+}
+invariant FlipRequiresOffset {
+    item.stage != debitSide or item.directionChanged = yes
+}
+invariant ZeroNet {
+    item.stage = creditSide or item.stage = debitSide or item.correctSide = yes
+}
+invariant Threshold {
+    (item.stage != eligible and item.stage != bounded) or item.thresholdMet = yes
+}
+invariant NoOverflow {
+    item.stage != bounded or (item.withinCap = yes and item.controlRestored = yes)
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.correctSide
+        view.directionChanged
+        view.thresholdMet
+        view.withinCap
+        view.controlRestored
+    provides:
+        SweepDebit(correctSide: Flag)
+        SweepCredit(correctSide: Flag)
+        ReverseSide(directionChanged: Flag)
+        Test(thresholdMet: Flag)
+        Apply(withinCap: Flag, controlRestored: Flag)
+}

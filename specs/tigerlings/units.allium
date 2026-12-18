@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { decimal | integral | coded | stamped }
+entity Lesson {
+    stage: Stage
+    exactScale: Flag
+    knownCode: Flag
+    serverTime: Flag
+}
+given { item: Lesson }
+rule Scale {
+    when: Scale(exactScale)
+    requires: item.stage = decimal
+    requires: exactScale = yes
+    ensures: item.stage = integral
+    ensures: item.exactScale = exactScale
+    ensures: item.knownCode = item.knownCode
+    ensures: item.serverTime = item.serverTime
+}
+rule Classify {
+    when: Classify(knownCode)
+    requires: item.stage = integral
+    requires: knownCode = yes
+    ensures: item.stage = coded
+    ensures: item.exactScale = item.exactScale
+    ensures: item.knownCode = knownCode
+    ensures: item.serverTime = item.serverTime
+}
+rule Record {
+    when: Record(serverTime)
+    requires: item.stage = coded
+    requires: serverTime = yes
+    ensures: item.stage = stamped
+    ensures: item.exactScale = item.exactScale
+    ensures: item.knownCode = item.knownCode
+    ensures: item.serverTime = serverTime
+}
+invariant NoRounding {
+    item.stage = decimal or item.exactScale = yes
+}
+invariant KnownKind {
+    (item.stage != coded and item.stage != stamped) or item.knownCode = yes
+}
+invariant ServerClock {
+    item.stage != stamped or item.serverTime = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.exactScale
+        view.knownCode
+        view.serverTime
+    provides:
+        Scale(exactScale: Flag)
+        Classify(knownCode: Flag)
+        Record(serverTime: Flag)
+}

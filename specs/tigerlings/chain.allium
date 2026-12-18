@@ -1,0 +1,88 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | staged | aborted | distributed | swapped }
+entity Lesson {
+    stage: Stage
+    linked: Flag
+    failedLeg: Flag
+    allValid: Flag
+    conserved: Flag
+    pairedAssets: Flag
+}
+given { item: Lesson }
+rule Begin {
+    when: Begin(linked)
+    requires: item.stage = empty
+    requires: linked = yes
+    ensures: item.stage = staged
+    ensures: item.linked = linked
+    ensures: item.failedLeg = item.failedLeg
+    ensures: item.allValid = item.allValid
+    ensures: item.conserved = item.conserved
+    ensures: item.pairedAssets = item.pairedAssets
+}
+rule Rollback {
+    when: Rollback(failedLeg)
+    requires: item.stage = staged
+    requires: failedLeg = yes
+    ensures: item.stage = aborted
+    ensures: item.linked = item.linked
+    ensures: item.failedLeg = failedLeg
+    ensures: item.allValid = item.allValid
+    ensures: item.conserved = item.conserved
+    ensures: item.pairedAssets = item.pairedAssets
+}
+rule Split {
+    when: Split(allValid, conserved)
+    requires: item.stage = staged
+    requires: allValid = yes
+    requires: conserved = yes
+    ensures: item.stage = distributed
+    ensures: item.linked = item.linked
+    ensures: item.failedLeg = item.failedLeg
+    ensures: item.allValid = allValid
+    ensures: item.conserved = conserved
+    ensures: item.pairedAssets = item.pairedAssets
+}
+rule Exchange {
+    when: Exchange(allValid, pairedAssets)
+    requires: item.stage = staged
+    requires: allValid = yes
+    requires: pairedAssets = yes
+    ensures: item.stage = swapped
+    ensures: item.linked = item.linked
+    ensures: item.failedLeg = item.failedLeg
+    ensures: item.allValid = allValid
+    ensures: item.conserved = item.conserved
+    ensures: item.pairedAssets = pairedAssets
+}
+invariant OneChain {
+    item.stage = empty or item.linked = yes
+}
+invariant NoPartialSuccess {
+    (item.stage != distributed and item.stage != swapped) or item.allValid = yes
+}
+invariant WholeSplit {
+    item.stage != distributed or item.conserved = yes
+}
+invariant BothCurrencies {
+    item.stage != swapped or item.pairedAssets = yes
+}
+invariant FailureRollsBack {
+    item.stage != aborted or item.failedLeg = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.linked
+        view.failedLeg
+        view.allValid
+        view.conserved
+        view.pairedAssets
+    provides:
+        Begin(linked: Flag)
+        Rollback(failedLeg: Flag)
+        Split(allValid: Flag, conserved: Flag)
+        Exchange(allValid: Flag, pairedAssets: Flag)
+}

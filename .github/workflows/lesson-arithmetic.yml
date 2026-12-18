@@ -1,0 +1,27 @@
+name: Lesson arithmetic
+on: [push, pull_request, merge_group]
+permissions:
+  contents: read
+jobs:
+  arithmetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check ledger arithmetic and reject a false conservation claim
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o lean.tar.zst https://github.com/leanprover/lean4/releases/download/v4.34.0/lean-4.34.0-linux.tar.zst
+          echo 'caaa98356098c85dc0fcbbd28e1ec66f39eb6551829972b752ff20e1286b646b  lean.tar.zst' | sha256sum -c -
+          tar --zstd -xf lean.tar.zst
+          lean="$RUNNER_TEMP/lean-4.34.0-linux/bin/lean"
+          "$lean" --version
+          cp "$GITHUB_WORKSPACE/proofs/Tigerlings.lean" .
+          "$lean" -DwarningAsError=true Tigerlings.lean
+          sed 's/(credit + amount) = debit + credit/(credit + amount + 1) = debit + credit/' Tigerlings.lean > Broken.lean
+          if "$lean" Broken.lean > negative.log 2>&1; then exit 1; fi
+          grep -F 'omega could not prove' negative.log
+          sha256sum Tigerlings.lean Broken.lean

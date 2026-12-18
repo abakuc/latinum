@@ -1,0 +1,770 @@
+[
+  {
+    "name": "latinum-bootstrap",
+    "repo": "latinum",
+    "source": "specs/tigerlings/bootstrap.allium",
+    "initial": "specs/tigerlings/bootstrap.initial.json",
+    "required_yes": {
+      "Acquire": [
+        "authentic"
+      ],
+      "Format": [
+        "freshFile"
+      ],
+      "Start": [
+        "sameCluster"
+      ]
+    },
+    "required_state": {
+      "Acquire": {
+        "stage": "absent"
+      },
+      "Format": {
+        "stage": "installed"
+      },
+      "Start": {
+        "stage": "formatted"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Acquire",
+        "remove": "    requires: authentic = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Format",
+        "remove": "    requires: freshFile = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Start",
+        "remove": "    requires: sameCluster = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:f4f00251054b09a2de61166401b7e99dd395b8d1f6bb26bff877ac89e64f35a8",
+    "initial_sha256": "sha256:3f53ee47f30f77f027249c0932a5aadcfc51814527f07ee2856eabb774429049"
+  },
+  {
+    "name": "latinum-accounts",
+    "repo": "latinum",
+    "source": "specs/tigerlings/accounts.allium",
+    "initial": "specs/tigerlings/accounts.initial.json",
+    "required_yes": {
+      "Create": [
+        "uniqueId"
+      ],
+      "AddPeer": [
+        "distinctPeer"
+      ],
+      "Post": [
+        "equalLegs"
+      ]
+    },
+    "required_state": {
+      "Create": {
+        "stage": "empty"
+      },
+      "AddPeer": {
+        "stage": "single"
+      },
+      "Post": {
+        "stage": "paired"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Create",
+        "remove": "    requires: uniqueId = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "AddPeer",
+        "remove": "    requires: distinctPeer = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Post",
+        "remove": "    requires: equalLegs = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:77a34b9e9b15f6f873d2538569e0ad08d9cbaf096c9954d3fc3a617576a1be2e",
+    "initial_sha256": "sha256:ded418bc517d659732db15281374f59855d28ac3d366fe91b62debf28135f79f"
+  },
+  {
+    "name": "latinum-ledger",
+    "repo": "latinum",
+    "source": "specs/tigerlings/ledger.allium",
+    "initial": "specs/tigerlings/ledger.initial.json",
+    "required_yes": {
+      "Resolve": [
+        "knownAsset"
+      ],
+      "Validate": [
+        "sameLedger"
+      ],
+      "Transfer": [
+        "positiveAmount"
+      ]
+    },
+    "required_state": {
+      "Resolve": {
+        "stage": "unmapped"
+      },
+      "Validate": {
+        "stage": "mapped"
+      },
+      "Transfer": {
+        "stage": "matched"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Resolve",
+        "remove": "    requires: knownAsset = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Validate",
+        "remove": "    requires: sameLedger = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Transfer",
+        "remove": "    requires: positiveAmount = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:980cacb22784a4e76e59c8b5537f606485f0f31dc9fef8d79de71898edc89aea",
+    "initial_sha256": "sha256:a8d7315680d649b2a70d5fc83fceb5e81bbcf7b03a47f69d32c8d935283b597e"
+  },
+  {
+    "name": "latinum-batch",
+    "repo": "latinum",
+    "source": "specs/tigerlings/batch.allium",
+    "initial": "specs/tigerlings/batch.initial.json",
+    "required_yes": {
+      "Submit": [
+        "homogeneous",
+        "withinLimit"
+      ],
+      "AcceptFirst": [
+        "firstValid"
+      ],
+      "RejectSecond": [
+        "secondInvalid"
+      ],
+      "AcceptSecond": [
+        "secondValid"
+      ]
+    },
+    "required_state": {
+      "Submit": {
+        "stage": "draft"
+      },
+      "AcceptFirst": {
+        "stage": "queued"
+      },
+      "RejectSecond": {
+        "stage": "firstApplied"
+      },
+      "AcceptSecond": {
+        "stage": "firstApplied"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Submit",
+        "remove": "    requires: homogeneous = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Submit",
+        "remove": "    requires: withinLimit = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "AcceptFirst",
+        "remove": "    requires: firstValid = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "RejectSecond",
+        "remove": "    requires: secondInvalid = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "AcceptSecond",
+        "remove": "    requires: secondValid = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:211c55dae970efa3cf2fd77ef29ade6a4d5cba2b41587c95792d621edcc4cdcc",
+    "initial_sha256": "sha256:fa46964c9d9b1bb0ed4394270b636c3d2cd5123b60ab701011eb365d025f6e80"
+  },
+  {
+    "name": "latinum-identity",
+    "repo": "latinum",
+    "source": "specs/tigerlings/identity.allium",
+    "initial": "specs/tigerlings/identity.initial.json",
+    "required_yes": {
+      "Create": [
+        "freshId"
+      ],
+      "Retry": [
+        "identical"
+      ],
+      "Conflict": [
+        "changedPayload"
+      ],
+      "Lookup": [
+        "assignedTime"
+      ],
+      "Correlate": [
+        "sameReference"
+      ]
+    },
+    "required_state": {
+      "Create": {
+        "stage": "unused"
+      },
+      "Retry": {
+        "stage": "recorded"
+      },
+      "Conflict": {
+        "stage": "recorded"
+      },
+      "Lookup": {
+        "stage": "recorded"
+      },
+      "Correlate": {
+        "stage": "observed"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Create",
+        "remove": "    requires: freshId = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Retry",
+        "remove": "    requires: identical = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Conflict",
+        "remove": "    requires: changedPayload = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Lookup",
+        "remove": "    requires: assignedTime = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Correlate",
+        "remove": "    requires: sameReference = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:2648cd3a1949ede3c6b408dbf615950bfb48c1765457c4391297c5bc3fe18e24",
+    "initial_sha256": "sha256:72157f8963d84ac759fbc69f46ab5090d2e406328ed1787f53f5dc1c43fcd953"
+  },
+  {
+    "name": "latinum-balance",
+    "repo": "latinum",
+    "source": "specs/tigerlings/balance.allium",
+    "initial": "specs/tigerlings/balance.initial.json",
+    "required_yes": {
+      "Deposit": [
+        "creditMatched"
+      ],
+      "Withdraw": [
+        "sufficient"
+      ],
+      "Lookup": [
+        "exactTotals"
+      ],
+      "History": [
+        "historyEnabled"
+      ],
+      "Filter": [
+        "matchesFilter"
+      ]
+    },
+    "required_state": {
+      "Deposit": {
+        "stage": "empty"
+      },
+      "Withdraw": {
+        "stage": "funded"
+      },
+      "Lookup": {
+        "stage": "spent"
+      },
+      "History": {
+        "stage": "displayed"
+      },
+      "Filter": {
+        "stage": "historical"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Deposit",
+        "remove": "    requires: creditMatched = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Withdraw",
+        "remove": "    requires: sufficient = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Lookup",
+        "remove": "    requires: exactTotals = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "History",
+        "remove": "    requires: historyEnabled = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Filter",
+        "remove": "    requires: matchesFilter = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:97bf91ecabe15d6290c2863dd2c6351df1fa3c9e33daab67fd3593317cfad732",
+    "initial_sha256": "sha256:38b0e5743407fdf072938900c3d89152d63d1cdc479d637c2f305338c6ff1f81"
+  },
+  {
+    "name": "latinum-units",
+    "repo": "latinum",
+    "source": "specs/tigerlings/units.allium",
+    "initial": "specs/tigerlings/units.initial.json",
+    "required_yes": {
+      "Scale": [
+        "exactScale"
+      ],
+      "Classify": [
+        "knownCode"
+      ],
+      "Record": [
+        "serverTime"
+      ]
+    },
+    "required_state": {
+      "Scale": {
+        "stage": "decimal"
+      },
+      "Classify": {
+        "stage": "integral"
+      },
+      "Record": {
+        "stage": "coded"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Scale",
+        "remove": "    requires: exactScale = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Classify",
+        "remove": "    requires: knownCode = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Record",
+        "remove": "    requires: serverTime = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:2f48c90517f50cc49ec022aa846841c448ce926b027be4ca61a6aede30bc3fb0",
+    "initial_sha256": "sha256:e2a63de7e8d8cc0f25907c85bd5d3444233f12ff4efbacc58fb403a396ab36de"
+  },
+  {
+    "name": "latinum-chain",
+    "repo": "latinum",
+    "source": "specs/tigerlings/chain.allium",
+    "initial": "specs/tigerlings/chain.initial.json",
+    "required_yes": {
+      "Begin": [
+        "linked"
+      ],
+      "Rollback": [
+        "failedLeg"
+      ],
+      "Split": [
+        "allValid",
+        "conserved"
+      ],
+      "Exchange": [
+        "allValid",
+        "pairedAssets"
+      ]
+    },
+    "required_state": {
+      "Begin": {
+        "stage": "empty"
+      },
+      "Rollback": {
+        "stage": "staged"
+      },
+      "Split": {
+        "stage": "staged"
+      },
+      "Exchange": {
+        "stage": "staged"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Begin",
+        "remove": "    requires: linked = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Rollback",
+        "remove": "    requires: failedLeg = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Split",
+        "remove": "    requires: allValid = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Split",
+        "remove": "    requires: conserved = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Exchange",
+        "remove": "    requires: allValid = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Exchange",
+        "remove": "    requires: pairedAssets = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:c847e9c2e24b2456967cc207b83680ce234ae6e51bfdd03fc222d85c861a1053",
+    "initial_sha256": "sha256:1448b2dafc795f5e6247fc52a13b994e25a69e41e8dfda260db4d3e067d28c89"
+  },
+  {
+    "name": "latinum-pending",
+    "repo": "latinum",
+    "source": "specs/tigerlings/pending.allium",
+    "initial": "specs/tigerlings/pending.initial.json",
+    "required_yes": {
+      "Reserve": [
+        "funded"
+      ],
+      "Capture": [
+        "samePending",
+        "live"
+      ],
+      "Void": [
+        "samePending"
+      ],
+      "Expire": [
+        "deadlinePassed"
+      ],
+      "Partial": [
+        "samePending",
+        "live",
+        "withinHold"
+      ]
+    },
+    "required_state": {
+      "Reserve": {
+        "stage": "available"
+      },
+      "Capture": {
+        "stage": "held"
+      },
+      "Void": {
+        "stage": "held"
+      },
+      "Expire": {
+        "stage": "held"
+      },
+      "Partial": {
+        "stage": "held"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Reserve",
+        "remove": "    requires: funded = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Capture",
+        "remove": "    requires: samePending = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Capture",
+        "remove": "    requires: live = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Void",
+        "remove": "    requires: samePending = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Expire",
+        "remove": "    requires: deadlinePassed = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Partial",
+        "remove": "    requires: samePending = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Partial",
+        "remove": "    requires: live = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Partial",
+        "remove": "    requires: withinHold = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:522bcfbf864141bd3d7f78709a38ec5343a24c458acfe111596bdd78ce35ca27",
+    "initial_sha256": "sha256:995a480053cb24ac9771346648e5a1749c6ffd45dde36d8e48df0b26f7359f77"
+  },
+  {
+    "name": "latinum-bounds",
+    "repo": "latinum",
+    "source": "specs/tigerlings/bounds.allium",
+    "initial": "specs/tigerlings/bounds.initial.json",
+    "required_yes": {
+      "SweepDebit": [
+        "correctSide"
+      ],
+      "SweepCredit": [
+        "correctSide"
+      ],
+      "ReverseSide": [
+        "directionChanged"
+      ],
+      "Test": [
+        "thresholdMet"
+      ],
+      "Apply": [
+        "withinCap",
+        "controlRestored"
+      ]
+    },
+    "required_state": {
+      "SweepDebit": {
+        "stage": "creditSide"
+      },
+      "SweepCredit": {
+        "stage": "debitSide"
+      },
+      "ReverseSide": {
+        "stage": "creditSide"
+      },
+      "Test": {
+        "stage": "neutral"
+      },
+      "Apply": {
+        "stage": "eligible"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "SweepDebit",
+        "remove": "    requires: correctSide = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "SweepCredit",
+        "remove": "    requires: correctSide = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "ReverseSide",
+        "remove": "    requires: directionChanged = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Test",
+        "remove": "    requires: thresholdMet = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Apply",
+        "remove": "    requires: withinCap = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Apply",
+        "remove": "    requires: controlRestored = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:6536d33fa3e6d294adbaafd753d94ae837dee3b39b488e7ad8c676e7020e6c9e",
+    "initial_sha256": "sha256:1bc790d578f9b1535677e8eb3f8fb2cd15b58072f99a418fcf09735dc213dd34"
+  },
+  {
+    "name": "latinum-correction",
+    "repo": "latinum",
+    "source": "specs/tigerlings/correction.allium",
+    "initial": "specs/tigerlings/correction.initial.json",
+    "required_yes": {
+      "Book": [
+        "immutable"
+      ],
+      "Reverse": [
+        "referencesOrigin",
+        "fullOffset"
+      ],
+      "Adjust": [
+        "referencesOrigin",
+        "differenceOnly"
+      ]
+    },
+    "required_state": {
+      "Book": {
+        "stage": "empty"
+      },
+      "Reverse": {
+        "stage": "original"
+      },
+      "Adjust": {
+        "stage": "original"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Book",
+        "remove": "    requires: immutable = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Reverse",
+        "remove": "    requires: referencesOrigin = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Reverse",
+        "remove": "    requires: fullOffset = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Adjust",
+        "remove": "    requires: referencesOrigin = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Adjust",
+        "remove": "    requires: differenceOnly = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:65702a4e14c69790b7d4fae3d3a7b0f9c0478ac204e3979879ef60306447bb60",
+    "initial_sha256": "sha256:6a118e83114fd5ee6598f0cc6a11bece7f234748cee91dac4bd676e9cf900caf"
+  },
+  {
+    "name": "latinum-quota",
+    "repo": "latinum",
+    "source": "specs/tigerlings/quota.allium",
+    "initial": "specs/tigerlings/quota.initial.json",
+    "required_yes": {
+      "Request": [
+        "slotFree"
+      ],
+      "Stream": [
+        "bytesFit"
+      ],
+      "Spend": [
+        "moneyFits",
+        "linkedPayment"
+      ],
+      "Release": [
+        "windowElapsed"
+      ],
+      "Restore": [
+        "windowElapsed"
+      ]
+    },
+    "required_state": {
+      "Request": {
+        "stage": "open"
+      },
+      "Stream": {
+        "stage": "open"
+      },
+      "Spend": {
+        "stage": "open"
+      },
+      "Release": {
+        "stage": "occupied"
+      },
+      "Restore": {
+        "stage": "debited"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Request",
+        "remove": "    requires: slotFree = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Stream",
+        "remove": "    requires: bytesFit = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Spend",
+        "remove": "    requires: moneyFits = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Spend",
+        "remove": "    requires: linkedPayment = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Release",
+        "remove": "    requires: windowElapsed = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Restore",
+        "remove": "    requires: windowElapsed = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:dc2b5a1d24b526cdae3a9b7cb4e88d26d84858b3a80f03ce536e2b42749e3d51",
+    "initial_sha256": "sha256:d01f528872c2d120e1b5719ca961595932a52fff2a32ae249865e79d0a3a72e7"
+  }
+]

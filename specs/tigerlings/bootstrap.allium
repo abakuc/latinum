@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { absent | installed | formatted | serving }
+entity Lesson {
+    stage: Stage
+    authentic: Flag
+    freshFile: Flag
+    sameCluster: Flag
+}
+given { item: Lesson }
+rule Acquire {
+    when: Acquire(authentic)
+    requires: item.stage = absent
+    requires: authentic = yes
+    ensures: item.stage = installed
+    ensures: item.authentic = authentic
+    ensures: item.freshFile = item.freshFile
+    ensures: item.sameCluster = item.sameCluster
+}
+rule Format {
+    when: Format(freshFile)
+    requires: item.stage = installed
+    requires: freshFile = yes
+    ensures: item.stage = formatted
+    ensures: item.authentic = item.authentic
+    ensures: item.freshFile = freshFile
+    ensures: item.sameCluster = item.sameCluster
+}
+rule Start {
+    when: Start(sameCluster)
+    requires: item.stage = formatted
+    requires: sameCluster = yes
+    ensures: item.stage = serving
+    ensures: item.authentic = item.authentic
+    ensures: item.freshFile = item.freshFile
+    ensures: item.sameCluster = sameCluster
+}
+invariant TrustedBinary {
+    item.stage = absent or item.authentic = yes
+}
+invariant NoOverwrite {
+    (item.stage != formatted and item.stage != serving) or item.freshFile = yes
+}
+invariant BoundReplica {
+    item.stage != serving or item.sameCluster = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.authentic
+        view.freshFile
+        view.sameCluster
+    provides:
+        Acquire(authentic: Flag)
+        Format(freshFile: Flag)
+        Start(sameCluster: Flag)
+}

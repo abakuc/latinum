@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { unmapped | mapped | matched | booked }
+entity Lesson {
+    stage: Stage
+    knownAsset: Flag
+    sameLedger: Flag
+    positiveAmount: Flag
+}
+given { item: Lesson }
+rule Resolve {
+    when: Resolve(knownAsset)
+    requires: item.stage = unmapped
+    requires: knownAsset = yes
+    ensures: item.stage = mapped
+    ensures: item.knownAsset = knownAsset
+    ensures: item.sameLedger = item.sameLedger
+    ensures: item.positiveAmount = item.positiveAmount
+}
+rule Validate {
+    when: Validate(sameLedger)
+    requires: item.stage = mapped
+    requires: sameLedger = yes
+    ensures: item.stage = matched
+    ensures: item.knownAsset = item.knownAsset
+    ensures: item.sameLedger = sameLedger
+    ensures: item.positiveAmount = item.positiveAmount
+}
+rule Transfer {
+    when: Transfer(positiveAmount)
+    requires: item.stage = matched
+    requires: positiveAmount = yes
+    ensures: item.stage = booked
+    ensures: item.knownAsset = item.knownAsset
+    ensures: item.sameLedger = item.sameLedger
+    ensures: item.positiveAmount = positiveAmount
+}
+invariant NamedUnit {
+    item.stage = unmapped or item.knownAsset = yes
+}
+invariant NoCrossLedger {
+    (item.stage != matched and item.stage != booked) or item.sameLedger = yes
+}
+invariant PositivePosting {
+    item.stage != booked or item.positiveAmount = yes
+}
+surface LessonEvents {
+    facing view: Lesson
+    exposes:
+        view.stage
+        view.knownAsset
+        view.sameLedger
+        view.positiveAmount
+    provides:
+        Resolve(knownAsset: Flag)
+        Validate(sameLedger: Flag)
+        Transfer(positiveAmount: Flag)
+}
