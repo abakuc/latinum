@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { pending | returned | authenticated | mapped }
+entity Broker {
+    stage: Stage
+    bound: Flag
+    unused: Flag
+    signedForClient: Flag
+    fresh: Flag
+    enrolled: Flag
+}
+given { item: Broker }
+rule Callback {
+    when: Callback(bound, unused)
+    requires: item.stage = pending
+    requires: bound = yes
+    requires: unused = yes
+    ensures: item.stage = returned
+    ensures: item.bound = bound
+    ensures: item.unused = unused
+    ensures: item.signedForClient = item.signedForClient
+    ensures: item.fresh = item.fresh
+    ensures: item.enrolled = item.enrolled
+}
+rule Verify {
+    when: Verify(signedForClient, fresh)
+    requires: item.stage = returned
+    requires: signedForClient = yes
+    requires: fresh = yes
+    ensures: item.stage = authenticated
+    ensures: item.bound = item.bound
+    ensures: item.unused = item.unused
+    ensures: item.signedForClient = signedForClient
+    ensures: item.fresh = fresh
+    ensures: item.enrolled = item.enrolled
+}
+rule Map {
+    when: Map(enrolled)
+    requires: item.stage = authenticated
+    requires: enrolled = yes
+    ensures: item.stage = mapped
+    ensures: item.bound = item.bound
+    ensures: item.unused = item.unused
+    ensures: item.signedForClient = item.signedForClient
+    ensures: item.fresh = item.fresh
+    ensures: item.enrolled = enrolled
+}
+invariant OneUse {
+    item.stage = pending or (item.bound = yes and item.unused = yes)
+}
+invariant ValidToken {
+    (item.stage != authenticated and item.stage != mapped) or (item.signedForClient = yes and item.fresh = yes)
+}
+invariant NoImplicitRole {
+    item.stage != mapped or item.enrolled = yes
+}
+surface BrokerEvents {
+    facing view: Broker
+    exposes:
+        view.stage
+        view.bound
+        view.unused
+        view.signedForClient
+        view.fresh
+        view.enrolled
+    provides:
+        Callback(bound: Flag, unused: Flag)
+        Verify(signedForClient: Flag, fresh: Flag)
+        Map(enrolled: Flag)
+}

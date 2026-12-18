@@ -1383,5 +1383,130 @@
     ],
     "source_sha256": "sha256:07d33452eb4541f0d433bb6b2b464aec35b2a2c0aca2c3adf75db9fbdfee7aa0",
     "initial_sha256": "sha256:334b2749457b78cfab11f265715aedd9a28f9c1f37582ec7c2299902c4e5bd77"
+  },
+  {
+    "name": "latinum-broker-login",
+    "repo": "latinum",
+    "source": "specs/broker/login.allium",
+    "initial": "specs/broker/login.initial.json",
+    "required_yes": {
+      "Callback": [
+        "bound",
+        "unused"
+      ],
+      "Verify": [
+        "signedForClient",
+        "fresh"
+      ],
+      "Map": [
+        "enrolled"
+      ]
+    },
+    "required_state": {
+      "Callback": {
+        "stage": "pending"
+      },
+      "Verify": {
+        "stage": "returned"
+      },
+      "Map": {
+        "stage": "authenticated"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Callback",
+        "remove": "    requires: bound = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Callback",
+        "remove": "    requires: unused = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Verify",
+        "remove": "    requires: signedForClient = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Verify",
+        "remove": "    requires: fresh = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Map",
+        "remove": "    requires: enrolled = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:d82db4eaffa8df65d2d095e2e16a98d4e585a7bd7cb0ba72a632591d96e197ee",
+    "initial_sha256": "sha256:1a6e0e6c82682e4201655b007b6899e35911db2fab2f80a94c5f5b4d4805907a"
+  },
+  {
+    "name": "latinum-broker-decision",
+    "repo": "latinum",
+    "source": "specs/broker/decision.allium",
+    "initial": "specs/broker/decision.initial.json",
+    "required_yes": {
+      "Record": [
+        "sealed"
+      ],
+      "Release": [
+        "currentReview",
+        "atomic"
+      ],
+      "Refuse": [
+        "stoppedAtomically"
+      ],
+      "Observe": [
+        "exact"
+      ]
+    },
+    "required_state": {
+      "Record": {
+        "stage": "empty"
+      },
+      "Release": {
+        "stage": "proposed"
+      },
+      "Refuse": {
+        "stage": "proposed"
+      },
+      "Observe": {
+        "stage": "released"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Record",
+        "remove": "    requires: sealed = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Release",
+        "remove": "    requires: currentReview = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Release",
+        "remove": "    requires: atomic = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Refuse",
+        "remove": "    requires: stoppedAtomically = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Observe",
+        "remove": "    requires: exact = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:9f86ca01e66963fda8b740ebbb949285e4a7601766de2a60a90dc3f04bca0822",
+    "initial_sha256": "sha256:d396098d214e85782eae7e4eaf829a10b0a3aadb48b57136bdcd21015951f76b"
   }
 ]
