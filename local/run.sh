@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PROFILE=${1:?expected aws, cloudflare or gcp}
+case "$PROFILE" in aws|gcp|cloudflare) ;; *) exit 2 ;; esac
+[[ "$(uname -sm)" == "Linux x86_64" ]] || exit 2
+work=$(mktemp -d)
+export COMPOSE_PROJECT_NAME="latinum-${PROFILE}-$(basename "$work" | tr -dc 'a-z0-9')"
+compose() { docker compose -f local/compose.yaml --profile "$PROFILE" "$@"; }
+cleanup() {
+  status=$?
+  trap - EXIT
+  if (( status )); then compose logs --no-color --tail 50 || true; fi
+  compose down -v --remove-orphans --timeout 5
+  for kind in container volume network; do
+    ids=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+    [[ -z "$ids" ]] || exit 1
+  done
+  docker image rm "$COMPOSE_PROJECT_NAME-fixture" >/dev/null
+  rm -rf "$work"
+  echo "Cleaned $COMPOSE_PROJECT_NAME"
+  exit "$status"
+}
+curl -fsSL --retry 3 -o "$work/tb.zip" https://github.com/tigerbeetle/tigerbeetle/releases/download/0.18.1/tigerbeetle-x86_64-linux.zip
+echo "9e8f2cd6e0e4b80a846caf73ec3e881cc3dae92f1196e136caab358124d29a49  $work/tb.zip" | sha256sum -c -
+unzip -p "$work/tb.zip" tigerbeetle > local/tigerbeetle
+chmod 755 local/tigerbeetle
+cargo +1.85.1 build --manifest-path core/Cargo.toml --locked --release --target wasm32-unknown-unknown
+cp core/target/wasm32-unknown-unknown/release/latinum_decisions.wasm local/decisions.wasm
+go build -trimpath -o local/demo ./cmd/demo
+sha256sum local/{demo,tigerbeetle,decisions.wasm}
+compose build store
+trap cleanup EXIT
+compose up --no-build --pull missing --abort-on-container-exit --exit-code-from demo
