@@ -5,8 +5,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log"
 	"math/big"
@@ -103,6 +103,12 @@ func main() {
 	flow := session{ctx: ctx, decide: wasm.ExportedFunction("decide")}
 	require(loopbackOnly(), "refusing non-isolated network")
 	flow.advance(2, 0, 3)
+	id := tb.ToUint128
+	transfer := tb.Transfer{ID: id(102), Ledger: 1, Code: 1, DebitAccountID: id(2), CreditAccountID: id(3), Amount: id(2500)}
+	if len(os.Args) > 1 {
+		worker(ctx, &flow, os.Args[1], transfer)
+		return
+	}
 	var conn *amqp.Connection
 	for ctx.Err() == nil {
 		r, err := httpLocal.Get("http://127.0.0.1:8888/ready")
@@ -123,7 +129,6 @@ func main() {
 	topology(ch)
 	client := must(tb.NewClient(tb.ToUint128(0), "127.0.0.1:3000"))
 	defer client.Close()
-	id := tb.ToUint128
 	for _, a := range must(client.CreateAccounts([]tb.Account{{ID: id(1), Ledger: 1, Code: 1}, {ID: id(2), Ledger: 1, Code: 1}, {ID: id(3), Ledger: 1, Code: 1}})) {
 		require(a.Status == tb.AccountCreated, a.Status)
 	}
@@ -132,56 +137,35 @@ func main() {
 	check(bridge.Start())
 	defer func() { cancel(); _ = bridge.Wait() }()
 	seed := tb.Transfer{ID: id(101), Ledger: 1, Code: 1, DebitAccountID: id(1), CreditAccountID: id(2), Amount: id(10000)}
-	transfer := tb.Transfer{ID: id(102), Ledger: 1, Code: 1, DebitAccountID: id(2), CreditAccountID: id(3), Amount: id(2500)}
 	require(must(client.CreateTransfers([]tb.Transfer{seed}))[0].Status == tb.TransferCreated, "seed")
-	take := func() (amqp.Delivery, event) {
-		for ctx.Err() == nil {
-			d, ok, err := ch.Get(queue, false)
-			check(err)
-			if !ok {
-				time.Sleep(150 * time.Millisecond)
-				continue
-			}
-			e, valid := parse(d.Body)
-			if !valid {
-				check(d.Reject(false))
-				panic("unexpected CDC structure")
-			}
-			return d, e
-		}
-		panic(ctx.Err())
-	}
-	d, seedEvent := take()
+	d, seedEvent := take(ctx, ch)
 	require(seedEvent.Transfer.ID.String() == "101" && seedEvent.Transfer.Amount.String() == "10000", seedEvent)
 	require(store("fixture-seed", string(d.Body)) == "created", "seed receipt")
 	check(d.Ack(false))
 	flow.advance(2, 1, 1)
-	require(store("reserve", intent) == "created", "reservation")
-	flow.advance(0, 0, 1)
-	require(store("uncertain", intent) == "created", "dispatch")
-	flow.advance(0, 1, 1)
-	// Suppress the first response at the client boundary.
-	_ = must(client.CreateTransfers([]tb.Transfer{transfer}))
-	require(store("reserve", intent+"/changed") == "conflict", "payload collision")
-	require(store("reserve", intent) == "duplicate", "retry identity")
-	flow.advance(0, 2, 1)
-	require(must(client.CreateTransfers([]tb.Transfer{transfer}))[0].Status == tb.TransferExists, "retry")
+	binding := sha256.Sum256([]byte(intent))
+	require(interrupt(ctx, beforeSend) == binding, "sender binding")
+	require(len(must(client.LookupTransfers([]tb.Uint128{transfer.ID}))) == 0, "posted before send")
+	require(interrupt(ctx, afterSend) == binding, "retry binding")
+	recoverIntent(&flow)
+	raceRetries(flow, client, transfer)
 	actual := must(client.LookupTransfers([]tb.Uint128{transfer.ID}))[0]
 	transfer.Timestamp = actual.Timestamp
 	require(actual == transfer, "authoritative mismatch")
 	flow.advance(0, 3, 1)
 	require(store("posted", intent) == "created", "outcome")
-	d, e := take()
-	require(e.Transfer.ID.String() == "102" && e.Transfer.Amount.String() == "2500" && e.Debit.ID.String() == "2" && e.Credit.ID.String() == "3" && e.Timestamp == strconv.FormatUint(actual.Timestamp, 10), e)
+	require(readRecord("outbox-posted") == intent && readRecord("audit-posted") == intent, "terminal write set")
+	first := interrupt(ctx, beforeCommit)
+	second := interrupt(ctx, afterCommit)
+	retry, e := take(ctx, ch)
+	require(retry.Redelivered && first == second && second == sha256.Sum256(retry.Body), "expected identical broker redelivery")
+	require(e.Timestamp == strconv.FormatUint(actual.Timestamp, 10), "ledger timestamp mismatch")
+	key := projection(e)
+	for _, prefix := range []string{"", "audit-", "inbox-"} {
+		require(readRecord(prefix+key) == string(retry.Body), "missing committed receipt")
+	}
 	flow.advance(1, 0, 1)
-	key := fmt.Sprintf("projection-%s-%s-%s", e.Timestamp, e.Type, e.Transfer.ID)
-	require(store(key, string(d.Body)) == "created", "first receipt")
 	flow.advance(1, 1, 3)
-	// Lose the channel before acknowledging the durable write.
-	check(ch.Close())
-	ch = must(conn.Channel())
-	retry, _ := take()
-	require(retry.Redelivered && bytes.Equal(d.Body, retry.Body), "expected broker redelivery")
 	require(store(key, string(retry.Body)) == "duplicate", "duplicate receipt")
 	flow.advance(1, 2, 1)
 	require(store(key, "changed") == "conflict", "changed event")
