@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { draft | waiting | reviewed | rejected }
+entity Authority {
+    stage: Stage
+    makerAllowed: Flag
+    sealed: Flag
+    independent: Flag
+    eligible: Flag
+    exact: Flag
+}
+given { item: Authority }
+rule Propose {
+    when: Propose(makerAllowed, sealed)
+    requires: item.stage = draft
+    requires: makerAllowed = yes
+    requires: sealed = yes
+    ensures: item.stage = waiting
+    ensures: item.makerAllowed = makerAllowed
+    ensures: item.sealed = sealed
+    ensures: item.independent = item.independent
+    ensures: item.eligible = item.eligible
+    ensures: item.exact = item.exact
+}
+rule Approve {
+    when: Approve(independent, eligible, exact)
+    requires: item.stage = waiting
+    requires: independent = yes
+    requires: eligible = yes
+    requires: exact = yes
+    ensures: item.stage = reviewed
+    ensures: item.makerAllowed = item.makerAllowed
+    ensures: item.sealed = item.sealed
+    ensures: item.independent = independent
+    ensures: item.eligible = eligible
+    ensures: item.exact = exact
+}
+rule Reject {
+    when: Reject(independent, eligible, exact)
+    requires: item.stage = waiting
+    requires: independent = yes
+    requires: eligible = yes
+    requires: exact = yes
+    ensures: item.stage = rejected
+    ensures: item.makerAllowed = item.makerAllowed
+    ensures: item.sealed = item.sealed
+    ensures: item.independent = independent
+    ensures: item.eligible = eligible
+    ensures: item.exact = exact
+}
+invariant Bound {
+    item.stage = draft or (item.makerAllowed = yes and item.sealed = yes)
+}
+invariant Independent {
+    (item.stage != reviewed and item.stage != rejected) or (item.independent = yes and item.eligible = yes and item.exact = yes)
+}
+surface AuthorityEvents {
+    facing view: Authority
+    exposes:
+        view.stage
+        view.makerAllowed
+        view.sealed
+        view.independent
+        view.eligible
+        view.exact
+    provides:
+        Propose(makerAllowed: Flag, sealed: Flag)
+        Approve(independent: Flag, eligible: Flag, exact: Flag)
+        Reject(independent: Flag, eligible: Flag, exact: Flag)
+}

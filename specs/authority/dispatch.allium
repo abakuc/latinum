@@ -1,0 +1,72 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { held | released | authorised | blocked }
+entity Authority {
+    stage: Stage
+    explicitlyDirect: Flag
+    current: Flag
+    withinLimits: Flag
+    quorum: Flag
+    cancelled: Flag
+}
+given { item: Authority }
+rule Direct {
+    when: Direct(explicitlyDirect, current, withinLimits)
+    requires: item.stage = held
+    requires: explicitlyDirect = yes
+    requires: current = yes
+    requires: withinLimits = yes
+    ensures: item.stage = released
+    ensures: item.explicitlyDirect = explicitlyDirect
+    ensures: item.current = current
+    ensures: item.withinLimits = withinLimits
+    ensures: item.quorum = item.quorum
+    ensures: item.cancelled = item.cancelled
+}
+rule Checked {
+    when: Checked(quorum, current, withinLimits)
+    requires: item.stage = held
+    requires: quorum = yes
+    requires: current = yes
+    requires: withinLimits = yes
+    ensures: item.stage = authorised
+    ensures: item.explicitlyDirect = item.explicitlyDirect
+    ensures: item.current = current
+    ensures: item.withinLimits = withinLimits
+    ensures: item.quorum = quorum
+    ensures: item.cancelled = item.cancelled
+}
+rule Stop {
+    when: Stop(cancelled)
+    requires: item.stage = held
+    requires: cancelled = yes
+    ensures: item.stage = blocked
+    ensures: item.explicitlyDirect = item.explicitlyDirect
+    ensures: item.current = item.current
+    ensures: item.withinLimits = item.withinLimits
+    ensures: item.quorum = item.quorum
+    ensures: item.cancelled = cancelled
+}
+invariant DirectOnly {
+    item.stage != released or (item.explicitlyDirect = yes and item.current = yes and item.withinLimits = yes)
+}
+invariant ReviewedOnly {
+    item.stage != authorised or (item.quorum = yes and item.current = yes and item.withinLimits = yes)
+}
+invariant Stopped {
+    item.stage != blocked or item.cancelled = yes
+}
+surface AuthorityEvents {
+    facing view: Authority
+    exposes:
+        view.stage
+        view.explicitlyDirect
+        view.current
+        view.withinLimits
+        view.quorum
+        view.cancelled
+    provides:
+        Direct(explicitlyDirect: Flag, current: Flag, withinLimits: Flag)
+        Checked(quorum: Flag, current: Flag, withinLimits: Flag)
+        Stop(cancelled: Flag)
+}

@@ -1,0 +1,110 @@
+[
+  {
+    "topics": [
+      "login"
+    ],
+    "model": "identity",
+    "rule": "Resolve",
+    "from": "unknown",
+    "to": "identified",
+    "inputs": [
+      "verified",
+      "currentConnection",
+      "uniquePerson"
+    ]
+  },
+  {
+    "topics": [
+      "access"
+    ],
+    "model": "identity",
+    "rule": "Grant",
+    "from": "identified",
+    "to": "scoped",
+    "inputs": [
+      "membership",
+      "permitted"
+    ]
+  },
+  {
+    "topics": [
+      "request"
+    ],
+    "model": "review",
+    "rule": "Propose",
+    "from": "draft",
+    "to": "waiting",
+    "inputs": [
+      "makerAllowed",
+      "sealed"
+    ]
+  },
+  {
+    "topics": [
+      "approval"
+    ],
+    "model": "review",
+    "rule": "Approve",
+    "from": "waiting",
+    "to": "reviewed",
+    "inputs": [
+      "independent",
+      "eligible",
+      "exact"
+    ]
+  },
+  {
+    "topics": [
+      "rejection"
+    ],
+    "model": "review",
+    "rule": "Reject",
+    "from": "waiting",
+    "to": "rejected",
+    "inputs": [
+      "independent",
+      "eligible",
+      "exact"
+    ]
+  },
+  {
+    "topics": [
+      "direct"
+    ],
+    "model": "dispatch",
+    "rule": "Direct",
+    "from": "held",
+    "to": "released",
+    "inputs": [
+      "explicitlyDirect",
+      "current",
+      "withinLimits"
+    ]
+  },
+  {
+    "topics": [
+      "checked"
+    ],
+    "model": "dispatch",
+    "rule": "Checked",
+    "from": "held",
+    "to": "authorised",
+    "inputs": [
+      "quorum",
+      "current",
+      "withinLimits"
+    ]
+  },
+  {
+    "topics": [
+      "stop"
+    ],
+    "model": "dispatch",
+    "rule": "Stop",
+    "from": "held",
+    "to": "blocked",
+    "inputs": [
+      "cancelled"
+    ]
+  }
+]

@@ -1178,5 +1178,210 @@
     ],
     "source_sha256": "sha256:fcd5b68561c57389db9f7197174ee00161526922af987f89ab989c62e9ad9e01",
     "initial_sha256": "sha256:c94175d0b05b25ee8bdda455fecb42d59565956aa4962145628d8b4e9693775b"
+  },
+  {
+    "name": "latinum-auth-identity",
+    "repo": "latinum",
+    "source": "specs/authority/identity.allium",
+    "initial": "specs/authority/identity.initial.json",
+    "required_yes": {
+      "Resolve": [
+        "verified",
+        "currentConnection",
+        "uniquePerson"
+      ],
+      "Grant": [
+        "membership",
+        "permitted"
+      ]
+    },
+    "required_state": {
+      "Resolve": {
+        "stage": "unknown"
+      },
+      "Grant": {
+        "stage": "identified"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Resolve",
+        "remove": "    requires: verified = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Resolve",
+        "remove": "    requires: currentConnection = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Resolve",
+        "remove": "    requires: uniquePerson = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Grant",
+        "remove": "    requires: membership = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Grant",
+        "remove": "    requires: permitted = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:6e6c22c59226f72ebf24bed6e04b519c538206b28098ef2e0169b34e44186b6b",
+    "initial_sha256": "sha256:1eb8badc646de15d078adfeb9a20feccda487a70efe30d8536f7561a76d9d90f"
+  },
+  {
+    "name": "latinum-auth-review",
+    "repo": "latinum",
+    "source": "specs/authority/review.allium",
+    "initial": "specs/authority/review.initial.json",
+    "required_yes": {
+      "Propose": [
+        "makerAllowed",
+        "sealed"
+      ],
+      "Approve": [
+        "independent",
+        "eligible",
+        "exact"
+      ],
+      "Reject": [
+        "independent",
+        "eligible",
+        "exact"
+      ]
+    },
+    "required_state": {
+      "Propose": {
+        "stage": "draft"
+      },
+      "Approve": {
+        "stage": "waiting"
+      },
+      "Reject": {
+        "stage": "waiting"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Propose",
+        "remove": "    requires: makerAllowed = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Propose",
+        "remove": "    requires: sealed = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Approve",
+        "remove": "    requires: independent = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Approve",
+        "remove": "    requires: eligible = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Approve",
+        "remove": "    requires: exact = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Reject",
+        "remove": "    requires: independent = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Reject",
+        "remove": "    requires: eligible = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Reject",
+        "remove": "    requires: exact = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:97f140e442c9872c67912e16a61d1b17a1e538ba78f2512f79bad99de9fbbfb4",
+    "initial_sha256": "sha256:de7a3647011acdc2e6b206130f025ae3e3d27b8ad4b3a99ead0dd8ae99e2cfe8"
+  },
+  {
+    "name": "latinum-auth-dispatch",
+    "repo": "latinum",
+    "source": "specs/authority/dispatch.allium",
+    "initial": "specs/authority/dispatch.initial.json",
+    "required_yes": {
+      "Direct": [
+        "explicitlyDirect",
+        "current",
+        "withinLimits"
+      ],
+      "Checked": [
+        "quorum",
+        "current",
+        "withinLimits"
+      ],
+      "Stop": [
+        "cancelled"
+      ]
+    },
+    "required_state": {
+      "Direct": {
+        "stage": "held"
+      },
+      "Checked": {
+        "stage": "held"
+      },
+      "Stop": {
+        "stage": "held"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Direct",
+        "remove": "    requires: explicitlyDirect = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Direct",
+        "remove": "    requires: current = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Direct",
+        "remove": "    requires: withinLimits = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Checked",
+        "remove": "    requires: quorum = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Checked",
+        "remove": "    requires: current = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Checked",
+        "remove": "    requires: withinLimits = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Stop",
+        "remove": "    requires: cancelled = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:07d33452eb4541f0d433bb6b2b464aec35b2a2c0aca2c3adf75db9fbdfee7aa0",
+    "initial_sha256": "sha256:334b2749457b78cfab11f265715aedd9a28f9c1f37582ec7c2299902c4e5bd77"
   }
 ]
