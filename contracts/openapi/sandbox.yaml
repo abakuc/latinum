@@ -6,6 +6,37 @@ info:
 servers:
   - url: http://localhost:8791
 paths:
+  /updates:
+    get:
+      summary: Observe changes to the signed-in ledger without transferring financial data
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Invalidate prompts a fresh read. Expired ends the session. No replay.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '403': { description: No active session or access }
+  /fragments/accounts/{address}:
+    get:
+      summary: Read a rendered account from an exact authenticated snapshot
+      security: [{ session: [] }]
+      parameters:
+        - { name: address, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9:-]+$' } }
+        - { name: HX-Request, in: header, required: true, schema: { type: string, const: 'true' } }
+        - { name: X-Latinum-Context, in: header, required: true, schema: { type: string } }
+        - { name: X-Latinum-Revision, in: header, required: true, schema: { type: integer } }
+        - { name: X-Latinum-Evidence, in: header, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Account details, exact totals and timestamp
+          content:
+            text/html:
+              schema: { type: string }
+        '403': { description: Invalid scope, session or request }
+        '404': { description: Unknown account }
+        '409': { description: Refresh the snapshot before viewing }
+        '503': { description: Rendering unavailable }
   /reconciliation:
     get:
       summary: List saved snapshot checks for the authenticated ledger

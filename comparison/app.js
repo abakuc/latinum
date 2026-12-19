@@ -48,6 +48,7 @@ async function api(path, data) {
   return r.json()
 }
 function signOut() {
+  disconnect()
   sequence++
   clearTimeout(refreshTimer)
   closeDrawer()
@@ -317,49 +318,34 @@ function presentation() {
     standalone: false,
   }
 }
-// Keep the broker host outside Elm's virtual DOM. Snapshot flags never go
-// through data-props, the shared broker store or its replay mechanism.
-const islands = new Map()
-let islandSerial = 0
-Elm.Latinum = {
-  init({ node }) {
-    const record = islands.get(node)
-    if (!record?.flags) throw Error('Unknown island')
-    const child = add(node, 'div', '')
-    record.app = Elm.Workspace.init({ node: child, flags: record.flags })
-    delete record.flags
-    return record.app
-  },
+const { mount, unmountWithin } = AbakucUI.islands(
+  Elm.Workspace,
+  () => binding,
+  ([action, key]) => dispatch(action, key),
+)
+let updates
+function disconnect() {
+  updates?.close()
+  updates = null
 }
-function unmountWithin(root) {
-  for (const [node, record] of islands) {
-    if (!root.contains(node)) continue
-    record.app.ports.command.unsubscribe(record.command)
-    window.GoHTMXElmBroker.unmount(node)
-    islands.delete(node)
+function observe() {
+  if (updates || !window.EventSource) return
+  const stream = new EventSource('/updates')
+  updates = stream
+  stream.addEventListener('expired', () => {
+    if (updates === stream) signOut()
+  })
+  stream.addEventListener('invalidate', () => {
+    if (updates === stream && !acting) refresh(true)
+  })
+  // Re-read after reconnect. The stream has no event history or financial data.
+  stream.onerror = () => {
+    stream.onopen = () => {
+      if (updates === stream && !acting) refresh(true)
+    }
   }
 }
-function mount(node, flags) {
-  const context = binding
-  const record = {
-    flags,
-    command([action, key]) {
-      if (context === binding && node.isConnected && islands.get(node) === record)
-        dispatch(action, key)
-    },
-  }
-  node.classList.add('elm-island')
-  node.dataset.elmModule = 'Latinum'
-  node.dataset.islandId = 'ledger-' + ++islandSerial
-  islands.set(node, record)
-  window.GoHTMXElmBroker.mount(node)
-  if (!record.app) {
-    islands.delete(node)
-    throw Error('Workspace unavailable')
-  }
-  record.app.ports.command.subscribe(record.command)
-  return record.app
-}
+window.addEventListener('pagehide', disconnect)
 function draw() {
   const flags = presentation()
   el('alerts').textContent = 'Inbox · ' + flags.notice
@@ -396,6 +382,7 @@ async function refresh(background = false, record = false) {
   el('identity').textContent = w.name + ' · ' + w.currency
   el('user').textContent = user.name + ' · ' + titles[user.role]
   if (s.needsLogin) {
+    disconnect()
     closeDrawer()
     queue = snapshot = workspaceApp = null
     checks = []
@@ -455,6 +442,8 @@ async function refresh(background = false, record = false) {
   queue = s
   snapshot = d
   draw()
+  if (s.connected && s.enabled) observe()
+  else disconnect()
   if (first && s.admin && !s.enabled) admin()
   refreshTimer = setTimeout(() => refresh(true), s.enabled && s.connected && !d ? 1200 : 12000)
 }
@@ -569,27 +558,7 @@ function openDrawer(title, wide = false) {
   el('close').focus()
   syncSize()
 }
-function syncSize() {
-  const wide = drawer.classList.contains('expanded')
-  el('expand').setAttribute('aria-label', wide ? 'Collapse drawer' : 'Expand drawer')
-  el('expand').title = wide ? 'Collapse' : 'Expand'
-  el('expand').textContent = wide ? '⤡' : '⤢'
-  el('full').setAttribute('aria-pressed', String(drawer.classList.contains('full')))
-}
-el('expand').onclick = () => {
-  drawer.classList.remove('full')
-  drawer.classList.toggle('expanded')
-  syncSize()
-}
-el('full').onclick = () => {
-  drawer.classList.toggle('full')
-  syncSize()
-}
-el('close').onclick = dismiss
-drawer.oncancel = e => {
-  e.preventDefault()
-  dismiss()
-}
+const syncSize = AbakucUI.drawer(drawer, el('expand'), el('full'), el('close'), dismiss)
 el('discard-yes').onclick = closeDrawer
 el('keep').onclick = () => (el('discard').hidden = true)
 drawer.oninput = e => {
@@ -644,24 +613,49 @@ function account(address) {
     }
   }
   tab('Details', () => {
-    const cols = add(body, 'div', '')
-    cols.className = 'columns'
-    const left = add(cols, 'div', ''),
-      right = add(cols, 'div', '')
-    add(left, 'h3', 'Account details')
-    fact(left, 'Type', a.type)
-    fact(left, 'Normal side', a.normal)
-    fact(left, 'Currency', active.currency)
-    fact(left, 'Scale', active.scale)
-    copy(left, 'account ID', a.id)
-    add(right, 'h3', 'Posted balance')
-    add(right, 'h2', signedCash(accountTotal(a)))
-    fact(right, 'Debits', cash(a.debits))
-    fact(right, 'Credits', cash(a.credits))
-    fact(right, 'Pending debits', cash(a.debitsPending))
-    fact(right, 'Pending credits', cash(a.creditsPending))
-    if (address === 'escrow') fact(right, 'Available', cash(snapshot.available))
-    add(right, 'p', stamp(snapshot.asOf))
+    const target = add(body, 'div', 'Loading account…')
+    const context = binding
+    const { evidence, revision } = snapshot
+    const current = AbakucUI.ticket(target, () => binding)
+    const valid = () => current() && snapshot?.evidence === evidence && queue?.revision === revision
+    const failed = () => {
+      if (valid()) target.textContent = 'Account unavailable. Refresh the ledger and try again.'
+    }
+    htmx
+      .ajax('GET', '/fragments/accounts/' + address, {
+        source: target,
+        target,
+        headers: {
+          'X-Latinum-Context': context,
+          'X-Latinum-Evidence': evidence,
+          'X-Latinum-Revision': String(revision),
+        },
+        handler: (_, { xhr }) => {
+          if (!valid()) return
+          if (xhr.status === 401 || xhr.status === 403) return signOut()
+          if (
+            xhr.status !== 200 ||
+            xhr.getResponseHeader('X-Latinum-Evidence') !== evidence ||
+            xhr.getResponseHeader('Content-Type') !== 'text/html; charset=utf-8'
+          )
+            return failed()
+          htmx.swap(target, xhr.responseText, {
+            swapStyle: 'innerHTML',
+            swapDelay: 0,
+            settleDelay: 0,
+          })
+          target.querySelector('[data-copy-id]').onclick = async () => {
+            if (!valid()) return
+            try {
+              await navigator.clipboard.writeText(a.id)
+              if (valid()) message('Copied account ID')
+            } catch {
+              if (valid()) message('Select the value to copy it manually.', true)
+            }
+          }
+        },
+      })
+      .catch(failed)
   })
   tab('Statement', () => {
     let running = 0n

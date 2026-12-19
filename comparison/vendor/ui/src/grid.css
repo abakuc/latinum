@@ -1,0 +1,51 @@
+.tools,
+.paging {
+  padding: 12px 16px;
+  gap: 10px;
+}
+.tools {
+  align-items: flex-end;
+  background: var(--grid-surface, #081a27);
+  border-bottom: 1px solid var(--line);
+}
+.tools label,
+.paging label {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted, inherit);
+}
+.tools label:first-child {
+  flex: 1;
+  min-width: 145px;
+}
+.grid-block :is(input, select, button) {
+  font-size: 13px;
+  min-height: 34px;
+  padding: 6px 9px;
+}
+.tools input,
+.tools select {
+  margin-top: 3px;
+}
+.tools input[type='date'] {
+  width: 143px;
+}
+.paging {
+  font-size: 13px;
+  color: var(--muted, inherit);
+  justify-content: flex-end;
+}
+.paging label {
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.paging select {
+  width: auto;
+  margin: 0;
+}
+.grid-scroll {
+  overflow: auto;
+}
+.grid-block :is(.tools, .paging) { display: flex; flex-wrap: wrap; }

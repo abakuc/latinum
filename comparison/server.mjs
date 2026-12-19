@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import { transfers } from './transfers.mjs'
 import { gateway } from './ledger.mjs'
 import { DatabaseSync } from 'node:sqlite'
@@ -304,6 +305,9 @@ async function complete(sid, packet, res) {
 }
 const ledger = gateway(home, session, load, connection)
 const assets = new Map([
+  ['/ui.js', 'vendor/ui/src/ui.js'],
+  ['/grid.css', 'vendor/ui/src/grid.css'],
+  ['/htmx.js', 'node_modules/htmx.org/dist/htmx.min.js'],
   ['/', 'index.html'],
   ['/app.js', 'app.js'],
   ['/workspace.js', 'workspace.js'],
@@ -343,6 +347,77 @@ createServer(async (req, res) => {
     }
     res.setHeader('Content-Type', 'application/json')
     const send = x => res.end(JSON.stringify(x))
+    if (req.method === 'GET' && path === '/updates') {
+      check(
+        !url.search &&
+          req.headers.accept === 'text/event-stream' &&
+          (!req.headers.origin || req.headers.origin === origin),
+      )
+      const actor = session(sid)
+      const state = load(actor.scope)
+      connection(actor, state)
+      check(state.enabled)
+      let revision = state.revision
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
+      res.write('retry: 4000\n\n')
+      let ticks = 0
+      const timer = setInterval(() => {
+        try {
+          check(session(sid) === actor)
+          const next = load(actor.scope)
+          connection(actor, next)
+          check(next.enabled)
+          if (revision !== next.revision) {
+            revision = next.revision
+            res.write('event: invalidate\ndata: {}\n\n')
+          } else if (++ticks % 15 === 0) res.write(': keepalive\n\n')
+        } catch {
+          clearInterval(timer)
+          res.end('event: expired\ndata: {}\n\n')
+        }
+      }, 1000)
+      res.on('close', () => clearInterval(timer))
+      return
+    }
+    const fragment = /^\/fragments\/accounts\/([a-z0-9:-]+)$/.exec(path)
+    if (req.method === 'GET' && fragment) {
+      check(
+        !url.search &&
+          req.headers['hx-request'] === 'true' &&
+          req.headers['x-latinum-context'] &&
+          !req.headers.authorization,
+      )
+      const actor = session(sid)
+      const data = await ledger.read(sid)
+      if (
+        !data ||
+        data.scope !== actor.scope ||
+        data.evidence !== req.headers['x-latinum-evidence'] ||
+        String(data.revision) !== req.headers['x-latinum-revision']
+      )
+        return res.writeHead(409).end()
+      const account = data.accounts.find(x => x.address === fragment[1])
+      if (!account) return res.writeHead(404).end()
+      const { currency, scale, asOf, available } = data
+      const html = await new Promise(resolve => {
+        const renderer = execFile(
+          fileURLToPath(new URL('check', import.meta.url)),
+          ['--account'],
+          { timeout: 1500, maxBuffer: 32768 },
+          (error, output) => resolve(error ? null : output),
+        )
+        renderer.stdin.on('error', () => resolve(null))
+        renderer.stdin.end(JSON.stringify({ account, currency, scale, asOf, available }))
+      })
+      if (!html) return res.writeHead(503).end()
+      check(session(sid) === actor)
+      const state = load(actor.scope)
+      connection(actor, state)
+      check(state.enabled && state.revision === data.revision)
+      res.setHeader('Content-Type', 'text/html; charset=utf-8')
+      res.setHeader('X-Latinum-Evidence', data.evidence)
+      return res.end(html)
+    }
     if (path === '/reconciliation' && req.method === 'GET') {
       check(!url.search && req.headers.authorization === undefined)
       const a = session(sid)

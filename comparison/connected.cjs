@@ -96,6 +96,7 @@ async function inspect(page, tenant) {
   await accounts.locator('.row-link').focus()
   await page.keyboard.press('Enter')
   await page.locator('#drawer').waitFor()
+  await page.locator('#drawer').getByText('Account details', { exact: true }).waitFor()
   await page.keyboard.press('Escape')
   assert(await accounts.locator('.row-link').evaluate(x => x === document.activeElement))
   assert.equal(await accounts.getByRole('searchbox').inputValue(), 'escrow')
