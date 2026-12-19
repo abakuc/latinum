@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"sync"
 	"syscall"
 	"time"
 
@@ -142,6 +143,9 @@ func worker(ctx context.Context, flow *session, phase string, transfer tb.Transf
 // Release two identical retries and one collision together. Every goroutine
 // owns its state copy. Only identical requests can reach the ledger.
 func raceRetries(flow session, client tb.Client, transfer tb.Transfer) {
+	// Copies of session share one wazero Function. Serialise only its Call.
+	// Store requests and ledger submissions must still overlap.
+	var decision sync.Mutex
 	start := make(chan struct{})
 	results := make(chan string, 3)
 	for _, payload := range []string{intent, intent, "synthetic/gbp/cluster-0/transfer-102/2/3/2501/1"} {
@@ -153,7 +157,9 @@ func raceRetries(flow session, client tb.Client, transfer tb.Transfer) {
 			} else {
 				require(result == "duplicate", "retry identity")
 				require(authorised(transfer, readRecord), "unapproved retry")
+				decision.Lock()
 				local.advance(0, 2, 1)
+				decision.Unlock()
 				require(must(client.CreateTransfers([]tb.Transfer{transfer}))[0].Status == tb.TransferExists, "retry posted a second transfer")
 			}
 			results <- result
