@@ -23,7 +23,7 @@ const seed = `workspaces:
 `
 const args = ['server.mjs', home, '--connected']
 const options = { cwd: __dirname, env: { ...process.env, LATINUM_CONFIG: file } }
-let server, browser
+let server, browser, desktop
 const input = process.argv.includes('--barriers')
   ? require('node:readline').createInterface({ input: process.stdin })
   : null
@@ -70,8 +70,14 @@ async function run() {
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
   const pages = []
   for (const person of people) {
-    const p = await browser.newPage({ viewport: { width: 1280, height: 850 } })
+    if (person === 'sam' && process.env.LATINUM_TEST_DESKTOP)
+      desktop = await require('./window.cjs')(home)
+    const p =
+      person === 'sam' && desktop
+        ? desktop
+        : await browser.newPage({ viewport: { width: 1280, height: 850 } })
     p.setDefaultTimeout(10000)
+    p.on('pageerror', e => console.error(e))
     const dev = await p.context().newCDPSession(p)
     await dev.send('WebAuthn.enable')
     await dev.send('WebAuthn.addVirtualAuthenticator', {
@@ -84,7 +90,7 @@ async function run() {
         automaticPresenceSimulation: true,
       },
     })
-    await p.goto('http://localhost:8791')
+    if (p !== desktop) await p.goto('http://localhost:8791')
     await p.selectOption('#person', person)
     if (person === 'sam') assert.equal(await p.locator('#role b').innerText(), 'Payment operator')
     assert.equal(await p.locator('#tenant option').count(), 1)
@@ -93,38 +99,74 @@ async function run() {
     await p.fill('#token', invites['south/eur7/' + person])
     await click(p, p.locator('#register'))
     await click(p, p.locator('#login'))
+    await p.locator('.canvas').waitFor()
     pages.push(p)
   }
   const [admin, second, maker, first, last] = pages
   await click(admin, admin.locator('#draft'))
+  await admin.getByRole('button', { name: 'Identity provider', exact: true }).click()
   await click(admin, admin.getByRole('button', { name: 'Test connection' }))
+  await second.keyboard.press('Escape')
   await second.click('#refresh')
+  await second.getByRole('button', { name: 'Identity provider', exact: true }).click()
   await click(second, second.getByRole('button', { name: 'Activate tested mapping' }))
   for (const [i, p] of pages.entries()) {
     await p.reload()
     await p.selectOption('#person', people[i])
     await click(p, p.locator('#login'))
-    assert.equal(await p.locator('#submit').isVisible(), p === maker)
-    assert.equal(await p.locator('#admin').isVisible(), i < 2)
+    await p.locator('.canvas').waitFor()
+    assert.equal(await p.locator('#new').isVisible(), p === maker)
+    assert.equal(await p.locator('[data-nav=Settings]').isVisible(), i < 2)
   }
+  const simulate = async (p, alwaysDual) =>
+    p.evaluate(async alwaysDual => {
+      const r = await fetch('/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ operator: 'sam', credit: 'beneficiary', amount: '1', alwaysDual }),
+      })
+      return { status: r.status, ...(await r.json()) }
+    }, alwaysDual)
+  assert.equal((await simulate(admin, true)).required, 2)
+  assert.equal((await simulate(admin, false)).required, 1)
+  assert.equal((await simulate(maker, true)).status, 403)
+  assert.equal(
+    await maker.evaluate(
+      async () =>
+        (await fetch('/queue', { headers: { 'X-Latinum-Context': 'south/eur7|dana|1' } })).status,
+    ),
+    403,
+  )
+  await maker.click('#new')
+  await maker.selectOption('#template', 'quick')
   await maker.fill('#key', 'invoice-1042')
   await maker.fill('#payee', 'Paperworks')
   for (const invalid of ['0.00000001', '1.00000000', '1e1', '0', '-1', '100.0000001']) {
-    await maker.fill('#amount', invalid)
+    await maker.fill('#legs input', invalid)
     await maker.click('#submit')
-    assert.match(await maker.locator('#status').innerText(), /Enter/)
+    assert.match(await maker.locator('#feedback').innerText(), /Enter/)
   }
-  await maker.fill('#amount', '60.0001')
+  await maker.fill('#legs input', '60.0001')
   await click(maker, maker.locator('#submit'))
-  assert.match(await maker.locator('#items').innerText(), /EUR 60.0001/)
+  await maker
+    .locator('[data-grid=Transfers] tbody')
+    .getByText('EUR 60.0001', { exact: true })
+    .waitFor()
+  assert.match(await maker.locator('[data-grid=Transfers]').innerText(), /EUR 60.0001/)
   for (const reviewer of [first, last]) {
     await reviewer.click('#refresh')
-    await reviewer.locator('#notices article').waitFor()
+    await reviewer
+      .locator('[data-grid=Approvals] .row-link')
+      .filter({ hasText: 'invoice-1042' })
+      .click()
     await click(reviewer, reviewer.getByRole('button', { name: 'Approve', exact: true }))
   }
   await maker.click('#refresh')
-  await maker.locator('#history article').waitFor()
-  assert.match(await maker.locator('#history').innerText(), /EUR 60.0001 · settled/)
+  await maker.locator('[data-grid=Transfers] .pill').filter({ hasText: 'Settled' }).waitFor()
+  assert.match(
+    await maker.locator('[data-grid=Transfers]').innerText(),
+    /EUR 60.0001[\s\S]*Settled/,
+  )
   const snapshot = await maker.evaluate(async () => (await fetch('/ledger')).json())
   assert.equal(snapshot.scale, 7)
   assert.equal(snapshot.currency, 'EUR')
@@ -132,6 +174,8 @@ async function run() {
   assert.equal(snapshot.funding, '100000000000')
   assert.equal(BigInt(snapshot.received) + BigInt(snapshot.available), BigInt(snapshot.funding))
   await ledger.accessibility(maker)
+  if (process.env.LATINUM_SHOTS)
+    await maker.screenshot({ path: join(process.env.LATINUM_SHOTS, 'overview.png') })
   // Use the same passkeys with a named split, partial refund and exact reversal.
   const call = (path, data) =>
     maker.evaluate(
@@ -172,27 +216,53 @@ async function run() {
         return (await post('/finish', { ticket: start.ticket, credential })).status
       }, payload)
     assert.equal(await submit({ ...command, request: { ...request, reference: 'changed' } }), 403)
-    if (transferId === 'refund-1') {
-      await maker.click('#refresh')
-      await maker.click('#programme summary')
-      await maker.selectOption('#template', 'refund')
-      await maker.fill('#plan-id', transferId)
+    if (transferId === 'purchase') {
+      await maker.click('#new')
+      await maker.selectOption('#template', 'split')
+      await maker.fill('#key', transferId)
       await maker.fill('#reference', request.reference)
-      await maker.fill('#original', request.original)
-      await maker.fill('#units', '0.0001')
+      await maker.locator('#legs input').nth(0).fill('9.80')
+      await maker.locator('#legs input').nth(1).fill('0.20')
+      await maker.click('#metadata summary')
+      await maker.click('#tag')
+      await maker.locator('#tags input').nth(0).fill('channel')
+      await maker.locator('#tags input').nth(1).fill('shop')
+      await maker.click('#metadata summary')
+      await maker.click('#expand')
+      await maker.click('#full')
+      await maker.click('#full')
+      await maker.click('#expand')
       await maker.click('#preview')
       await maker.locator('#confirm:enabled').waitFor()
-      assert.match(await maker.innerText('#review'), /beneficiary → escrow · EUR 0.0001/)
-      await maker.fill('#units', '1')
+      await ledger.accessibility(maker)
+      if (process.env.LATINUM_SHOTS)
+        await maker.screenshot({ path: join(process.env.LATINUM_SHOTS, 'split.png') })
+      await click(maker, maker.locator('#confirm'))
+    } else if (transferId === 'refund-1') {
+      await maker.click('#refresh')
+      await maker.click('#new')
+      await maker.selectOption('#template', 'refund')
+      await maker.fill('#key', transferId)
+      await maker.fill('#reference', request.reference)
+      await maker.fill('#original', request.original)
+      await maker.fill('#legs input', '0.0001')
+      await maker.click('#preview')
+      await maker.locator('#confirm:enabled').waitFor()
+      assert.match(await maker.innerText('#review'), /beneficiary\s+escrow\s+EUR 0.0001/)
+      await maker.fill('#legs input', '1')
       assert(await maker.isDisabled('#confirm'))
-      await maker.fill('#units', '0.0001')
+      await maker.fill('#legs input', '0.0001')
       await maker.click('#preview')
       await click(maker, maker.locator('#confirm'))
     } else assert.equal(await submit(command), 200)
     assert.equal(await submit(command), 200)
     for (const reviewer of [first, last]) {
       await reviewer.click('#refresh')
-      const row = reviewer.locator('#items article').filter({ hasText: transferId + ' · ' })
+      await reviewer
+        .locator('[data-grid=Approvals] .row-link')
+        .filter({ hasText: request.reference })
+        .click()
+      const row = reviewer.locator('#drawer')
       await click(reviewer, row.getByRole('button', { name: 'Approve', exact: true }))
     }
     for (let i = 0; i < 40; i++) {
@@ -268,6 +338,68 @@ async function run() {
       ),
     )
   assert.equal(report.debits, '100800001000')
+  await maker.click('#refresh')
+  await maker
+    .locator('[data-grid=Transfers] tbody tr')
+    .filter({ hasText: 'R3' })
+    .filter({ hasText: 'Settled' })
+    .waitFor()
+  assert.equal(report.accounts.find(a => a.address === 'escrow').debitsPending, '0')
+  assert.equal(reversed.postings[0].ledger, 202)
+  assert.equal(reversed.postings[0].code, 3)
+  await maker.locator('[data-grid=Accounts] .row-link').filter({ hasText: 'escrow' }).click()
+  await maker.getByRole('button', { name: 'Statement', exact: true }).click()
+  await maker.click('#expand')
+  const grid = maker.locator('[data-grid=Statement]')
+  await grid.getByText('Page 1 of 2').waitFor()
+  await grid.getByRole('button', { name: 'Next' }).click()
+  await grid.getByText('Page 2 of 2').waitFor()
+  assert.equal(await grid.locator('tbody tr').count(), 2)
+  assert(await grid.getByRole('button', { name: 'Next' }).isDisabled())
+  await grid.getByRole('searchbox').fill('purchase')
+  await grid.getByText('2 records').waitFor()
+  await grid.getByRole('button', { name: 'Clear' }).click()
+  await grid.getByText('7 records').waitFor()
+  const day = new Date(Number(BigInt(reversed.postings[0].timestamp) / 1000000n))
+    .toISOString()
+    .slice(0, 10)
+  await grid.getByLabel('From (UTC)').fill('2100-01-01')
+  await grid.getByLabel('Through (UTC)').fill(day)
+  await grid.getByRole('alert').waitFor()
+  assert.equal(await grid.locator('tbody tr').count(), 0)
+  await grid.getByLabel('From (UTC)').fill(day)
+  await grid.getByText('correction', { exact: true }).first().waitFor()
+  await grid.getByLabel('Date range').selectOption({ label: 'Last 7 days' })
+  await grid.getByLabel('Rows').selectOption('10')
+  await grid.locator('tbody tr').nth(6).waitFor()
+  await grid.getByText('Page 1 of 1').waitFor()
+  assert.equal(await grid.locator('tbody tr').count(), 7)
+  await ledger.accessibility(maker)
+  if (process.env.LATINUM_SHOTS)
+    await maker.screenshot({ path: join(process.env.LATINUM_SHOTS, 'statement.png') })
+  await maker.keyboard.press('Escape')
+  await maker.click('[data-nav=Policies]')
+  await maker.getByRole('button', { name: 'Simulate transfer' }).click()
+  await maker.fill('#simulation-amount', '1')
+  await maker.getByRole('button', { name: 'Run simulation' }).click()
+  await maker.getByText(/2 independent approval/).waitFor()
+  await maker.keyboard.press('Escape')
+  assert.equal(
+    (await call('/simulate', { operator: 'dana', amount: '1', credit: 'beneficiary' })).status,
+    403,
+  )
+  assert.equal((await call('/queue')).body.revision, report.revision)
+  await maker.click('[data-nav=Reconciliation]')
+  await maker.getByRole('button', { name: 'Check ledger' }).click()
+  await maker.locator('[data-grid=Checks] tbody').getByText('Reconciled').waitFor()
+  assert.equal((await call('/reconciliation')).body.checks[0].digest, report.evidence)
+  await maker.click('#new')
+  await maker.fill('#reference', 'preserved')
+  await maker.keyboard.press('Escape')
+  await maker.click('#keep')
+  assert.equal(await maker.inputValue('#reference'), 'preserved')
+  await maker.keyboard.press('Escape')
+  await maker.click('#discard-yes')
   assert.equal((await call('/ledger')).body.available, snapshot.available)
   await ledger.stop()
   await barrier('closed')
@@ -286,6 +418,7 @@ async function run() {
   await stop()
   await start()
   assert.deepEqual(JSON.parse(fs.readFileSync(tokenFile)), invites)
+
   await maker.goto('http://localhost:8791')
   assert.equal(
     await maker.locator('#person option[value=sam]').innerText(),
@@ -307,6 +440,7 @@ run()
   })
   .finally(async () => {
     input?.close()
+    await desktop?.context().close()
     await browser?.close()
     await ledger.stop()
     await stop()

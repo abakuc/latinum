@@ -25,6 +25,7 @@ type Actor struct {
 	Generation int64
 }
 type Command struct {
+	AlwaysDual    bool          `json:"alwaysDual,omitempty"`
 	Request       *book.Request `json:"request,omitempty"`
 	PreviewDigest string        `json:"previewDigest,omitempty"`
 	Action        string
@@ -44,10 +45,11 @@ type Evidence struct {
 	People   []string
 }
 type Config struct {
-	Provider  string `json:"provider"`
-	Makers    string `json:"makers"`
-	Reviewers string `json:"reviewers"`
-	Anchor    string `json:"anchor,omitempty"`
+	AlwaysDual bool   `json:"alwaysDual,omitempty"`
+	Provider   string `json:"provider"`
+	Makers     string `json:"makers"`
+	Reviewers  string `json:"reviewers"`
+	Anchor     string `json:"anchor,omitempty"`
 }
 type Connection struct {
 	Config
@@ -184,7 +186,7 @@ func (s *State) configure(directory Directory, p string, c Command, now int64, p
 	d := s.Draft
 	switch c.Action {
 	case "draft":
-		cfg := Config{Provider: c.Provider, Makers: c.Makers, Reviewers: c.Reviewers}
+		cfg := Config{AlwaysDual: c.AlwaysDual, Provider: c.Provider, Makers: c.Makers, Reviewers: c.Reviewers}
 		if cfg.Provider == "work" {
 			cfg.Anchor = proof.Anchor
 		}
@@ -318,7 +320,7 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 			}
 			return before, nil
 		}
-		required := e.decision(ctx, s.Scope, "quorum", uint64(e.spent(ctx, s, now)), uint64(n), 0, 0)
+		required := e.required(ctx, s, now, n)
 		if required != 1 && required != 2 {
 			return State{}, ErrRefused
 		}
@@ -346,6 +348,9 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 	case "cancel":
 		item.Status = "cancelled"
 	case "approve":
+		if s.Active.AlwaysDual && item.Required != 2 {
+			return State{}, ErrRefused
+		}
 		if !e.permit(s.Scope, item.Maker, "propose", *item) || e.validatePlan(s.Scope, *item, committed(s)) != nil {
 			return State{}, ErrRefused
 		}

@@ -60,15 +60,22 @@ async function inspect(page, tenant) {
   }, id)
   assert.equal(lookup.missing, 404)
   assert.equal(lookup.scoped, 403)
-  assert.deepEqual(lookup.list.transfers.find(t => t.transferId === id), {
-    ...lookup.transfer, asOf: lookup.list.transfers[0].asOf,
-  })
+  assert.deepEqual(
+    lookup.list.transfers.find(t => t.transferId === id),
+    {
+      ...lookup.transfer,
+      asOf: lookup.list.transfers[0].asOf,
+    },
+  )
   assert.equal(lookup.transfer.scope, snapshot.scope)
   assert.equal(lookup.transfer.transferId, id)
   assert.equal(lookup.transfer.status, 'settled')
   assert.equal(lookup.transfer.settlementId, snapshot.history[0].settlement)
   assert.equal(lookup.transfer.amount, snapshot.received)
-  assert.match(await page.locator('#identity').innerText(), tenant === 'north' ? /Ferenginar Treasury · GBP/ : /Tower of Commerce · USD/)
+  assert.match(
+    await page.locator('#identity').innerText(),
+    tenant === 'north' ? /Ferenginar Treasury · GBP/ : /Tower of Commerce · USD/,
+  )
   assert.equal(snapshot.scale, 7)
   assert.equal(snapshot.currency, tenant === 'north' ? 'GBP' : 'USD')
   assert.equal(snapshot.received, tenant === 'north' ? '600000000' : '1')
@@ -77,19 +84,27 @@ async function inspect(page, tenant) {
   assert.notEqual(snapshot.history[0].reservation, snapshot.history[0].settlement)
   assert.match(snapshot.evidence, /^[a-f0-9]{64}$/)
   await page.reload()
-  await page.locator('#history article').waitFor()
+  await page.locator('[data-nav="Overview"]').click()
+  const recent = page.locator('[data-grid=Transfers]')
+  await recent.locator('tbody').getByText('Settled', { exact: true }).waitFor()
   await accessibility(page)
-  assert(
-    await page
-      .locator('#history')
-      .getByText(/settled/)
-      .count(),
-  )
-  await page.locator('#filter').fill('escrow')
-  assert.equal(await page.locator('#accounts p:visible').count(), 1)
-  await page.locator('#pair').focus()
+  const accounts = page.locator('[data-grid=Accounts]')
+  await accounts.getByRole('searchbox').fill('escrow')
+  await accounts.locator('tbody tr').first().waitFor()
+  await accounts.getByText('1 record', { exact: true }).waitFor()
+  assert.equal(await accounts.locator('tbody tr').count(), 1)
+  await accounts.locator('.row-link').focus()
   await page.keyboard.press('Enter')
-  await page.waitForFunction(() => document.querySelector('#code').textContent.length === 43)
+  await page.locator('#drawer').waitFor()
+  await page.keyboard.press('Escape')
+  assert(await accounts.locator('.row-link').evaluate(x => x === document.activeElement))
+  assert.equal(await accounts.getByRole('searchbox').inputValue(), 'escrow')
+  await page.getByRole('button', { name: 'Pair viewer' }).focus()
+  await page.keyboard.press('Enter')
+  await page
+    .locator('#code')
+    .filter({ hasText: /^[A-Za-z0-9_-]{43}$/ })
+    .waitFor()
   const code = await page.locator('#code').textContent()
   const run = () =>
     spawnSync(join(process.env.LATINUM_TOOLS, 'terminal'), [], {
@@ -100,11 +115,15 @@ async function inspect(page, tenant) {
   const first = run()
   assert.equal(first.status, 0, first.stderr)
   assert(first.stdout.includes(snapshot.evidence))
-  assert.equal(snapshot.organisation, tenant === 'north' ? 'Ferenginar Treasury' : 'Tower of Commerce')
+  assert.equal(
+    snapshot.organisation,
+    tenant === 'north' ? 'Ferenginar Treasury' : 'Tower of Commerce',
+  )
   assert(first.stdout.includes(snapshot.organisation))
   assert(first.stdout.includes(tenant === 'north' ? 'GBP 60.0000000' : 'USD 0.0000001'))
   assert.notEqual(run().status, 0)
   assert.equal(await page.evaluate(async () => (await fetch('/ledger?scope=south')).status), 403)
+  await page.keyboard.press('Escape')
   return snapshot
 }
 async function challenge(dir, act) {

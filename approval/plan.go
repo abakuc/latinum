@@ -58,9 +58,19 @@ func (e *Engine) Preview(ctx context.Context, s State, a Actor, c Command, now i
 	if err != nil {
 		return Preview{}, err
 	}
-	required := e.decision(ctx, s.Scope, "quorum", uint64(e.spent(ctx, s, now)), uint64(book.Number(p.Amount)), 0, 0)
+	required := e.required(ctx, s, now, book.Number(p.Amount))
 	if required != 1 && required != 2 {
 		return Preview{}, ErrRefused
 	}
 	return Preview{c.ID, p, digest("plan", s.Scope, s.Generation, c.ID, a.Person, p, required), required}, nil
+}
+
+// A local review floor may only strengthen a positive Wasm decision.
+// In particular it cannot recover a refused or over-limit instruction.
+func (e *Engine) required(ctx context.Context, s State, now, amount int64) int32 {
+	required := e.decision(ctx, s.Scope, "quorum", uint64(e.spent(ctx, s, now)), uint64(amount), 0, 0)
+	if required == 1 && s.Active != nil && s.Active.AlwaysDual {
+		return 2
+	}
+	return required
 }

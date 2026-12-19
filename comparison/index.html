@@ -3,8 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Latinum · Payments</title>
+    <title>Latinum · Ledger</title>
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/workspace.css" />
   </head>
   <body>
     <header>
@@ -13,7 +14,17 @@
           <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>LATINUM
         </div>
         <span class="badge">Sandbox</span>
-        <span id="identity"></span>
+
+        <div id="session" hidden>
+          <button id="workspace" title="Switch organisation or currency">
+            <span id="identity"></span> ⌄
+          </button>
+          <span class="space"></span>
+          <button id="refresh">Refresh</button>
+          <button id="alerts">Inbox</button>
+          <button id="user"></button>
+          <button id="logout">Sign out</button>
+        </div>
       </div>
     </header>
     <main>
@@ -66,134 +77,106 @@
           </details>
         </section>
       </div>
-      <div id="desk" hidden>
-        <nav>
-          <h1 id="title">Payments</h1>
-          <button id="refresh">Refresh</button><button id="logout">Sign out</button>
-        </nav>
-        <div class="guide" id="guide"></div>
-        <div class="panels">
-          <div class="primary-column">
-            <section id="payment">
-              <h2>New payment</h2>
-              <p>Escrow → Beneficiary · The payee reference labels the fixed sandbox account.</p>
-              <div class="fields">
-                <label
-                  >Transfer ID<input id="key" placeholder="invoice-1042" maxlength="32"
-                /></label>
-                <label
-                  >Payee reference<input id="payee" placeholder="Supplier" maxlength="48"
-                /></label>
-                <label
-                  >Amount (<span id="currency"></span>)<input
-                    id="amount"
-                    placeholder="60.00"
-                    inputmode="decimal"
-                /></label>
-              </div>
-              <button class="primary" id="submit">Submit with passkey</button>
-              <details id="programme" hidden>
-                <summary>Named transfers, splits and corrections</summary>
-                <label
-                  >Template<select id="template">
-                    <option value="payment">Named payment</option>
-                    <option value="split">Split payment</option>
-                    <option value="refund">Partial refund</option>
-                    <option value="reversal">Reverse outstanding amount</option>
-                  </select></label
-                >
-                <label>Transfer ID<input id="plan-id" maxlength="32" /></label>
-                <label>Reference<input id="reference" maxlength="64" /></label>
-                <label id="source" hidden
-                  >Original transfer ID<input id="original" maxlength="32"
-                /></label>
-                <div id="primary-leg">
-                  <label
-                    ><span id="direction">Credit account</span
-                    ><select id="target"></select></label
-                  ><label>Amount<input id="units" inputmode="decimal" /></label>
-                </div>
-                <div id="second-leg" hidden>
-                  <label>Second credit account<select id="second"></select></label
-                  ><label>Second amount<input id="extra" inputmode="decimal" /></label>
-                </div>
-                <button id="preview">Preview transfer</button>
-                <div id="review" aria-live="polite"></div>
-                <button id="confirm" disabled>Submit preview with passkey</button>
-              </details>
-            </section>
-            <section id="admin">
-              <h2>Ledger access setup</h2>
-              <p id="live"></p>
-              <div id="pending"></div>
-              <details id="settings">
-                <summary>Connection settings</summary>
-                <label
-                  >Identity provider<select id="provider">
-                    <option value="passkey">Local passkeys</option>
-                    <option value="work">Work · Dex OIDC</option>
-                  </select></label
-                >
-                <div class="fields">
-                  <label
-                    >Payment operator group<input id="makers" maxlength="80" value="operations"
-                  /></label>
-                  <label
-                    >Reviewer group<input id="reviewers" maxlength="80" value="treasury"
-                  /></label>
-                </div>
-                <p id="preview"></p>
-                <button id="draft" class="primary">Save draft</button>
-              </details>
-            </section>
-            <section id="queue">
-              <h2>Payment activity</h2>
-              <div id="items"></div>
-            </section>
-            <section id="postings" hidden>
-              <h2>Settled transfers</h2>
-              <div id="history"></div>
-            </section>
-          </div>
-          <aside>
-            <section id="inbox">
-              <h2>Inbox</h2>
-              <div id="notices"></div>
-            </section>
-            <section id="balances" hidden>
-              <h2>Ledger balances</h2>
-              <label
-                >Filter accounts<input id="filter" type="search" placeholder="Search by name"
-              /></label>
-              <div id="accounts"></div>
-              <details>
-                <summary>Trial balance and statements</summary>
-                <div id="trial"></div>
-              </details>
-              <p id="funding"></p>
-              <p role="status" id="result"></p>
-              <details id="proof" hidden>
-                <summary>Reconciliation digest</summary>
-                <code id="digest"></code>
-              </details>
-              <button id="pair">Pair read-only viewer</button>
-              <output id="code"></output>
-            </section>
-            <section id="budget">
-              <h2>Rolling limit</h2>
-              <p id="limit"></p>
-              <progress aria-label="Rolling spending limit" id="meter" max="10000"></progress>
-              <p><span id="threshold"></span></p>
-            </section>
-          </aside>
-        </div>
-      </div>
+
+      <div id="desk" hidden><div id="mount"></div></div>
       <footer>
         <span>ABAKUC &nbsp; / &nbsp; LATINUM</span
         ><span>Synthetic funds only · No external payments</span>
       </footer>
     </main>
+    <dialog id="drawer" aria-labelledby="heading">
+      <div class="drawer-head">
+        <div>
+          <div id="context" class="eyebrow"></div>
+          <h2 id="heading"></h2>
+        </div>
+        <button id="expand" aria-label="Expand drawer" title="Expand">⤢</button>
+        <button id="full" aria-label="Full width" title="Full width">⛶</button>
+        <button id="close" aria-label="Close drawer">×</button>
+      </div>
+      <p id="feedback" role="status"></p>
+      <div id="discard" hidden>
+        Discard unsaved changes? <button id="keep">Keep editing</button
+        ><button id="discard-yes">Discard</button>
+      </div>
+      <div class="drawer-body">
+        <div id="content"></div>
+        <section id="admin">
+          <h2>Ledger access setup</h2>
+          <p id="live"></p>
+          <div id="pending"></div>
+          <details id="settings">
+            <summary>Connection settings</summary>
+            <label
+              >Identity provider<select id="provider">
+                <option value="passkey">Local passkeys</option>
+                <option value="work">Work · Dex OIDC</option>
+              </select></label
+            >
+            <div class="fields">
+              <label
+                >Payment operator group<input id="makers" maxlength="80" value="operations"
+              /></label>
+              <label>Reviewer group<input id="reviewers" maxlength="80" value="treasury" /></label>
+            </div>
+            <label
+              >Independent review<select id="dual">
+                <option value="rolling">Rolling threshold · one or two reviewers</option>
+                <option value="always">Always require two reviewers</option>
+              </select></label
+            >
+            <p id="mapping"></p>
+            <button id="draft" class="primary">Save draft</button>
+          </details>
+        </section>
+
+        <div id="composer" hidden>
+          <div class="columns">
+            <div>
+              <h3>Transfer details</h3>
+              <label
+                >Template<select id="template">
+                  <option value="payment">Named payment</option>
+                  <option value="split">Split transfer</option>
+                  <option value="refund">Partial refund</option>
+                  <option value="reversal">Reverse outstanding amount</option>
+                  <option value="quick">Quick payment · Beneficiary</option>
+                </select></label
+              >
+              <label
+                >Transfer ID<input
+                  id="key"
+                  maxlength="32"
+                  placeholder="invoice-1042"
+                  autocomplete="off"
+              /></label>
+              <label id="ref-field"
+                >Reference<input id="reference" maxlength="64" autocomplete="off"
+              /></label>
+              <label id="payee-field">Payee reference<input id="payee" maxlength="48" /></label>
+              <label id="origin-field"
+                >Original transfer ID<input id="original" maxlength="32"
+              /></label>
+              <p id="direction"></p>
+              <div id="legs"></div>
+              <button id="append">+ Add posting</button>
+              <details id="metadata">
+                <summary>Metadata</summary>
+                <div id="tags"></div>
+                <button id="tag">Add field</button>
+              </details>
+            </div>
+            <div>
+              <h3>Posting preview</h3>
+              <div id="review" aria-live="polite"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="actions"></div>
+    </dialog>
     <script src="/webauthn.js"></script>
+    <script src="/workspace.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

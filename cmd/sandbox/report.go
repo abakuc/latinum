@@ -14,15 +14,23 @@ import (
 
 type balance struct {
 	book.Account
-	Debits  string `json:"debits"`
-	Credits string `json:"credits"`
+	DebitsPending  string `json:"debitsPending"`
+	CreditsPending string `json:"creditsPending"`
+	Debits         string `json:"debits"`
+	Credits        string `json:"credits"`
 }
 type entry struct {
 	book.Posting
-	TransferID  string `json:"transferId,omitempty"`
-	Reservation string `json:"reservationId,omitempty"`
-	Settlement  string `json:"settlementId"`
-	Timestamp   string `json:"timestamp"`
+	Ledger           uint32 `json:"ledger"`
+	Code             uint16 `json:"code"`
+	ReservationFlags uint16 `json:"reservationFlags,omitempty"`
+	SettlementFlags  uint16 `json:"settlementFlags"`
+	DebitID          string `json:"debitId"`
+	CreditID         string `json:"creditId"`
+	TransferID       string `json:"transferId,omitempty"`
+	Reservation      string `json:"reservationId,omitempty"`
+	Settlement       string `json:"settlementId"`
+	Timestamp        string `json:"timestamp"`
 }
 
 func chart(scope string, extra book.Chart) ([]book.Account, []tb.Account, error) {
@@ -59,7 +67,7 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 		return result, err
 	}
 	result.FundingID = seed.ID.BigInt().String()
-	result.Entries = []entry{{Posting: book.Posting{Debit: "funding", Credit: "escrow", Amount: decimal(funding)}, Settlement: result.FundingID, Timestamp: decimal(seed.Timestamp)}}
+	result.Entries = []entry{{Ledger: seed.Ledger, Code: seed.Code, DebitID: seed.DebitAccountID.BigInt().String(), CreditID: seed.CreditAccountID.BigInt().String(), Posting: book.Posting{Debit: "funding", Credit: "escrow", Amount: decimal(funding)}, Settlement: result.FundingID, Timestamp: decimal(seed.Timestamp)}}
 	for _, x := range released {
 		if err = ctx.Err(); err != nil {
 			return result, err
@@ -81,7 +89,8 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 		}
 		lines := make([]entry, len(legs))
 		for i, p := range legs {
-			lines[i] = entry{p, x.ID, holds[i].ID.BigInt().String(), settled[i].ID.BigInt().String(), decimal(settled[i].Timestamp)}
+			row := settled[i]
+			lines[i] = entry{Posting: p, TransferID: x.ID, Reservation: holds[i].ID.BigInt().String(), Settlement: row.ID.BigInt().String(), Timestamp: decimal(row.Timestamp), Ledger: row.Ledger, Code: row.Code, ReservationFlags: holds[i].Flags, SettlementFlags: row.Flags, DebitID: row.DebitAccountID.BigInt().String(), CreditID: row.CreditAccountID.BigInt().String()}
 		}
 		result.Entries = append(result.Entries, lines...)
 		result.History = append(result.History, record{Operation: x.ID, Payee: x.Payee, Amount: amount, Reservation: lines[0].Reservation, Settlement: lines[0].Settlement, Timestamp: lines[len(lines)-1].Timestamp, Legs: lines})
@@ -120,7 +129,7 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 		}
 		d += debits[name]
 		c += credits[name]
-		result.Accounts = append(result.Accounts, balance{names[i], decimal(debits[name]), decimal(credits[name])})
+		result.Accounts = append(result.Accounts, balance{Account: names[i], Debits: decimal(debits[name]), Credits: decimal(credits[name]), DebitsPending: row.DebitsPending.BigInt().String(), CreditsPending: row.CreditsPending.BigInt().String()})
 	}
 	if d != c {
 		return result, mismatch

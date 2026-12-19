@@ -32,4 +32,8 @@ kill -0 "${pids[0]}"
 printf "Invitations   %s/invitations.json\n" "$home"
 "$tools/sandbox" "$home" "$tools/tigerbeetle" comparison/decisions.wasm &
 pids+=("$!")
+if [[ ${LATINUM_DESKTOP:-} == 1 ]]; then
+  bash apps/desktop/window.sh "${LATINUM_WINDOW_NAME:-default}" &
+  pids+=("$!")
+fi
 wait -n

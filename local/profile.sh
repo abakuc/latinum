@@ -10,6 +10,7 @@ for i in {1..100}; do
 done
 compose exec -T store node -e 'fetch("http://127.0.0.1:8888/ready").then(r=>process.exit(r.ok?0:1))'
 npm ci --prefix comparison --ignore-scripts --no-audit --no-fund
+npm run --prefix comparison build
 cp "$work/decisions.wasm" comparison/
 cp "$work/comparison/check" comparison/
 export LATINUM_TOOLS="$work/tools"

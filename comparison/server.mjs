@@ -27,6 +27,7 @@ database.exec(`
  PRAGMA journal_mode=WAL;
  PRAGMA synchronous=FULL;
  CREATE TABLE IF NOT EXISTS events(scope TEXT,version INTEGER,body TEXT NOT NULL,PRIMARY KEY(scope,version));
+ CREATE TABLE IF NOT EXISTS observations(scope TEXT NOT NULL,body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS directory(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY,invitation TEXT,expires INTEGER,credential TEXT UNIQUE,key TEXT,counter INTEGER);
 `)
@@ -305,6 +306,8 @@ const ledger = gateway(home, session, load, connection)
 const assets = new Map([
   ['/', 'index.html'],
   ['/app.js', 'app.js'],
+  ['/workspace.js', 'workspace.js'],
+  ['/workspace.css', 'workspace.css'],
   ['/style.css', 'style.css'],
   ['/webauthn.js', 'node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js'],
 ])
@@ -319,6 +322,10 @@ createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     check('http://' + req.headers.host === origin)
     const sid = /(?:^|; )lab=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1]
+    if (req.headers['x-latinum-context']) {
+      const a = session(sid)
+      check(req.headers['x-latinum-context'] === a.scope + '|' + a.person + '|' + a.generation)
+    }
     const url = new URL(req.url, origin)
     check(url.origin === origin)
     const path = url.pathname
@@ -335,6 +342,16 @@ createServer(async (req, res) => {
     }
     res.setHeader('Content-Type', 'application/json')
     const send = x => res.end(JSON.stringify(x))
+    if (path === '/reconciliation' && req.method === 'GET') {
+      check(!url.search && req.headers.authorization === undefined)
+      const a = session(sid)
+      current(a)
+      const checks = database
+        .prepare('SELECT body FROM observations WHERE scope=? ORDER BY rowid DESC')
+        .all(a.scope)
+        .map(r => JSON.parse(r.body))
+      return send({ scope: a.scope, checks })
+    }
     if (req.method === 'GET' && path === '/ledgers') {
       const a = session(sid)
       current(a)
@@ -501,6 +518,58 @@ createServer(async (req, res) => {
       check(body.length <= 32768)
     }
     const data = JSON.parse(body)
+    if (path === '/reconciliation') {
+      check(!url.search && req.headers.authorization === undefined && JSON.stringify(data) === '{}')
+      const a = session(sid),
+        state = load(a.scope)
+      current(a, state)
+      const d = await ledger.read(sid)
+      check(session(sid) === a && load(a.scope).revision === state.revision)
+      const record = { id: random(), time: Date.now(), revision: state.revision, status: 'Unknown' }
+      if (d && d.scope === a.scope && d.revision === state.revision && d.debits === d.credits) {
+        Object.assign(record, {
+          status: 'Reconciled',
+          digest: d.evidence,
+          amount: d.debits,
+          asOf: d.asOf,
+          accounts: d.accounts.length,
+          entries: d.entries.length,
+          provider: d.provider,
+          receipts: Object.keys(d.receipts ?? {}).length,
+        })
+      }
+      run('INSERT INTO observations(scope,body) VALUES(?,?)', a.scope, JSON.stringify(record))
+      return send(record)
+    }
+    if (path === '/simulate') {
+      const actor = session(sid),
+        state = load(actor.scope)
+      current(actor, state)
+      const role = members(actor.scope).find(m => m.id === actor.person)?.role
+      check(['admin', 'reviewer'].includes(role) || data.operator === actor.person)
+      check(
+        typeof data.operator === 'string' &&
+          typeof data.amount === 'string' &&
+          typeof data.credit === 'string',
+      )
+      if (data.alwaysDual !== undefined) {
+        check(role === 'admin' && state.active && typeof data.alwaysDual === 'boolean')
+        state.active = { ...state.active, alwaysDual: data.alwaysDual }
+      }
+      const id = random().toLowerCase().replaceAll('_', '').slice(0, 24)
+      const request = {
+        template: 'payment',
+        reference: 'simulation-' + id,
+        postings: [{ debit: 'escrow', credit: data.credit, amount: data.amount }],
+      }
+      const { required } = preview(
+        state,
+        { ...actor, person: data.operator },
+        { id, request },
+        Date.now(),
+      )
+      return send({ required })
+    }
     if (path === '/transfers/preview' || path === '/transfers') {
       check(
         !url.search &&

@@ -9,6 +9,7 @@ Run a local, synthetic two-tenant application with a private SQLite database. Us
     cd comparison
     bash build.sh
     npm ci --ignore-scripts
+    npm run build
     node --test *.test.mjs
     node server.mjs "$HOME/.latinum-lab"
 
