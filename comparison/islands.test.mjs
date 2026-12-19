@@ -14,7 +14,7 @@ test('gohtmxelm broker and MIT notice match the reviewed release', () => {
   }
 })
 
-test('vendored components match the pinned design-system candidate', () => {
+test('vendored components match the pinned design-system release', () => {
   const base = new URL('./vendor/design-system/', import.meta.url)
   const manifest = JSON.parse(readFileSync(new URL('manifest.json', base)))
   assert.equal(manifest.name, '@abakuc/design-system')
