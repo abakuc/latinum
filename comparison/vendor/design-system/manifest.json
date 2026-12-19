@@ -2,10 +2,11 @@
   "files": {
     "abakuc.css": "1f48e5a3839e548d22a90ed1b728480af0b1a4b36fdef8db391d287b8d942fd4",
     "components/LICENSE": "37ee36bbf99d001fa1371b08d56a4595c9fdfd78fccf11bf298b9c5f2e9b9422",
-    "components/SHA256SUMS": "fddb92f1bd8989ea3463278b55f0de6f7ac1af49048c23cad62f10301e3d8c18",
+    "components/SHA256SUMS": "da5bb1f573456393a523efe65805f50c254b86e859617b43a43a4619f3203dd1",
     "components/src/Abakuc/Grid.elm": "2eafce7a0665589f763965e3cc07fb6de9cf048dbe2f0cc25bbff6f8a45f96d9",
     "components/src/grid.css": "4c7899cd83a1e61752e82622cc5db9c0f3e07d13fed910817cff408bf80f289a",
-    "components/src/ui.js": "0e1ea1d60963706f9e0f660b471c6fa264a322e2eed8b55ea23c79ed19b7c4cd",
+    "components/src/surface.css": "90a7b9258ea3473827d786bb1639d5bc3e8ae5f27f293ff6a6ba795dc60c962a",
+    "components/src/ui.js": "2952723d86a17dca0f3d7c867310cd207102032c9b81aa75b88c1d17e6efa17c",
     "fonts.lock.json": "df06705c401e1a5ad5891feb42e65f181b3ce8b9181cb216f741ae1ab5de0ef5",
     "fonts/KatagamiMono-Italic.7f7dc106ae37b1e7be9de14494d472f5aded2571fbf571e62121010111a65da8.woff2": "7f7dc106ae37b1e7be9de14494d472f5aded2571fbf571e62121010111a65da8",
     "fonts/KatagamiMono-common.f9cff8929868b1e66ce8a27e9a843bb53e73da70ec12d851af4e1154e9f0aff5.woff2": "f9cff8929868b1e66ce8a27e9a843bb53e73da70ec12d851af4e1154e9f0aff5",
@@ -25,5 +26,5 @@
   "font_release": "v1.8",
   "name": "@abakuc/design-system",
   "schema_version": 1,
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

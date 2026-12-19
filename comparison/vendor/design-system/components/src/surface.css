@@ -1,0 +1,44 @@
+/* Opt in on the document or an individual workspace. */
+.ak-surface {
+  color-scheme: dark;
+  --base: #040e17;
+  --panel: #091b28;
+  --line: #224354;
+  --ink: #eef6fc;
+  --muted: #abc2d3;
+  --accent: #43e4fa;
+  --gold: #ffca70;
+  --invalid: #ffacaa;
+  --edge: #628598;
+  --space: .5rem;
+  --radius: .5rem;
+  --border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--base);
+  font-family: var(--font-interface, system-ui);
+}
+.ak-surface[data-theme=light], [data-theme=light] .ak-surface {
+  color-scheme: light;
+  --base: #f7fafb;
+  --panel: white;
+  --line: #beced6;
+  --ink: #132f3c;
+  --muted: #456370;
+  --accent: #005a73;
+  --gold: #ffca70;
+  --invalid: #971f26;
+  --edge: #546f7d;
+}
+.ak-bar, .ak-fields { display:flex; align-items:end; flex-wrap:wrap; gap:calc(2 * var(--space)) }
+.ak-bar { justify-content:space-between; align-items:center; border-bottom:var(--border); padding-block:var(--space) }
+.ak-bar [aria-current=page] { color:var(--accent); box-shadow:inset 0 -2px }
+.ak-fields label { display:grid; flex:1 1 10rem; min-width:0; gap:var(--space) }
+.ak-fields :is(input,select), .ak-switch {
+  font:inherit; min-width:0; max-width:100%; padding:var(--space);
+  border:1px solid var(--edge); border-radius:var(--radius); background:var(--panel); color:var(--ink)
+}
+.ak-fields input[inputmode=decimal] { font-family:var(--font-financial, monospace) }
+.ak-surface .ak-action { background:var(--gold); color:#07131a; font-weight:700; border-radius:var(--radius); padding:.65rem 1rem }
+.ak-notice { display:block; padding:calc(2 * var(--space)); border-inline-start:3px solid var(--accent); background:var(--panel); overflow-wrap:anywhere }
+.ak-surface [aria-invalid=true], .ak-notice[role=alert] { border-color:var(--invalid); color:var(--invalid) }
+.ak-surface :focus-visible { outline:2px solid var(--accent); outline-offset:2px }

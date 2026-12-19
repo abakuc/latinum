@@ -305,8 +305,10 @@ async function complete(sid, packet, res) {
 }
 const ledger = gateway(home, session, load, connection)
 const assets = new Map([
-  ['/ui.js', 'vendor/design-system/src/ui.js'],
-  ['/grid.css', 'vendor/design-system/src/grid.css'],
+  ['/abakuc.css', 'vendor/design-system/abakuc.css'],
+  ['/surface.css', 'vendor/design-system/components/src/surface.css'],
+  ['/ui.js', 'vendor/design-system/components/src/ui.js'],
+  ['/grid.css', 'vendor/design-system/components/src/grid.css'],
   ['/htmx.js', 'node_modules/htmx.org/dist/htmx.min.js'],
   ['/', 'index.html'],
   ['/app.js', 'app.js'],
@@ -316,6 +318,10 @@ const assets = new Map([
   ['/style.css', 'style.css'],
   ['/webauthn.js', 'node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js'],
 ])
+const design = JSON.parse(readFileSync(new URL('./vendor/design-system/manifest.json', import.meta.url)))
+for (const file of Object.keys(design.files)) {
+  if (/^fonts\/[A-Za-z-]+[.][a-f0-9]{64}[.]woff2$/.test(file)) assets.set('/' + file, 'vendor/design-system/' + file)
+}
 createServer(async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store')
@@ -341,7 +347,7 @@ createServer(async (req, res) => {
           ? 'text/html; charset=utf-8'
           : path.endsWith('.css')
             ? 'text/css'
-            : 'text/javascript',
+            : path.endsWith('.woff2') ? 'font/woff2' : 'text/javascript',
       )
       return res.end(readFileSync(new URL(assets.get(path), import.meta.url)))
     }

@@ -573,7 +573,7 @@ window.addEventListener('beforeunload', e => {
 function action(label, fn, primary = false) {
   const b = add(actions, 'button', label)
   b.onclick = fn
-  if (primary) b.className = 'primary'
+  if (primary) b.className = 'primary ak-action'
   return b
 }
 function fact(box, label, value) {
@@ -955,10 +955,10 @@ function chart() {
   show()
 }
 function units(input) {
-  const [major, minor = ''] = input.split('.')
-  if (!/^(0|[1-9][0-9]{0,2})(?:[.][0-9]{1,7})?$/.test(input) || minor.length > active.scale)
+  const digits = AbakucUI.digits(input, active.scale)
+  if (digits === null || input.split('.')[0].length > 3)
     throw Error('Enter an amount with up to ' + active.scale + ' decimal places.')
-  const n = BigInt(major + minor.padEnd(active.scale, '0'))
+  const n = BigInt(digits)
   if (n <= 0n || n > BigInt(queue.limit))
     throw Error('Enter a positive amount within the rolling limit.')
   return n.toString()
@@ -1050,7 +1050,7 @@ function invalidate() {
 }
 function addLeg(account) {
   const line = add(el('legs'), 'div', '')
-  line.className = 'leg'
+  line.className = 'leg ak-fields'
   const refund = val('template') === 'refund'
   const select = field(line, refund ? 'Debit account' : 'Credit account', '', destinations())
   if (account && destinations().includes(account)) select.value = account
@@ -1059,13 +1059,7 @@ function addLeg(account) {
     picker.type = 'search'
     picker.placeholder = 'Name or address'
     line.prepend(picker.parentElement)
-    picker.oninput = () => {
-      const query = picker.value.trim().toLowerCase()
-      for (const opt of select.options) opt.hidden = !opt.value.includes(query)
-      if (select.selectedOptions[0]?.hidden) select.selectedIndex = -1
-      const matches = Array.from(select.options).filter(opt => !opt.hidden)
-      if (matches.length === 1) select.value = matches[0].value
-    }
+    picker.oninput = () => AbakucUI.filterOptions(select, picker.value)
   }
   const input = field(line, 'Amount · ' + active.currency, '')
   input.inputMode = 'decimal'
@@ -1146,7 +1140,7 @@ el('append').onclick = () => {
 el('tag').onclick = () => {
   if (el('tags').children.length >= 8) return message('Up to eight fields are available.', true)
   const line = add(el('tags'), 'div', '')
-  line.className = 'leg'
+  line.className = 'leg ak-fields'
   field(line, 'Key', '').maxLength = 64
   field(line, 'Value', '').maxLength = 64
   button(line, 'Remove', () => {
@@ -1211,10 +1205,12 @@ async function previewTransfer() {
     add(box, 'p', presentation().used)
     add(box, 'p', 'No funds have moved.')
     const confirm = el('confirm')
-    confirm.disabled = false
+    const ready = () => AbakucUI.canConfirm(!!p.digest, version === edition, p.plan.scope === queue?.scope)
+    confirm.disabled = !ready()
     confirm.onclick = () => {
-      if (version === edition)
-        act({ action: 'submit', programme: { ...command, previewDigest: p.digest } })
+      if (!ready()) return
+      invalidate()
+      act({ action: 'submit', programme: { ...command, previewDigest: p.digest } })
     }
   } catch (e) {
     if (version === edition) message(e.message, true)

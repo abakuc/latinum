@@ -81,5 +81,27 @@ window.AbakucUI = (() => {
     requests.set(node, current)
     return current
   }
-  return { islands, drawer, ticket }
+  // Format conversion only. The host supplies precision and enforces limits.
+  function digits(value, scale) {
+    if (!Number.isInteger(scale) || scale < 0 || scale > 38 ||
+        typeof value !== 'string' || value.length > 78 ||
+        !/^(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(value)) return null
+    const [whole, fraction = ''] = value.split('.')
+    if (fraction.length > scale) return null
+    return (whole + fraction.padEnd(scale, '0')).replace(/^0+(?=.)/, '')
+  }
+  function filterOptions(select, query) {
+    const key = query.trim().toLowerCase()
+    const matches = []
+    for (const option of select.options) {
+      option.hidden = ![option.value, option.label].some(s => s.toLowerCase().includes(key))
+      if (!option.hidden && !option.disabled) matches.push(option)
+    }
+    if (!matches.includes(select.selectedOptions[0])) select.selectedIndex = -1
+    if (matches.length === 1) select.selectedIndex = matches[0].index
+  }
+  function canConfirm(reviewed, unchanged, valid) {
+    return reviewed === true && unchanged === true && valid === true
+  }
+  return { islands, drawer, ticket, digits, filterOptions, canConfirm }
 })()

@@ -1,13 +1,4 @@
-:root {
-  color-scheme: dark;
-  --base: #0b101a;
-  --panel: #131b2a;
-  --line: #2b374b;
-  --ink: #f0f4ff;
-  --muted: #aebbd2;
-  --accent: #9ebcff;
-  --blue: #345fe0;
-}
+:root { --blue: #345fe0; }
 * {
   box-sizing: border-box;
 }
@@ -19,7 +10,7 @@ body {
   color: var(--ink);
   margin: 0;
   font:
-    15px/1.55 system-ui,
+    15px/1.55 var(--font-interface),
     sans-serif;
   font-variant-numeric: tabular-nums;
 }
@@ -75,7 +66,7 @@ footer,
 code,
 .number,
 output {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-financial);
 }
 .badge,
 .eyebrow {
@@ -204,7 +195,7 @@ li:before {
   border-radius: 5px;
   color: #b6ceff;
   padding: 5px 6px;
-  font: 13px monospace;
+  font: 13px var(--font-code);
 }
 li span {
   display: block;
@@ -354,7 +345,7 @@ code {
 #accounts p {
   color: var(--ink);
   font:
-    16px/1.6 ui-monospace,
+    16px/1.6 var(--font-code),
     monospace;
   border-bottom: 1px solid var(--line);
   padding: 7px 0;

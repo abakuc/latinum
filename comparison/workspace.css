@@ -1,22 +1,13 @@
-:root {
-  --base: #040e17;
-  --panel: #091b28;
-  --line: #224354;
-  --ink: #eef6fc;
-  --muted: #abc2d3;
-  --accent: #43e4fa;
-  --gold: #ffca70;
-}
 body {
-  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-interface);
   background: var(--base);
 }
 button,
 input,
 select {
   border-color: #315366;
-  background: #091c29;
-  border-radius: 7px;
+  background: var(--panel);
+  border-radius: var(--radius);
 }
 button:hover {
   background: #153648;
