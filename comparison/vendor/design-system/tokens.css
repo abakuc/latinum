@@ -1,0 +1,35 @@
+:root {
+  --font-code: var(--font-mono);
+  --font-documentation: var(--font-text);
+  --font-editorial: var(--font-serif);
+  --font-financial: var(--font-mono);
+  --font-heading: var(--font-sans);
+  --font-interface: var(--font-sans);
+  --font-mono: "Katagami Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-round: var(--font-sans);
+  --font-sans: "Katagami Sans", "Abakuc Sans Fallback", system-ui, sans-serif;
+  --font-serif: Georgia, serif;
+  --font-telemetry: var(--font-mono);
+  --font-terminal: var(--font-mono);
+  --font-text: "Katagami Text", "Abakuc Text Fallback", system-ui, sans-serif;
+  --leading-normal: 1.5;
+  --leading-readable: 1.65;
+  --leading-terminal: 1.21;
+  --leading-tight: 1.25;
+  --text-2xl: 1.5rem;
+  --text-3xl: 2rem;
+  --text-4xl: 2.5rem;
+  --text-base: .875rem;
+  --text-lg: 1.125rem;
+  --text-md: 1rem;
+  --text-sm: .8125rem;
+  --text-xl: 1.25rem;
+  --text-xs: .75rem;
+  --tracking-normal: 0;
+  --tracking-tight: -.02em;
+  --tracking-wide: .025em;
+  --weight-bold: 700;
+  --weight-medium: 500;
+  --weight-normal: 400;
+  --weight-semibold: 600;
+}

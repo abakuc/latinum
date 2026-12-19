@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/Kevin-Liu-01/Katagami",
+  "release": "v1.8",
+  "commit": "2cfb37fcabd101faa0f35519007baa2cfa19e023",
+  "license": "OFL-1.1",
+  "release_archive_sha256": "5578a536a0158b82414d8f8f12e478b612b7f8a7ca6f218c23f51b6b5c8032a2",
+  "stylesheet_sha256": "312877fe6fef4a3cba2551abe1011b8e79da012290be42acf107d6b388ebef05",
+  "assets": [
+    {
+      "filename": "KatagamiSans-common.55b81f596c95fc76a1aaff676b387b237ea668ff5f7113ee2fa1e0def9e7316d.woff2",
+      "source": "https://katagami.kevinliu.studio/fonts/KatagamiSans.woff2?v=8c3225bf17",
+      "family": "Katagami Sans",
+      "style": "normal",
+      "weight": [
+        100,
+        900
+      ],
+      "unicode_range": "U+0,U+20-7E,U+A0-AC,U+AE-FF,U+2000-2027,U+202F-2055,U+2057,U+205F,U+20A0-20AF,U+20B1-20B5,U+20B8-20BA,U+20BC-20C0,U+2190-2199,U+21A9-21AA,U+21B0-21B1,U+21B3-21B5,U+21BA-21BB,U+21D0,U+21D2,U+21D4,U+21DE-21DF,U+21E4-21E5,U+21E7,U+21EA,U+25CB,U+2713,U+2717",
+      "sha256": "55b81f596c95fc76a1aaff676b387b237ea668ff5f7113ee2fa1e0def9e7316d",
+      "bytes": 77192,
+      "transformation": {
+        "tool": "fonttools 4.61.1; brotli 1.2.0; Python 3.14.4",
+        "script_sha256": "d939e79dc1b524855b66f024433f30b96a70709fc534634dffe31f73902e88ea",
+        "partition": "common",
+        "coverage": "disjoint cmap partition; union equals upstream core"
+      },
+      "source_sha256": "8c3225bf17769f944ce5b859222ca8ff9202e06dd37f7dae2b456a3c5bdbfb93"
+    },
+    {
+      "filename": "KatagamiSans-extended.884e74bfe304b1ade689e522d4d11e6db953f24a28873a1cf0c03d72ae25039b.woff2",
+      "source": "https://katagami.kevinliu.studio/fonts/KatagamiSans.woff2?v=8c3225bf17",
+      "family": "Katagami Sans",
+      "style": "normal",
+      "weight": [
+        100,
+        900
+      ],
+      "unicode_range": "U+100-148,U+14A-254,U+256-27B,U+27D-284,U+286-290,U+292-2A4,U+2A6-304,U+306-30D,U+30F,U+311,U+313,U+315,U+31B,U+323-329,U+32C-332,U+337-338,U+342-343,U+346-36F,U+374-377,U+37A-37F,U+384-38A,U+38C,U+38E-3A1,U+3A3-3D7,U+3DC-3DD,U+3F0-3F6,U+3F9-49D,U+4A0-4FF,U+52E-52F,U+1D00,U+1D0D,U+1D1B,U+1D43,U+1D47-1D49,U+1D4B,U+1D4D,U+1D4F-1D50,U+1D52-1D53,U+1D56-1D58,U+1D5B,U+1D62-1D65,U+1D7D,U+1D9C,U+1DA0,U+1DA4,U+1DB6,U+1DBB,U+1DBF-1DF5,U+1DFC-1E9B,U+1E9D-1F15,U+1F18-1F1D,U+1F20-1F45,U+1F48-1F4D,U+1F50-1F57,U+1F59,U+1F5B,U+1F5D,U+1F5F-1F7D,U+1F80-1FB4,U+1FB6-1FC4,U+1FC6-1FD3,U+1FD6-1FDB,U+1FDD-1FEF,U+1FF2-1FF4,U+1FF6-1FFE,U+2070-2071,U+2074-208E,U+2090-209C,U+20DB-20DE,U+20E8,U+20F0,U+2100-2101,U+2103,U+2105-2106,U+2109,U+2113,U+2116-2117,U+211E-2122,U+2126,U+212A-212B,U+212E,U+2132,U+213B,U+214D-214E,U+2150-217F,U+2183-2186,U+2189,U+2202,U+2205-2206,U+220F,U+2211-2212,U+221A,U+221E,U+222B,U+2236,U+2248,U+2260,U+2264-2265,U+2295-2298,U+2303-2305,U+2318,U+2325-2327,U+232B,U+2380,U+2387,U+238B,U+23CE-23CF,U+2423,U+2460-2468,U+24B6-24EA,U+25A0-25A2,U+25AA,U+25B2-25B3,U+25B6-25B7,U+25BA-25BD,U+25C0-25C1,U+25C4-25C7,U+25CA,U+25CC,U+25CF,U+25E6,U+25EF,U+2600,U+2605-2606,U+263C,U+2661,U+2665,U+266A-266B,U+26A0,U+2756,U+2764,U+2780-2788,U+27EF,U+27F5-27FA,U+2913,U+2A38,U+2B06,U+2B12-2B13,U+2B1C,U+2B24,U+2C63-2C66,U+2C6D,U+2C6F,U+2C72-2C73,U+2C7C,U+2C7F,U+2DFF,U+2E18,U+A640-A643,U+A64A-A64D,U+A656-A657,U+A69F,U+A789-A78D,U+A7AA,U+A7AD-A7AE,U+A7B2,U+A7B4-A7B7,U+A7C7-A7C8,U+A7CB,U+A7DC,U+A7FF,U+A92E,U+E000,U+E002-E05E,U+E06A-E0BD,U+E0C8-E0CC,U+E0DC-E0E6,U+E0F3-E0F5,U+E106,U+E109-E10A,U+E10C-E10F,U+E111-E113,U+E117-E118,U+E121-E122,U+E124,U+E12A-E15E,U+E163,U+E1C3,U+E1D2-E1DF,U+E1E1-E2DC,U+EE01-EE07,U+EE09-EE0A,U+EE0C-EE12,U+EE14,U+EE17,U+EE1D-EE45,U+EE47-EE84,U+EE87-EED6,U+EED8-EEE1,U+F6C3,U+1F12F-1F149,U+1F16A-1F16B,U+1F850,U+1F852",
+      "sha256": "884e74bfe304b1ade689e522d4d11e6db953f24a28873a1cf0c03d72ae25039b",
+      "bytes": 263716,
+      "transformation": {
+        "tool": "fonttools 4.61.1; brotli 1.2.0; Python 3.14.4",
+        "script_sha256": "d939e79dc1b524855b66f024433f30b96a70709fc534634dffe31f73902e88ea",
+        "partition": "extended",
+        "coverage": "disjoint cmap partition; union equals upstream core"
+      },
+      "source_sha256": "8c3225bf17769f944ce5b859222ca8ff9202e06dd37f7dae2b456a3c5bdbfb93"
+    },
+    {
+      "filename": "KatagamiSans-Italic.d81c4a695dd2384f64552de0d7dce5cc36f62c36ea02231d2edb0c1cd579dae8.woff2",
+      "source": "https://katagami.kevinliu.studio/fonts/KatagamiSans-Italic.woff2?v=d81c4a695d",
+      "family": "Katagami Sans",
+      "style": "italic",
+      "weight": [
+        100,
+        900
+      ],
+      "unicode_range": "U+0-3DD,U+3F0-52F,U+1D00-27FA,U+2913,U+2A38-2B24,U+2C63-2C7F,U+2DFF-2E18,U+A640-A7FF,U+A92E,U+E000-E2DC,U+EE01-EEE1,U+F6C3,U+1F12F-1F16B,U+1F850-1F852",
+      "sha256": "d81c4a695dd2384f64552de0d7dce5cc36f62c36ea02231d2edb0c1cd579dae8",
+      "bytes": 316984,
+      "transformation": "none; upstream web subset, copied byte-for-byte"
+    },
+    {
+      "filename": "KatagamiText.97f6787dd33cfb1bce5bbc0589748e200c49f02fee708eafc2b1e30d797cb39e.woff2",
+      "source": "https://katagami.kevinliu.studio/fonts/KatagamiText.woff2?v=97f6787dd3",
+      "family": "Katagami Text",
+      "style": "normal",
+      "weight": [
+        100,
+        900
+      ],
+      "unicode_range": "U+0-3DD,U+3F0-52F,U+1D00-27FA,U+2913,U+2A38-2B24,U+2C63-2C7F,U+2DFF-2E18,U+A640-A7FF,U+A92E,U+E000-E2DC,U+EE01-EEE1,U+F6C3,U+1F12F-1F16B,U+1F850-1F852",
+      "sha256": "97f6787dd33cfb1bce5bbc0589748e200c49f02fee708eafc2b1e30d797cb39e",
+      "bytes": 297276,
+      "transformation": "none; upstream web subset, copied byte-for-byte"
+    },
+    {
+      "filename": "KatagamiText-Italic.d6c4e52cf9f5c9676755c88cabc8479f985fa46da93124d495fff433f481c684.woff2",
+      "source": "https://katagami.kevinliu.studio/fonts/KatagamiText-Italic.woff2?v=d6c4e52cf9",
+      "family": "Katagami Text",
+      "style": "italic",
+      "weight": [
+        100,
+        900
+      ],
+      "unicode_range": "U+0-3DD,U+3F0-52F,U+1D00-27FA,U+2913,U+2A38-2B24,U+2C63-2C7F,U+2DFF-2E18,U+A640-A7FF,U+A92E,U+E000-E2DC,U+EE01-EEE1,U+F6C3,U+1F12F-1F16B,U+1F850-1F852",
+      "sha256": "d6c4e52cf9f5c9676755c88cabc8479f985fa46da93124d495fff433f481c684",
+      "bytes": 323104,
+      "transformation": "none; upstream web subset, copied byte-for-byte"
+    },
+    {
+      "filename": "KatagamiMono-common.f9cff8929868b1e66ce8a27e9a843bb53e73da70ec12d851af4e1154e9f0aff5.woff2",
+      "source": "https://katagami.kevinliu.studio/fonts/KatagamiMono.woff2?v=6c39f10de1",
+      "family": "Katagami Mono",
+      "style": "normal",
+      "weight": [
+        100,
+        700
+      ],
+      "unicode_range": "U+0,U+20-7E,U+A0-AC,U+AE-FF,U+2000-2027,U+202F-2055,U+2057,U+205F,U+20A0-20AF,U+20B1-20B5,U+20B8-20BA,U+20BC-20C0,U+2190-2199,U+21A9-21AA,U+21B0-21B1,U+21B3-21B5,U+21BA-21BB,U+21D0,U+21D2,U+21D4,U+21DE-21DF,U+21E4-21E5,U+21E7,U+21EA,U+25CB,U+2713,U+2717",
+      "sha256": "f9cff8929868b1e66ce8a27e9a843bb53e73da70ec12d851af4e1154e9f0aff5",
+      "bytes": 77480,
+      "transformation": {
+        "tool": "fonttools 4.61.1; brotli 1.2.0; Python 3.14.4",
+        "script_sha256": "d939e79dc1b524855b66f024433f30b96a70709fc534634dffe31f73902e88ea",
+        "partition": "common",
+        "coverage": "disjoint cmap partition; union equals upstream core"
+      },
+      "source_sha256": "6c39f10de19679fb97afaa1147b47f44a811f71ae148d788363807c7237d474e"
+    },
+    {
+      "filename": "KatagamiMono-extended.e8b4ae5f75c97212cccdd85f8c9c2ef42d4dca7f00d7640574ead52f592b4d08.woff2",
+      "source": "https://katagami.kevinliu.studio/fonts/KatagamiMono.woff2?v=6c39f10de1",
+      "family": "Katagami Mono",
+      "style": "normal",
+      "weight": [
+        100,
+        700
+      ],
+      "unicode_range": "U+100-148,U+14A-254,U+256-27B,U+27D-284,U+286-290,U+292-2A4,U+2A6-304,U+306-30D,U+30F,U+311,U+313,U+315,U+31B,U+323-329,U+32C-332,U+337-338,U+342-343,U+346-36F,U+374-377,U+37A-37F,U+384-38A,U+38C,U+38E-3A1,U+3A3-3D7,U+3DC-3DD,U+3F0-3F6,U+3F9-49D,U+4A0-4FF,U+52E-52F,U+1D00,U+1D0D,U+1D1B,U+1D43,U+1D47-1D49,U+1D4B,U+1D4D,U+1D4F-1D50,U+1D52-1D53,U+1D56-1D58,U+1D5B,U+1D62-1D65,U+1D7D,U+1D9C,U+1DA0,U+1DA4,U+1DB6,U+1DBB,U+1DBF-1DF5,U+1DFC-1E9B,U+1E9D-1F15,U+1F18-1F1D,U+1F20-1F45,U+1F48-1F4D,U+1F50-1F57,U+1F59,U+1F5B,U+1F5D,U+1F5F-1F7D,U+1F80-1FB4,U+1FB6-1FC4,U+1FC6-1FD3,U+1FD6-1FDB,U+1FDD-1FEF,U+1FF2-1FF4,U+1FF6-1FFE,U+2070-2071,U+2074-208E,U+2090-209C,U+20DB-20DE,U+20E8,U+20F0,U+2100-2101,U+2103,U+2105-2106,U+2109,U+2113,U+2116-2117,U+211E-2122,U+2126,U+212A-212B,U+212E,U+2132,U+213B,U+214D-214E,U+2150-217F,U+2183-2186,U+2189,U+2202,U+2205-2206,U+220F,U+2211-2212,U+221A,U+221E,U+222B,U+2236,U+2248,U+2260,U+2264-2265,U+2295-2298,U+2303-2305,U+2318,U+2325-2327,U+232B,U+2380,U+2387,U+238B,U+23BF,U+23CE-23CF,U+23F5,U+23F8-23FA,U+2423,U+2460-2468,U+24B6-24EA,U+2500-25A2,U+25AA,U+25B2-25B3,U+25B6-25B8,U+25BA-25BD,U+25C0-25C1,U+25C4-25C7,U+25C9-25CA,U+25CC,U+25CF,U+25E6,U+25EF,U+2600,U+2605-2606,U+263C,U+2661,U+2665,U+266A-266B,U+26A0,U+2714-2715,U+2718,U+2722,U+2733,U+2736,U+273B,U+273D,U+2756,U+2764,U+2780-2788,U+27EF,U+27F5-27FA,U+2800-28FF,U+2913,U+2A38,U+2B06,U+2B12-2B13,U+2B1C,U+2B24,U+2C63-2C66,U+2C6D,U+2C6F,U+2C72-2C73,U+2C7C,U+2C7F,U+2DFF,U+2E18,U+A640-A643,U+A64A-A64D,U+A656-A657,U+A69F,U+A789-A78D,U+A7AA,U+A7AD-A7AE,U+A7B2,U+A7B4-A7B7,U+A7C7-A7C8,U+A7CB,U+A7DC,U+A7FF,U+A92E,U+E000,U+E002-E05E,U+E06A-E0BD,U+E0C8-E0CC,U+E0DC-E0E6,U+E0F3-E0F5,U+E106,U+E109-E10A,U+E10C-E10F,U+E111-E113,U+E117-E118,U+E121-E122,U+E124,U+E12A-E15E,U+E163,U+E1C3,U+E1D2-E1DF,U+E1E1-E2DC,U+EE01-EE07,U+EE09-EE0A,U+EE0C-EE12,U+EE14,U+EE17,U+EE1D-EE45,U+EE47-EE84,U+EE87-EED6,U+EED8-EEE1,U+F6C3,U+1F12F-1F149,U+1F16A-1F16B,U+1F850,U+1F852",
+      "sha256": "e8b4ae5f75c97212cccdd85f8c9c2ef42d4dca7f00d7640574ead52f592b4d08",
+      "bytes": 312412,
+      "transformation": {
+        "tool": "fonttools 4.61.1; brotli 1.2.0; Python 3.14.4",
+        "script_sha256": "d939e79dc1b524855b66f024433f30b96a70709fc534634dffe31f73902e88ea",
+        "partition": "extended",
+        "coverage": "disjoint cmap partition; union equals upstream core"
+      },
+      "source_sha256": "6c39f10de19679fb97afaa1147b47f44a811f71ae148d788363807c7237d474e"
+    },
+    {
+      "filename": "KatagamiMono-Italic.7f7dc106ae37b1e7be9de14494d472f5aded2571fbf571e62121010111a65da8.woff2",
+      "source": "https://katagami.kevinliu.studio/fonts/KatagamiMono-Italic.woff2?v=7f7dc106ae",
+      "family": "Katagami Mono",
+      "style": "italic",
+      "weight": [
+        100,
+        700
+      ],
+      "unicode_range": "U+0-3DD,U+3F0-52F,U+1D00-2913,U+2A38-2B24,U+2C63-2C7F,U+2DFF-2E18,U+A640-A7FF,U+A92E,U+E000-E2DC,U+EE01-EEE1,U+F6C3,U+1F12F-1F16B,U+1F850-1F852",
+      "sha256": "7f7dc106ae37b1e7be9de14494d472f5aded2571fbf571e62121010111a65da8",
+      "bytes": 371064,
+      "transformation": "none; upstream web subset, copied byte-for-byte"
+    }
+  ],
+  "license_sha256": "ffc25f56f08b1c0246a62c7609ada6ac0a069824ab4bcd0fdf2d6b9fffb9e586",
+  "coverage_policy": "Upstream core subsets: Latin, Greek, Cyrillic and symbols. Other scripts use system fallback; companion adoption deferred by existing 8 MiB artifact gate."
+}

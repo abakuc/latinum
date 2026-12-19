@@ -14,15 +14,15 @@ test('gohtmxelm broker and MIT notice match the reviewed release', () => {
   }
 })
 
-test('vendored components match the reviewed design-system distribution', () => {
+test('vendored components match the pinned design-system candidate', () => {
   const base = new URL('./vendor/design-system/', import.meta.url)
   const manifest = JSON.parse(readFileSync(new URL('manifest.json', base)))
   assert.equal(manifest.name, '@abakuc/design-system')
-  assert.equal(manifest.version, '0.2.0')
-  const entries = Object.entries(manifest.files).filter(([path]) => path.startsWith('components/'))
-  assert.equal(entries.length, 5)
+  assert.equal(manifest.version, '0.3.0')
+  const entries = Object.entries(manifest.files)
+  assert.equal(entries.length, 21)
   for (const [name, digest] of entries) {
-    const bytes = readFileSync(new URL(name.slice('components/'.length), base))
+    const bytes = readFileSync(new URL(name, base))
     assert.equal(createHash('sha256').update(bytes).digest('hex'), digest, name)
   }
 })

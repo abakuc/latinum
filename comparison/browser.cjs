@@ -69,6 +69,10 @@ async function run() {
     const landing = await browser.newPage()
     await landing.goto(address)
     await landing.locator('#login').waitFor()
+    assert(await landing.evaluate(async () => {
+      const faces = await document.fonts.load('15px "Katagami Sans"', "Latinum")
+      return faces.length > 0 && getComputedStyle(document.body).fontFamily.includes("Katagami Sans")
+    }))
     await connected.accessibility(landing)
     await landing.close()
   }

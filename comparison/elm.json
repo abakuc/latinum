@@ -1,6 +1,6 @@
 {
   "type": "application",
-  "source-directories": ["ui","vendor/design-system/src"],
+  "source-directories": ["ui","vendor/design-system/components/src"],
   "elm-version": "0.19.1",
   "dependencies": {
     "direct": {

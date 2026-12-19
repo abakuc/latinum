@@ -1,24 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="ak-surface">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Latinum · Ledger</title>
     <meta name="htmx-config" content='{"historyEnabled":false,"historyCacheSize":0,"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"selfRequestsOnly":true,"timeout":5000}' />
+    <link rel="stylesheet" href="/abakuc.css" />
+    <link rel="stylesheet" href="/surface.css" />
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/grid.css" />
     <link rel="stylesheet" href="/workspace.css" />
   </head>
   <body>
     <header>
-      <div class="bar">
+      <div class="bar ak-bar">
         <div class="brand">
           <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>LATINUM
         </div>
         <span class="badge">Sandbox</span>
 
         <div id="session" hidden>
-          <button id="workspace" title="Switch organisation or currency">
+          <button id="workspace" class="ak-switch" title="Switch organisation or currency">
             <span id="identity"></span> ⌄
           </button>
           <span class="space"></span>
@@ -67,7 +69,7 @@
           <label>Organisation and currency<select id="tenant"></select></label>
           <label>Team member<select id="person"></select></label>
           <div id="role" aria-live="polite"></div>
-          <button id="login" class="primary">Sign in with passkey</button>
+          <button id="login" class="primary ak-action">Sign in with passkey</button>
           <details id="enrol">
             <summary>First visit · Set up a passkey</summary>
             <p>
@@ -75,7 +77,7 @@
               <code>invitations.json</code> file shown in your terminal.
             </p>
             <label>Invitation<input id="token" type="password" autocomplete="off" /></label>
-            <button id="register" class="primary">Register passkey</button>
+            <button id="register" class="primary ak-action">Register passkey</button>
           </details>
         </section>
       </div>
@@ -128,7 +130,7 @@
               </select></label
             >
             <p id="mapping"></p>
-            <button id="draft" class="primary">Save draft</button>
+            <button id="draft" class="primary ak-action">Save draft</button>
           </details>
         </section>
 
