@@ -8,9 +8,16 @@ import (
 	"os"
 
 	"github.com/abakuc/latinum/approval"
+	"github.com/abakuc/latinum/comparison/detail"
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--account" {
+		if detail.Render(os.Stdin, os.Stdout) != nil {
+			os.Exit(2)
+		}
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "--seed" {
 		var d approval.Directory
 		var err error

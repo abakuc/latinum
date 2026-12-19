@@ -3,6 +3,7 @@ module github.com/abakuc/latinum
 go 1.27.1
 
 require (
+	github.com/a-h/templ v0.3.1020
 	github.com/cedar-policy/cedar-go v1.9.4
 	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/rabbitmq/amqp091-go v1.17.0

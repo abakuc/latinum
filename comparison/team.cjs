@@ -146,6 +146,24 @@ async function run() {
     await maker.click('#submit')
     assert.match(await maker.locator('#feedback').innerText(), /Enter/)
   }
+  await first.evaluate(async () => {
+    const source = new EventSource('/updates')
+    window.invalidation = new Promise(resolve => {
+      const timer = setTimeout(() => {
+        source.close()
+        resolve('timeout')
+      }, 10000)
+      source.addEventListener('invalidate', e => {
+        clearTimeout(timer)
+        source.close()
+        resolve(e.data)
+      })
+    })
+    await new Promise((resolve, reject) => {
+      source.onopen = resolve
+      source.onerror = () => reject(Error('update stream unavailable'))
+    })
+  })
   await maker.fill('#legs input', '60.0001')
   await click(maker, maker.locator('#submit'))
   await maker
@@ -153,8 +171,8 @@ async function run() {
     .getByText('EUR 60.0001', { exact: true })
     .waitFor()
   assert.match(await maker.locator('[data-grid=Transfers]').innerText(), /EUR 60.0001/)
+  assert.equal(await first.evaluate(() => window.invalidation), '{}')
   for (const reviewer of [first, last]) {
-    await reviewer.click('#refresh')
     await reviewer
       .locator('[data-grid=Approvals] .row-link')
       .filter({ hasText: 'invoice-1042' })
@@ -347,8 +365,77 @@ async function run() {
   assert.equal(report.accounts.find(a => a.address === 'escrow').debitsPending, '0')
   assert.equal(reversed.postings[0].ledger, 202)
   assert.equal(reversed.postings[0].code, 3)
-  await maker.locator('[data-grid=Accounts] .row-link').filter({ hasText: 'escrow' }).click()
+  const escrow = maker.locator('[data-grid=Accounts] .row-link').filter({ hasText: 'escrow' })
+  const details = maker.locator('#drawer').getByText('Account details', { exact: true })
+  await escrow.click()
+  await details.waitFor()
+  await maker.getByRole('button', { name: 'Copy account ID' }).waitFor()
+  assert.deepEqual(
+    await maker.evaluate(async () => {
+      const q = await (await fetch('/queue')).json()
+      const headers = {
+        'HX-Request': 'true',
+        'X-Latinum-Context': [q.scope, q.person, q.generation].join('|'),
+        'X-Latinum-Revision': String(q.revision),
+        'X-Latinum-Evidence': 'stale',
+      }
+      const path = '/fragments/accounts/escrow'
+      return [(await fetch(path)).status, (await fetch(path, { headers })).status]
+    }),
+    [403, 409],
+  )
+  await maker.keyboard.press('Escape')
+  // Hold a real account response until its tab has been replaced.
+  let release, intercepted
+  const ready = new Promise(resolve => {
+    intercepted = resolve
+  })
+  const gate = new Promise(resolve => {
+    release = resolve
+  })
+  await maker.route(
+    '**/fragments/accounts/escrow',
+    async route => {
+      const response = await route.fetch()
+      intercepted()
+      await gate
+      await route.fulfill({ response })
+    },
+    { times: 1 },
+  )
+  await escrow.click()
+  await ready
   await maker.getByRole('button', { name: 'Statement', exact: true }).click()
+  const finished = maker.waitForResponse(r => r.url().endsWith('/fragments/accounts/escrow'))
+  release()
+  await (await finished).finished()
+  await maker.locator('[data-grid=Statement]').waitFor()
+  assert.equal(await details.count(), 0)
+  async function checkIslands(count) {
+    assert.deepEqual(
+      await maker.evaluate(() => {
+        const broker = window.GoHTMXElmBroker
+        broker.mountAll(document)
+        broker.mountAll(document)
+        return [
+          broker.apps.size,
+          document.querySelectorAll('.elm-island').length,
+          document.querySelectorAll('.elm-island[data-props]').length,
+          [...broker.apps.values()].every(x => x.node.isConnected),
+          Object.keys(broker.state).length,
+          broker.lastSSE.size,
+        ]
+      }),
+      [count, count, 0, true, 0, 0],
+    )
+  }
+  for (let i = 0; i < 3; i++) {
+    await checkIslands(2)
+    await maker.getByRole('button', { name: 'Details', exact: true }).click()
+    await checkIslands(1)
+    await maker.getByRole('button', { name: 'Statement', exact: true }).click()
+  }
+  await checkIslands(2)
   await maker.click('#expand')
   const grid = maker.locator('[data-grid=Statement]')
   await grid.getByText('Page 1 of 2').waitFor()
@@ -378,6 +465,7 @@ async function run() {
   if (process.env.LATINUM_SHOTS)
     await maker.screenshot({ path: join(process.env.LATINUM_SHOTS, 'statement.png') })
   await maker.keyboard.press('Escape')
+  await checkIslands(1)
   await maker.click('[data-nav=Policies]')
   await maker.getByRole('button', { name: 'Simulate transfer' }).click()
   await maker.fill('#simulation-amount', '1')
@@ -409,6 +497,10 @@ async function run() {
     await new Promise(resolve => setTimeout(resolve, 250))
   }
   assert.equal((await call('/trial-balance')).body.evidence, report.evidence)
+  await maker.click('#workspace')
+  await maker.locator('#drawer').getByRole('button', { name: 'Studio · EUR' }).click()
+  await maker.locator('#person').waitFor()
+  await checkIslands(0)
   await ledger.stop()
   await barrier('closed')
   fs.writeFileSync(

@@ -1,0 +1,32 @@
+package detail
+
+import "strconv"
+
+templ account(v View) {
+  <div class="columns">
+    <div>
+      <h3>Account details</h3>
+      @fact("Type",v.Account.Type)
+      @fact("Normal side",v.Account.Normal)
+      @fact("Currency",v.Currency)
+      @fact("Scale",strconv.Itoa(v.Scale))
+      <div class="copy"><code>{ v.Account.ID }</code><button type="button" data-copy-id>Copy account ID</button></div>
+    </div>
+    <div>
+      <h3>Posted balance</h3>
+      <h2>{ v.balance }</h2>
+      @fact("Debits",v.Account.Debits)
+      @fact("Credits",v.Account.Credits)
+      @fact("Pending debits",v.Account.DebitsPending)
+      @fact("Pending credits",v.Account.CreditsPending)
+      if v.Account.Address=="escrow" {
+        @fact("Available",v.Available)
+      }
+      <p>{ v.stamp }</p>
+    </div>
+  </div>
+}
+
+templ fact(label string, value string) {
+  <div class="spread fact"><span>{ label }</span><strong>{ value }</strong></div>
+}
