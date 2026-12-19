@@ -1,0 +1,98 @@
+[
+  {
+    "name": "plan",
+    "event": "Resolve",
+    "value": "no",
+    "before": "fresh",
+    "after": "fresh",
+    "accepted": false
+  },
+  {
+    "name": "plan",
+    "event": "Resolve",
+    "value": "yes",
+    "before": "fresh",
+    "after": "planned",
+    "accepted": true
+  },
+  {
+    "name": "plan",
+    "event": "Approve",
+    "value": "no",
+    "before": "planned",
+    "after": "planned",
+    "accepted": false
+  },
+  {
+    "name": "plan",
+    "event": "Approve",
+    "value": "yes",
+    "before": "planned",
+    "after": "authorised",
+    "accepted": true
+  },
+  {
+    "name": "plan",
+    "event": "Settle",
+    "value": "no",
+    "before": "authorised",
+    "after": "authorised",
+    "accepted": false
+  },
+  {
+    "name": "plan",
+    "event": "Settle",
+    "value": "yes",
+    "before": "authorised",
+    "after": "settled",
+    "accepted": true
+  },
+  {
+    "name": "projection",
+    "event": "Observe",
+    "value": "no",
+    "before": "fresh",
+    "after": "fresh",
+    "accepted": false
+  },
+  {
+    "name": "projection",
+    "event": "Observe",
+    "value": "yes",
+    "before": "fresh",
+    "after": "observed",
+    "accepted": true
+  },
+  {
+    "name": "projection",
+    "event": "Commit",
+    "value": "no",
+    "before": "observed",
+    "after": "observed",
+    "accepted": false
+  },
+  {
+    "name": "projection",
+    "event": "Commit",
+    "value": "yes",
+    "before": "observed",
+    "after": "recorded",
+    "accepted": true
+  },
+  {
+    "name": "projection",
+    "event": "Acknowledge",
+    "value": "no",
+    "before": "recorded",
+    "after": "recorded",
+    "accepted": false
+  },
+  {
+    "name": "projection",
+    "event": "Acknowledge",
+    "value": "yes",
+    "before": "recorded",
+    "after": "acknowledged",
+    "accepted": true
+  }
+]
