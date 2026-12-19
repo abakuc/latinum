@@ -6,7 +6,132 @@ info:
 servers:
   - url: http://localhost:8791
 paths:
+  /ledgers:
+    get:
+      summary: Current authorised ledger
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Current authorised ledger
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ledgers]
+        '403': { description: Refused }
+        '404': { description: No visible resource }
+        '503': { description: Current outcome unavailable }
+  /accounts:
+    get:
+      summary: Reconciled chart and posted totals
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Reconciled chart and posted totals
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scope, revision, accounts, evidence]
+        '403': { description: Refused }
+        '404': { description: No visible resource }
+        '503': { description: Current outcome unavailable }
+  /accounts/{address}/statement:
+    get:
+      summary: Account and matching debit and credit entries
+      security: [{ session: [] }]
+      parameters: [{ name: address, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: Account and matching debit and credit entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scope, revision, account, entries, evidence]
+        '403': { description: Refused }
+        '404': { description: No visible resource }
+        '503': { description: Current outcome unavailable }
+  /trial-balance:
+    get:
+      summary: Posted totals for all accounts in the current ledger
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Posted totals for all accounts in the current ledger
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scope, revision, accounts, debits, credits, evidence]
+        '403': { description: Refused }
+        '404': { description: No visible resource }
+        '503': { description: Current outcome unavailable }
+  /transfers/{transferId}/evidence:
+    get:
+      summary: Local approval, posting and optional provider receipt evidence
+      security: [{ session: [] }]
+      parameters: [{ name: transferId, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: Local approval, posting and optional provider receipt evidence
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transfer, seal, approvals, required, generation, delivery, observation, source]
+        '403': { description: Refused }
+        '404': { description: No visible resource }
+        '503': { description: Current outcome unavailable }
+  /transfers/preview:
+    post:
+      summary: Resolve a transfer plan without submitting it
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [transferId, request]
+              properties:
+                transferId: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
+                request: { $ref: '#/components/schemas/Request' }
+      responses:
+        '200':
+          description: Resolved plan bound to the current operator and approval requirement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transferId, plan, digest, required]
+        '403': { description: Refused }
   /transfers:
+    post:
+      summary: Begin passkey authentication for the exact preview
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [transferId, request, previewDigest]
+              properties:
+                transferId: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
+                request: { $ref: '#/components/schemas/Request' }
+                previewDigest: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        '200':
+          description: Passkey options and ticket for POST /finish
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, options]
+        '403': { description: Refused }
     get:
       summary: List visible transfers in the current ledger
       security: [{ session: [] }]
@@ -165,9 +290,9 @@ paths:
                 type: object
                 required: [scope, organisation, currency, scale, funding, fundingId, revision, asOf, available, received, evidence, history]
                 properties:
-                  scope: { enum: [north/gbp, south/gbp, north/gbp7, north/eur7, north/usd7, south/gbp7, south/eur7, south/usd7] }
+                  scope: { type: string, pattern: '^(north|south)/(gbp|[a-z]{3}7)$' }
                   organisation: { type: string, description: Display name outside the reconciliation digest }
-                  currency: { enum: [GBP, EUR, USD] }
+                  currency: { type: string, pattern: '^[A-Z]{3}$' }
                   scale: { enum: [2, 7] }
                   funding: { $ref: '#/components/schemas/Decimal' }
                   fundingId: { $ref: '#/components/schemas/Decimal' }
@@ -194,16 +319,51 @@ components:
     viewer: { type: http, scheme: bearer }
   schemas:
     Decimal: { type: string, pattern: '^(0|[1-9][0-9]{0,38})$' }
+    Posting:
+      type: object
+      required: [debit, credit, amount]
+      properties:
+        debit: { type: string }
+        credit: { type: string }
+        amount: { type: string, pattern: '^[1-9][0-9]{0,9}$' }
+    Request:
+      type: object
+      required: [template, reference]
+      description: Payment takes one posting, split takes 2 to 16. Refund requires original and 1 to 16 reverse postings. Reversal requires original and omits postings.
+      properties:
+        template: { enum: [payment, split, refund, reversal] }
+        reference: { type: string, pattern: '^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,63}$' }
+        original: { type: string }
+        metadata:
+          type: object
+          maxProperties: 8
+          additionalProperties: { type: string, maxLength: 64 }
+        postings:
+          type: array
+          maxItems: 16
+          items: { $ref: '#/components/schemas/Posting' }
     Transfer:
       type: object
       required: [transferId, scope, currency, scale, amount, payee, status, revision, asOf, evidence]
       properties:
         transferId: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
         scope: { type: string }
-        currency: { enum: [GBP, EUR, USD] }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
         scale: { enum: [2, 7] }
         amount: { type: string, pattern: '^[1-9][0-9]*$' }
         payee: { type: string }
+        plan: { $ref: '#/components/schemas/Request' }
+        postings:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/Posting' }
+              - type: object
+                required: [settlementId, reservationId, timestamp]
+                properties:
+                  settlementId: { $ref: '#/components/schemas/Decimal' }
+                  reservationId: { $ref: '#/components/schemas/Decimal' }
+                  timestamp: { $ref: '#/components/schemas/Decimal' }
         status: { enum: [open, expired, rejected, cancelled, superseded, settled] }
         revision: { type: integer }
         asOf: { type: integer, description: Ledger snapshot time in UTC milliseconds }

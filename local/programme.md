@@ -1,0 +1,60 @@
+# Named transfers and corrections
+
+Run `./latinum` to keep the local approval queue, send journal and TigerBeetle replica across restarts. Follow the [team walkthrough](connected.md#who-does-what) for registration and activation. Choose one organisation and currency for everyone. Use synthetic data only.
+
+## Try a split and correction
+
+1. Sign in as a payment operator. Under **Named transfers, splits and corrections**, select **Split payment**. Use ID `purchase` and reference `INV-1`. Credit `beneficiary` with 9.80 and `revenue:fees` with 0.20. Preview the debit and credit pairs and required votes. Submit with your passkey.
+2. Review the posting list in a separate reviewer session and approve. If the rolling total requires two reviewers, sign in as a different reviewer for the second vote. Wait for settlement. Each leg has a reservation and a settlement ID.
+3. Use **Partial refund**, ID `refund-1`, reference `R1`, original `purchase`, debit `beneficiary` and amount 0.0001. Complete review again. This returns 1,000 integer units to escrow.
+4. Use **Reverse outstanding amount**, ID `correction`, reference `R3` and original `purchase`. Preview 9.7999 plus 0.20. Approve and inspect **Trial balance and statements**. The original and both corrections remain visible. The built-in quick payment form uses a fixed beneficiary and has no template to reverse. Use named payments for corrections.
+5. Open **Transfer evidence** in history. Compare the seal, approvals and per-leg IDs with the versionless evidence route. Local reconciliation has no protected qualification.
+
+## Configure the books
+
+Copy a workspace in config.yml, keep its team and use a distinct scope such as `north/cad7`. The two persistent tenant keys are north and south. A lower-case three-letter currency code followed by 7 selects scale seven. An operator can append scopes and chart entries on restart. Existing team IDs, ordering, roles, account names and types must remain stable. Each workspace accepts up to 61 custom accounts in addition to funding, escrow and beneficiary. For example
+
+```yaml
+    accounts:
+      "liabilities:customers:rom": liability
+      "revenue:fees": revenue
+```
+
+Assets and expenses are debit-normal. Liabilities, equity and revenue are credit-normal. Named payments debit escrow and can only credit another credit-normal account in this ledger. Every account starts at zero. An explicit synthetic funding transfer debits funding and credits escrow for 10,000 major units on first use. No FX is implied by registering another currency. Reports show gross posted totals. The terminal prints every leg. The native viewer accepts the original simple beneficiary history and currencies only.
+
+## API example
+
+In the operator's signed-in browser, send this JSON to POST `/transfers/preview`. Amounts are decimal strings of whole units. A split accepts 2 through 16 legs. The console offers two.
+
+```json
+{
+  "transferId": "purchase",
+  "request": {
+    "template": "split",
+    "reference": "INV-1",
+    "metadata": {"channel": "shop"},
+    "postings": [
+      {"debit": "escrow", "credit": "beneficiary", "amount": "98000000"},
+      {"debit": "escrow", "credit": "revenue:fees", "amount": "2000000"}
+    ]
+  }
+}
+```
+
+Inspect the canonical plan and required approvals. Add the returned digest as top-level previewDigest, POST to `/transfers` and complete the passkey challenge through `/finish`. A changed request needs a new preview. Retry the same request and digest with the same scoped transfer ID. After a lost response look up `/transfers/purchase` first. A missing current snapshot means the outcome is unknown. Do not submit a replacement ID. A released approval can still be awaiting ledger confirmation. Linked reservations and linked settlements are two separate atomic batches.
+
+Read `/accounts/beneficiary/statement`, `/trial-balance` and `/transfers/purchase/evidence` at the same revision. The evidence includes delivery receipt digests in provider profiles. See the [API](../contracts/openapi/sandbox.yaml) and [proof boundaries](../contracts/programme.md).
+
+## Disposable RabbitMQ profiles
+
+On Linux x86-64 with local Docker Compose and the [sandbox prerequisites](connected.md), run one command at a time.
+
+```sh
+./latinum --profile aws
+./latinum --profile cloudflare
+./latinum --profile gcp
+```
+
+These commands start a fresh local lab, including TigerBeetle and RabbitMQ. Use the invitation path printed at startup. Stopping the lab discards the profile, including passkeys and ledger data. The default persistent launcher does not start RabbitMQ.
+
+The provider stores release and batch records plus CDC projections with conditional audit and inbox or outbox writes. AWS uses Floci DynamoDB, Cloudflare uses Miniflare Durable Objects and GCP uses Floci Firestore. Identity, approvals and the sender journal still use local SQLite. The connected CI matrix uses the same worker with a disposable test directory. These runs do not exercise hosted services, cloud IAM or disaster recovery.

@@ -20,7 +20,10 @@ import (
 	"golang.org/x/term"
 )
 
-type row struct{ Operation, Payee, Amount, Reservation, Settlement, Timestamp string }
+type row struct {
+	Postings                                                     []struct{ Debit, Credit, Amount, ReservationID, SettlementID string }
+	Operation, Payee, Amount, Reservation, Settlement, Timestamp string
+}
 type snapshot struct {
 	Organisation, Currency               string
 	Scale                                uint8
@@ -61,7 +64,16 @@ func read(code string) (snapshot, error) {
 	if age < 0 || age > 6000 || s.Revision < 1 || unit.ID == 0 || unit.Scale != s.Scale || unit.Currency != s.Currency || !regexp.MustCompile("^[a-f0-9]{64}$").MatchString(s.Evidence) || !decimal.MatchString(s.Available) || !decimal.MatchString(s.Received) || s.History == nil {
 		return s, invalid
 	}
+	address := regexp.MustCompile("^[a-z][a-z0-9:-]{0,63}$")
 	for _, r := range s.History {
+		if len(r.Postings) == 0 || len(r.Postings) > 16 {
+			return s, invalid
+		}
+		for _, p := range r.Postings {
+			if !address.MatchString(p.Debit) || !address.MatchString(p.Credit) || !decimal.MatchString(p.Amount) || !decimal.MatchString(p.ReservationID) || !decimal.MatchString(p.SettlementID) {
+				return s, invalid
+			}
+		}
 		if !regexp.MustCompile("^[a-z0-9-]{1,32}$").MatchString(r.Operation) || !regexp.MustCompile("^[A-Za-z0-9 -]{1,48}$").MatchString(r.Payee) || !decimal.MatchString(r.Amount) || !decimal.MatchString(r.Reservation) || !decimal.MatchString(r.Settlement) || !decimal.MatchString(r.Timestamp) {
 			return s, invalid
 		}
@@ -100,6 +112,9 @@ func run() error {
 		cmd.Env = append(os.Environ(), "LATINUM_ORGANISATION="+s.Organisation, "LATINUM_SCOPE="+s.Scope, "LATINUM_AVAILABLE="+s.Available, "LATINUM_RECEIVED="+s.Received, "LATINUM_EVIDENCE="+s.Evidence, "LATINUM_ASOF="+time.UnixMilli(s.AsOf).UTC().Format(time.RFC3339))
 		var lines []string
 		for _, r := range s.History {
+			if len(r.Postings) != 1 || r.Postings[0].Debit != "escrow" || r.Postings[0].Credit != "beneficiary" || (s.Currency != "GBP" && s.Currency != "USD" && s.Currency != "EUR") {
+				return errors.New("use the terminal to inspect this ledger and its complete posting history")
+			}
 			lines = append(lines, strings.Join([]string{r.Operation, r.Payee, r.Amount, r.Reservation, r.Settlement}, "|"))
 		}
 		cmd.Env = append(cmd.Env, "LATINUM_HISTORY="+strings.Join(lines, "\n"))
@@ -125,7 +140,10 @@ func run() error {
 				continue
 			}
 			count++
-			fmt.Printf("%s  %s  %s  reserved %s  settled %s\n", r.Operation, r.Payee, money(r.Amount), r.Reservation, r.Settlement)
+			fmt.Printf("%s  %s  %s\n", r.Operation, r.Payee, money(r.Amount))
+			for _, p := range r.Postings {
+				fmt.Printf("  %s -> %s  %s  reserved %s  settled %s\n", p.Debit, p.Credit, money(p.Amount), p.ReservationID, p.SettlementID)
+			}
 		}
 		fmt.Printf("%d of %d settlements. Reconciled snapshot %s\n", count, len(s.History), s.Evidence)
 		if !interactive {

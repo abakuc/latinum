@@ -152,6 +152,9 @@ func (w *worker) sync(ctx context.Context, scope string) error {
 		return mismatch
 	}
 	if w.stream != nil && len(s.Outbox) > 0 {
+		if _, err = w.engine.Released(ctx, s); err != nil {
+			return err
+		}
 		for _, intent := range s.Outbox {
 			key := "release-" + strconv.FormatUint(uint64(ledger(scope)), 10) + "-" + intent.ID
 			if err = w.stream.Put(key, intent.Seal, "outbox-"); err != nil {
