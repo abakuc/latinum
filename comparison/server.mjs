@@ -1,3 +1,4 @@
+import { transfers } from './transfers.mjs'
 import { gateway } from './ledger.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
@@ -133,8 +134,7 @@ function connection(a, s) {
   if (!workforce(a.scope).includes(a.person) || !s.enabled || s.active.provider !== 'work') return
   check(s.active.anchor === anchor(s.scope) && a.work === s.active.id && a.workUntil > Date.now())
 }
-function current(a) {
-  const s = load(a.scope)
+function current(a, s = load(a.scope)) {
   connection(a, s)
   return view(s, a, Date.now())
 }
@@ -326,9 +326,23 @@ createServer(async (req, res) => {
     }
     res.setHeader('Content-Type', 'application/json')
     const send = x => res.end(JSON.stringify(x))
-    if (req.method === 'GET' && path === '/v1/workspaces')
+    const lookup = /^\/transfers(?:\/([a-z0-9-]{1,32}))?$/.exec(path)
+    if (req.method === 'GET' && lookup) {
+      check(!url.search && req.headers.authorization === undefined)
+      const snapshot = await ledger.read(sid)
+      if (!snapshot) return res.writeHead(503).end('{}')
+      const actor = session(sid)
+      const state = load(actor.scope)
+      const rows = transfers({ ...current(actor, state), revision: state.revision }, snapshot)
+      if (!rows) return res.writeHead(503).end('{}')
+      if (!lookup[1]) return send({ transfers: rows })
+      const row = rows.find(t => t.transferId === lookup[1])
+      if (!row) return res.writeHead(404).end('{}')
+      return send(row)
+    }
+    if (req.method === 'GET' && path === '/workspaces')
       return send({ workspaces: directory.workspaces.map(w => ({ ...w, identity: identityScope(w.scope), currency: w.scope.split('/')[1].slice(0,3).toUpperCase(), scale: w.scope.endsWith('7') ? 7 : 2, work: !!config[w.scope] })) })
-    if (path === '/v1/ledger' && req.method === 'GET') {
+    if (path === '/ledger' && req.method === 'GET') {
       check(!url.search)
       const snapshot = await ledger.read(sid, req.headers.authorization)
       if (!snapshot) return res.writeHead(503).end('{}')
@@ -398,7 +412,7 @@ createServer(async (req, res) => {
       check(body.length <= 32768)
     }
     const data = JSON.parse(body)
-    if (path === '/v1/pair') {
+    if (path === '/pair') {
       check(JSON.stringify(data) === '{}')
       return send(ledger.pair(sid))
     }

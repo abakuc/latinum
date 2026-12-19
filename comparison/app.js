@@ -110,7 +110,7 @@ async function showLedger(s, request, retries = 6) {
   el('result').textContent = 'Checking ledger…'
   let data
   try {
-    data = await api('v1/ledger')
+    data = await api('ledger')
   } catch {}
   if (request !== sequence) return
   if (!data || data.scope !== s.scope || data.scale !== active.scale || data.currency !== active.currency || data.revision !== s.revision) {
@@ -157,7 +157,7 @@ el('filter').oninput = () => {
 el('pair').onclick = async () => {
   const current = sequence
   try {
-    const { code } = await api('v1/pair', {})
+    const { code } = await api('pair', {})
     if (current !== sequence) return
     el('code').textContent = code
     setTimeout(() => {
@@ -219,7 +219,7 @@ async function refresh() {
         maker:
           'Enter a payment below. An independent reviewer must approve it before the ledger moves funds.',
         reviewer:
-          'Check each payment ID, payee and amount. Confirm your decision with your own passkey.',
+          'Check each transfer ID, payee and amount. Confirm your decision with your own passkey.',
         admin:
           'You manage sign-in and access. Only payment operators can request payments and only reviewers can approve them.',
       }[user.role]
@@ -338,7 +338,7 @@ el('submit').onclick = () => {
   if (amount < 1n || amount > limit)
     return message('Enter ' + cash(1) + ' to ' + cash(limit) + ' within your remaining limit.', true)
   if (!/^[a-z0-9-]{1,32}$/.test(val('key')))
-    return message('Use lowercase letters, numbers and hyphens for the payment ID.', true)
+    return message('Use lowercase letters, numbers and hyphens for the transfer ID.', true)
   if (!/^[A-Za-z0-9 -]{1,48}$/.test(val('payee').trim()))
     return message('Enter a payee reference using letters, numbers, spaces and hyphens.', true)
   act({ action: 'submit', id: val('key'), payee: val('payee').trim(), amount: amount.toString() })
@@ -405,7 +405,7 @@ el('tenant').onchange = selectWorkspace
 el('person').onchange = selectMember
 async function start() {
   try {
-    workspaces = (await api('v1/workspaces')).workspaces
+    workspaces = (await api('workspaces')).workspaces
     for (const w of workspaces) el('tenant').add(new Option(w.name + ' · ' + w.currency, w.identity))
     selectWorkspace()
     await refresh()

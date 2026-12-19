@@ -47,6 +47,7 @@ type snapshot struct {
 	Evidence  string   `json:"evidence"`
 }
 
+// This persistent ID namespace is independent of HTTP routes. Changing it would break recovery.
 func key(scope, operation, leg string) tb.Uint128 {
 	h := sha256.Sum256([]byte("latinum/v1/" + scope + "/" + operation + "/" + leg))
 	return tb.BytesToUint128([16]byte(h[:16]))

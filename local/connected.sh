@@ -25,7 +25,7 @@ node comparison/server.mjs "$home" --connected &
 pids+=("$!")
 for i in {1..100}; do
   kill -0 "${pids[0]}"
-  if curl --noproxy "*" -fsS -H "Host: localhost:8791" http://127.0.0.1:8791/v1/workspaces >/dev/null 2>&1; then break; fi
+  if curl --noproxy "*" -fsS -H "Host: localhost:8791" http://127.0.0.1:8791/workspaces >/dev/null 2>&1; then break; fi
   sleep .1
 done
 kill -0 "${pids[0]}"

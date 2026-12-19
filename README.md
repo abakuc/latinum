@@ -30,6 +30,8 @@ The lab also includes an offline [provider mapping preview](local/README.md#prev
 
 [Run the approval comparison](comparison/README.md) for tenant-managed provider activation, passkey review, persistent notifications and per-ledger rolling limits.
 
+See the [versionless transfer API](local/connected.md#transfer-api) for scoped lookup and settlement evidence.
+
 ## Runtime boundaries
 
 The [Go approval package](approval) owns the bounded queue, provider activation and conditional updates. Its service accepts the identity host’s native passkey methods. The host supplies current membership and a transactional store. The shared Cedar policy checks payment operator and reviewer permissions. [Rust](core/src/approval.rs) computes rolling exposure, quorum and release through Wasm. No web, desktop or terminal dependency is required.

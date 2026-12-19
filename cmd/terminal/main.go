@@ -37,7 +37,7 @@ func read(code string) (snapshot, error) {
 		return s, invalid
 	}
 	client := &http.Client{Transport: &http.Transport{}, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return invalid }}
-	req, _ := http.NewRequest("GET", "http://127.0.0.1:8791/v1/ledger", nil)
+	req, _ := http.NewRequest("GET", "http://127.0.0.1:8791/ledger", nil)
 	req.Host = "localhost:8791"
 	req.Header.Set("Authorization", "Bearer "+code)
 	resp, err := client.Do(req)
