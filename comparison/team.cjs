@@ -29,7 +29,7 @@ async function click(page, button) {
     button.click(),
   ])
   assert(response.ok())
-  await page.waitForFunction(() => !acting)
+  await page.locator('body[aria-busy]').waitFor({ state: 'detached' })
 }
 async function start() {
   server = spawn(process.execPath, args, { ...options, stdio: ['ignore', 'pipe', 'inherit'] })

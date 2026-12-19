@@ -41,6 +41,7 @@ let acting = false
 async function act(cmd) {
   if (acting) return
   acting = true
+  document.body.setAttribute('aria-busy', 'true')
   let sent = false
   try {
     const x = await api('begin', cmd)
@@ -75,6 +76,7 @@ async function act(cmd) {
     )
   } finally {
     acting = false
+    document.body.removeAttribute('aria-busy')
   }
 }
 async function connect(draft) {
