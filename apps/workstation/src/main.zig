@@ -1,4 +1,4 @@
-// Offline design study. All records are fixtures, and no command can post.
+// Native offline scenarios and a read-only snapshot from the paired viewer.
 const std = @import("std");
 const gooey = @import("gooey");
 const Button = @import("components").Button;
@@ -35,9 +35,16 @@ const Next = struct {};
 const Previous = struct {};
 const Filter = struct {};
 pub const State = struct {
+    paired: ?Snapshot = null,
     selected: usize = 0,
     exceptions: bool = false,
     recovered: bool = false,
+
+    fn init(self: *State, options: gooey.Init, _: *gooey.Effects) void {
+        const env = options.environ;
+        const scope = env.get("LATINUM_SCOPE") orelse return;
+        self.paired = Snapshot.parse(scope, env.get("LATINUM_AVAILABLE") orelse "", env.get("LATINUM_RECEIVED") orelse "", env.get("LATINUM_EVIDENCE") orelse "", env.get("LATINUM_ASOF") orelse "", env.get("LATINUM_HISTORY") orelse "") catch Snapshot{};
+    }
     fn status(s: *const State, i: usize) Status {
         return if (i == 0 and s.recovered) .reserved else entries[i].status;
     }
@@ -51,6 +58,10 @@ pub const State = struct {
         if (i < entries.len and s.visible(i)) s.selected = i;
     }
     fn step(s: *State, delta: usize) void {
+        if (s.paired) |snapshot| {
+            if (snapshot.count > 0) s.selected = (s.selected + if (delta == 1) @as(usize, 1) else snapshot.count - 1) % snapshot.count;
+            return;
+        }
         var i = s.selected;
         for (0..entries.len) |_| {
             i = (i + delta) % entries.len;
@@ -67,6 +78,7 @@ pub const State = struct {
         s.step(entries.len - 1);
     }
     pub fn filter(s: *State) void {
+        if (s.paired != null) return;
         s.exceptions = !s.exceptions;
         if (!s.visible(s.selected)) s.selected = 0;
     }
@@ -79,7 +91,8 @@ pub const State = struct {
     }
 };
 pub const App = gooey.App(State, render, .{
-    .title = "Latinum  /  Offline sandbox",
+    .on_init = State.init,
+    .title = "Latinum  /  Sandbox",
     .width = 1280,
     .height = 800,
     .min_width = 1180,
@@ -224,6 +237,7 @@ fn lookupButton(cx: *Cx) void {
     cx.render(Button{ .label = "Look up transfer", .on_click = cx.on(State.lookup, .{}) });
 }
 pub fn render(cx: *Cx) void {
+    if (cx.state(State).paired) |*snapshot| return snapshot.render(cx);
     const s = cx.state(State);
     cx.render(ui.box(.{ .actions = &.{
         .{ .action = ui.action(Next), .handler = cx.on(State.next, .{}) }, .{ .action = ui.action(Previous), .handler = cx.on(State.previous, .{}) }, .{ .action = ui.action(Filter), .handler = cx.on(State.filter, .{}) },
@@ -321,4 +335,97 @@ test "negative control rejects a claim of settlement after lookup" {
         .{ .key = .tab },       .{ .key = .tab },                                       .{ .key = .tab },
         .{ .key = .@"return" }, .{ .expect = .{ .role = .status, .name = "Settled" } },
     }));
+}
+
+// Only a point-in-time view crosses the launcher boundary. No code, session,
+// direct ledger address or financial action is available in this process.
+const Snapshot = struct {
+    const LineItem = struct { operation: []const u8, payee: []const u8, amount: u128, reservation: []const u8, settlement: []const u8 };
+    scope: []const u8 = "",
+    evidence: []const u8 = "",
+    as_of: []const u8 = "",
+    balance: u128 = 0,
+    received: u128 = 0,
+    count: usize = 0,
+    rows: [64]LineItem = undefined,
+
+    fn parse(scope: []const u8, balance: []const u8, received: []const u8, evidence: []const u8, as_of: []const u8, history: []const u8) !Snapshot {
+        if ((!std.mem.eql(u8, scope, "north/gbp") and !std.mem.eql(u8, scope, "south/gbp")) or evidence.len != 64 or as_of.len != 20) return error.Incomplete;
+        var result = Snapshot{ .scope = scope, .balance = try std.fmt.parseInt(u128, balance, 10), .received = try std.fmt.parseInt(u128, received, 10), .as_of = as_of, .evidence = evidence };
+        var lines = std.mem.splitScalar(u8, history, '\n');
+        var total: u128 = 0;
+        if (history.len > 0) while (lines.next()) |line| {
+            if (result.count == result.rows.len) return error.Capacity;
+            var parts = std.mem.splitScalar(u8, line, '|');
+            const operation = parts.next() orelse return error.Incomplete;
+            const payee = parts.next() orelse return error.Incomplete;
+            const amount = try std.fmt.parseInt(u128, parts.next() orelse return error.Incomplete, 10);
+            const reservation = parts.next() orelse return error.Incomplete;
+            const settlement = parts.next() orelse return error.Incomplete;
+            if (operation.len == 0 or operation.len > 32 or payee.len == 0 or payee.len > 48 or amount == 0 or amount > 10000 or parts.next() != null or reservation.len > 39 or settlement.len > 39) return error.Incomplete;
+            const hold = try std.fmt.parseInt(u128, reservation, 10);
+            const post = try std.fmt.parseInt(u128, settlement, 10);
+            if (hold == 0 or post == 0 or hold == post) return error.Incomplete;
+            total += amount;
+            result.rows[result.count] = .{ .operation = operation, .payee = payee, .amount = amount, .reservation = reservation, .settlement = settlement };
+            result.count += 1;
+        };
+        if (total != result.received or total > 1000000 or result.balance != 1000000 - total) return error.Incomplete;
+        return result;
+    }
+    fn render(self: *const Snapshot, cx: *Cx) void {
+        if (self.scope.len == 0) {
+            cx.render(ui.text("Incomplete snapshot. Pair again or use the terminal for full records.", .{ .size = 18, .color = .danger }));
+            return;
+        }
+        const s = cx.state(State);
+        var a: [64]u8 = undefined;
+        var b: [64]u8 = undefined;
+        cx.render(ui.box(.{ .actions = &.{
+            .{ .action = ui.action(Next), .handler = cx.on(State.next, .{}) },
+            .{ .action = ui.action(Previous), .handler = cx.on(State.previous, .{}) },
+        }, .style = .{ .width = .fill, .height = .fill, .padding = .all(32), .gap = 20, .background = .{ .rgba = hex(bg) } } }, .{
+            ui.row(row, .{ ui.paint(State, s, logo, .{ .width = .{ .fixed = 26 }, .height = .{ .fixed = 24 } }), text("L A T I N U M", 17, white), mono("SANDBOX    /    READ ONLY", 13, amber), gap, mono(self.scope, 16, mint) }),
+            rule,
+            ui.row(row, .{ text("Escrow", 16, muted), mono(cx.fmt("{s}", .{money(&a, self.balance)}), 26, white), gap, text("Beneficiary", 16, muted), mono(cx.fmt("{s}", .{money(&b, self.received)}), 26, white) }),
+            ui.row(row, .{
+                text("Settlement history", 20, white),                                                                                     gap,                                                                                                               mono(cx.fmt("{d} / {d}", .{ if (self.count > 0) s.selected + 1 else 0, self.count }), 14, muted),
+                Button{ .label = "Previous  K", .variant = .outline, .disabled = self.count < 2, .on_click = cx.on(State.previous, .{}) }, Button{ .label = "Next  J", .variant = .outline, .disabled = self.count < 2, .on_click = cx.on(State.next, .{}) },
+            }),
+            ui.when(self.count > 0, selectedRow),
+            ui.when(self.count == 0, emptyHistory),
+            rule,
+            ui.row(row, .{ text("Reconciled snapshot", 16, mint), gap, mono(cx.fmt("{s}", .{self.as_of}), 14, muted) }),
+            mono(self.evidence, 14, white),
+            text("This copy does not update. Pair again for a new snapshot.", 14, muted),
+        }));
+    }
+    fn emptyHistory(cx: *Cx) void {
+        cx.render(text("No settled transfers", 16, muted));
+    }
+    fn selectedRow(cx: *Cx) void {
+        const s = cx.state(State);
+        const item = s.paired.?.rows[s.selected];
+        var buf: [64]u8 = undefined;
+        cx.render(ui.box(.{ .a11y = .{ .role = .status, .label = item.operation }, .style = .{ .width = .fill, .padding = .all(24), .gap = 17, .background = .{ .rgba = hex(panel) }, .corner_radius = .all(8) } }, .{
+            ui.row(row, .{ text(item.payee, 18, white), gap, mono(cx.fmt("{s}", .{money(&buf, item.amount)}), 20, mint) }),
+            Pair{ .label = "Operation", .value = item.operation },
+            Pair{ .label = "Reservation", .value = item.reservation },
+            Pair{ .label = "Settlement", .value = item.settlement },
+        }));
+    }
+};
+
+test "paired view never falls back to the example or truncates a record" {
+    const evidence = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const row_data = "one|supplier|6000|111|112";
+    const snapshot = try Snapshot.parse("north/gbp", "994000", "6000", evidence, "2026-12-19T00:00:00Z", row_data);
+    try std.testing.expectEqual(@as(usize, 1), snapshot.count);
+    try std.testing.expectError(error.Incomplete, Snapshot.parse("north/gbp", "994000", "6000", evidence, "2026-12-19T00:00:00Z", ""));
+    const oversized = comptime blk: {
+        var t: []const u8 = row_data;
+        for (0..64) |_| t = t ++ "\n" ++ row_data;
+        break :blk t;
+    };
+    try std.testing.expectError(error.Capacity, Snapshot.parse("north/gbp", "994000", "6000", evidence, "2026-12-19T00:00:00Z", oversized));
 }

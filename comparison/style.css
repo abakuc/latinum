@@ -97,3 +97,5 @@ code {
 footer {
   font-size: 14px;
 }
+:focus-visible { outline: 3px solid #bd5b01; outline-offset: 3px; }
+output { display:block; font-family:monospace; overflow-wrap:anywhere; }

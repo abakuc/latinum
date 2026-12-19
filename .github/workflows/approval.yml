@@ -33,3 +33,10 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/ui" --no-audit --no-fund --ignore-scripts playwright-core@1.52.0
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" node browser.cjs
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" node browser.cjs --federated
+      - name: Connect verified releases to an isolated development replica
+        run: |
+          cd ..
+          export LATINUM_TOOLS="$RUNNER_TEMP/connected"
+          bash local/build-connected.sh "$LATINUM_TOOLS"
+          LATINUM_WASM="$PWD/comparison/decisions.wasm" go test -count=1 ./cmd/sandbox
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" node comparison/browser.cjs --connected --federated

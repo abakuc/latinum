@@ -38,6 +38,15 @@
     </section>
     <div id="desk" hidden>
       <nav><button id="refresh">Refresh</button><button id="logout">Sign out</button></nav>
+      <section id="balances" hidden>
+        <h2>GBP ledger</h2>
+        <p role="status" id="result"></p>
+        <label>Filter accounts<input id="filter" type="search" /></label>
+        <div id="accounts"></div>
+        <div id="history"></div>
+        <button id="pair">Pair read-only viewer</button>
+        <output id="code"></output>
+      </section>
       <section id="admin">
         <h2>Identity provider</h2>
         <p id="live"></p>
@@ -63,7 +72,7 @@
       <section>
         <h2>Last 24 hours</h2>
         <p id="limit"></p>
-        <progress id="meter" max="10000"></progress>
+        <progress aria-label="Rolling spending limit" id="meter" max="10000"></progress>
       </section>
       <section>
         <h2>Notifications</h2>
@@ -74,7 +83,7 @@
         <div id="items"></div>
       </section>
     </div>
-    <footer>A release writes a dispatch intent. It does not post to a live ledger.</footer>
+    <footer>Synthetic accounts only. Release and ledger settlement are separate steps.</footer>
   </main>
   <script src="/webauthn.js"></script>
   <script src="/app.js"></script>

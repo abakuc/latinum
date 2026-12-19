@@ -1,3 +1,4 @@
+const connected = process.argv.includes('--connected') ? require('./connected.cjs') : null
 // Disposable browser challenge. No real authenticator or account is used.
 const { chromium } = require('playwright-core')
 const assert = require('node:assert/strict')
@@ -11,7 +12,7 @@ const address = 'http://localhost:8791'
 const dir = fs.mkdtempSync(join(tmpdir(), 'latinum-test-'))
 let server, browser, issuer
 async function start() {
-  server = spawn(process.execPath, ['server.mjs', dir], {
+  server = spawn(process.execPath, ['server.mjs', dir, ...(connected ? ['--connected'] : [])], {
     cwd: __dirname,
     stdio: ['ignore', 'pipe', 'inherit'],
   })
@@ -51,8 +52,15 @@ async function run() {
   if (process.argv.includes('--federated'))
     issuer = await (await import('./issuer.test-support.mjs')).startIssuer(dir)
   await start()
+  await connected?.start(dir)
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
   const actors = {}
+  if (connected) {
+    const landing = await browser.newPage()
+    await landing.goto(address)
+    await connected.accessibility(landing)
+    await landing.close()
+  }
   const invites = JSON.parse(fs.readFileSync(join(dir, 'invitations.json')))
   for (const tenant of ['north', 'south'])
     for (const person of ['owner', 'deputy', 'alice', 'bob', 'carol']) {
@@ -189,6 +197,7 @@ async function run() {
       assert.equal(results.filter(Boolean).length, 1)
     }
   }
+  await connected?.challenge(dir, act)
   await stop()
   await barrier('released')
   console.log(
@@ -202,6 +211,7 @@ run()
   })
   .finally(async () => {
     if (server?.exitCode === null && !server.signalCode) await stop()
+    await connected?.stop()
     if (browser) await browser.close()
     issuer?.close()
     input?.close()

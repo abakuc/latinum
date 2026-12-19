@@ -1,0 +1,168 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"github.com/abakuc/latinum/approval"
+	tb "github.com/tigerbeetle/tigerbeetle-go"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+type replica struct {
+	tb.Client
+	rows map[tb.Uint128]tb.Transfer
+	sent int
+}
+
+func (r *replica) LookupTransfers(ids []tb.Uint128) ([]tb.Transfer, error) {
+	if row, ok := r.rows[ids[0]]; ok {
+		return []tb.Transfer{row}, nil
+	}
+	return nil, nil
+}
+func (r *replica) CreateTransfers(rows []tb.Transfer) ([]tb.CreateTransferResult, error) {
+	r.sent++
+	v := rows[0]
+	v.Timestamp = 1
+	r.rows[v.ID] = v
+	return nil, nil
+}
+func TestUnknown(t *testing.T) {
+	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("CREATE TABLE sends(id TEXT PRIMARY KEY,payload TEXT,phase TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	c := &replica{rows: map[tb.Uint128]tb.Transfer{}}
+	hold, post := fields("north/gbp", approval.Item{ID: "one", Amount: 6000})
+	for _, transfer := range []tb.Transfer{hold, post} {
+		w := worker{db: db, client: c, afterSend: func(tb.Transfer) error { return errors.New("lost reply") }}
+		if _, err = w.ensure(transfer); err == nil {
+			t.Fatal("missing interruption")
+		}
+		w = worker{db: db, client: c}
+		if _, err = w.ensure(transfer); err != nil {
+			t.Fatal(err)
+		}
+		altered := transfer
+		altered.Amount = id(7)
+		if _, err = w.ensure(altered); err == nil {
+			t.Fatal("changed retry accepted")
+		}
+		c.rows[transfer.ID] = altered
+		if _, err = w.ensure(transfer); err == nil {
+			t.Fatal("wrong lookup accepted")
+		}
+		delete(c.rows, transfer.ID)
+		if _, err = w.ensure(transfer); err == nil {
+			t.Fatal("confirmed row recreated")
+		}
+	}
+	if c.sent != 2 {
+		t.Fatal("duplicate send")
+	}
+}
+
+func TestSnapshotGuard(t *testing.T) {
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("CREATE TABLE events(scope,version INTEGER); CREATE TABLE snapshots(scope,version INTEGER,body); INSERT INTO events VALUES('north/gbp',1)"); err != nil {
+		t.Fatal(err)
+	}
+	h := ledgerAPI(db)
+	read := func(scope string, want int) {
+		r := httptest.NewRequest("GET", "/v1/ledger", nil)
+		r.Header.Set("X-Revision", "1")
+		r.Header.Set("X-Scope", scope)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s got %d want %d", scope, w.Code, want)
+		}
+	}
+	read("unknown", 403)
+	read("north/gbp", 503)
+	for _, age := range []int64{7000, 0} {
+		s := snapshot{Scope: "north/gbp", Revision: 1, AsOf: time.Now().UnixMilli() - age, Evidence: string(make([]byte, 64))}
+		s.Evidence = s.digest()
+		b, _ := json.Marshal(s)
+		if _, err = db.Exec("DELETE FROM snapshots"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec("INSERT INTO snapshots VALUES('north/gbp',1,?)", string(b)); err != nil {
+			t.Fatal(err)
+		}
+		if age > 0 {
+			read("north/gbp", 503)
+		}
+	}
+	read("north/gbp", 200)
+	read("south/gbp", 503)
+	if _, err = db.Exec("INSERT INTO events VALUES('north/gbp',2)"); err != nil {
+		t.Fatal(err)
+	}
+	read("north/gbp", 503)
+}
+
+func TestReleaseIntegrity(t *testing.T) {
+	path := os.Getenv("LATINUM_WASM")
+	if path == "" {
+		t.Skip("requires Rust Wasm")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	e, err := approval.New(ctx, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close(ctx)
+	s, _ := approval.Initial("north/gbp")
+	apply := func(p string, c approval.Command) {
+		s, err = e.Transition(ctx, s, approval.Actor{Person: p, Scope: s.Scope, Generation: s.Generation}, c, 123456, approval.Evidence{Provider: "passkey", Draft: c.Draft, People: []string{"alice", "bob", "carol"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply("owner", approval.Command{Action: "draft", Provider: "passkey", Makers: "operations", Reviewers: "treasury"})
+	apply("owner", approval.Command{Action: "test", Draft: s.Draft.ID})
+	apply("deputy", approval.Command{Action: "activate", Draft: s.Draft.ID})
+	apply("alice", approval.Command{Action: "submit", ID: "one", Payee: "supplier", Amount: "6000"})
+	for _, p := range []string{"bob", "carol"} {
+		apply(p, approval.Command{Action: "approve", ID: "one", Seal: s.Items[0].Seal})
+	}
+	if rows, err := e.Released(ctx, s); err != nil || len(rows) != 1 {
+		t.Fatal("valid release refused")
+	}
+	for _, mutate := range []func(*approval.State){
+		func(v *approval.State) { v.Items[0].Votes[1] = "bob" },
+		func(v *approval.State) { v.Items[0].Amount++ },
+		func(v *approval.State) { v.Outbox = nil },
+		func(v *approval.State) { v.Charges[0].Amount-- },
+		func(v *approval.State) { v.Scope = "south/gbp" },
+	} {
+		var v approval.State
+		body, _ := json.Marshal(s)
+		if err = json.Unmarshal(body, &v); err != nil {
+			t.Fatal(err)
+		}
+		mutate(&v)
+		if _, err = e.Released(ctx, v); err == nil {
+			t.Fatal("invalid release accepted")
+		}
+	}
+}

@@ -1,6 +1,6 @@
 const el = id => document.getElementById(id)
 const val = id => el(id).value
-const cash = n => '£' + (n / 100).toFixed(2)
+const cash = n => '£' + BigInt(n) / 100n + '.' + (BigInt(n) % 100n).toString().padStart(2, '0')
 const message = (text, bad = false) => {
   el('status').textContent = text
   el('status').className = bad ? 'error' : ''
@@ -29,17 +29,26 @@ async function api(path, data) {
   return r.json()
 }
 function signOut() {
+  sequence++
+  clearLedger()
+  for (const id of ['items', 'pending', 'notices']) el(id).replaceChildren()
   el('identity').textContent = 'Sign in with your passkey'
   el('desk').hidden = true
   el('entry').hidden = false
 }
+let acting = false
 async function act(cmd) {
+  if (acting) return
+  acting = true
+  let sent = false
   try {
     const x = await api('begin', cmd)
+
     const register = cmd.action === 'register'
     const credential = await (register
       ? SimpleWebAuthnBrowser.startRegistration({ optionsJSON: x.options })
       : SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: x.options }))
+    sent = true
     const r = await api('finish', { ticket: x.ticket, credential })
     if (register) {
       el('token').value = ''
@@ -52,7 +61,14 @@ async function act(cmd) {
     await refresh()
     message('Verified with your passkey.')
   } catch (e) {
-    message(e.message, true)
+    message(
+      sent && e instanceof TypeError
+        ? 'Outcome unknown. Refresh and check the original reference before acting.'
+        : e.message,
+      true,
+    )
+  } finally {
+    acting = false
   }
 }
 async function connect(draft) {
@@ -62,12 +78,70 @@ async function connect(draft) {
     message(e.message, true)
   }
 }
+let sequence = 0
+function clearLedger() {
+  for (const id of ['accounts', 'history', 'result', 'code']) el(id).replaceChildren()
+  el('balances').hidden = true
+  el('pair').disabled = true
+}
+async function showLedger(s, request) {
+  el('balances').hidden = false
+  el('result').textContent = 'Checking ledger…'
+  let data
+  try {
+    data = await api('v1/ledger')
+  } catch {}
+  if (request !== sequence) return
+  if (!data || data.scope !== s.scope || data.revision !== s.revision) {
+    el('result').textContent =
+      'Outcome unknown. Reconciliation incomplete. Refresh to look up the original references.'
+    return
+  }
+  el('result').textContent =
+    'Reconciled at ' + new Date(data.asOf).toISOString() + ' · ' + data.evidence
+  for (const [label, value] of [
+    ['Escrow', data.available],
+    ['Beneficiary', data.received],
+  ])
+    add(el('accounts'), 'p', label + ' · ' + cash(value))
+  el('filter').oninput()
+  for (const row of data.history) {
+    const box = add(
+      el('history'),
+      'article',
+      row.operation + ' · ' + row.payee + ' · ' + cash(row.pence) + ' · settled',
+    )
+    add(box, 'p', 'Reservation ' + row.reservation)
+    add(box, 'p', 'Settlement ' + row.settlement)
+  }
+  el('pair').disabled = false
+}
+el('filter').oninput = () => {
+  for (const item of el('accounts').children)
+    item.hidden = !item.textContent.toLowerCase().includes(val('filter').toLowerCase())
+}
+el('pair').onclick = async () => {
+  const current = sequence
+  try {
+    const { code } = await api('v1/pair', {})
+    if (current !== sequence) return
+    el('code').textContent = code
+    setTimeout(() => {
+      if (el('code').textContent === code) el('code').textContent = ''
+    }, 30000)
+  } catch {
+    signOut()
+  }
+}
 async function refresh() {
+  const request = ++sequence
+  clearLedger()
   let s
   try {
     s = await api('queue')
+    if (request !== sequence) return
   } catch {
-    signOut()
+    if (request === sequence) signOut()
     return
   }
   el('entry').hidden = true
@@ -140,6 +214,7 @@ async function refresh() {
       button(row, action, () => act({ action, id: x.id, seal: x.seal }))
   }
   if (!s.items.length) add(el('items'), 'p', 'No payments yet.')
+  if (s.enabled && s.connected) await showLedger(s, request)
 }
 for (const action of ['login', 'register'])
   el(action).onclick = () =>
