@@ -2,11 +2,11 @@
 
 A specification-first project for a self-hosted double-entry ledger using TigerBeetle and RabbitMQ.
 
-**[Run the connected sandbox](local/connected.md)** with passkey review, TigerBeetle reservation and settlement, reconciliation and read-only terminal and native viewers.
+**[Run the connected sandbox](local/connected.md)** with separate GBP, EUR and USD ledgers, seven-place amounts, passkey review, TigerBeetle reservation and settlement, reconciliation and read-only terminal and native viewers.
 
     ./latinum
 
-Open [localhost:8791](http://localhost:8791) once the ledger is ready. [Configure the team](config.yml) before the first launch or use the [default roles and payment walkthrough](local/connected.md#who-does-what).
+For an existing pence sandbox, [use a separate directory](local/connected.md#currency-ledgers-and-upgrades). Open [localhost:8791](http://localhost:8791) once the ledger is ready. [Configure the team](config.yml) before the first launch or use the [default roles and payment walkthrough](local/connected.md#who-does-what).
 
 ![Latinum payment activity and reconciled balances](local/payments.png)
 
@@ -28,7 +28,7 @@ Run the [synthetic Cedar comparisons](conformance/authority/README.md) to exerci
 
 The lab also includes an offline [provider mapping preview](local/README.md#preview-the-mapping). The disposable stack exercises two Dex instances, Cedar and a durable release before posting.
 
-[Run the approval comparison](comparison/README.md) for tenant-managed provider activation, passkey review, persistent notifications and rolling GBP limits.
+[Run the approval comparison](comparison/README.md) for tenant-managed provider activation, passkey review, persistent notifications and per-ledger rolling limits.
 
 ## Runtime boundaries
 

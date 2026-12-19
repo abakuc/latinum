@@ -166,3 +166,34 @@ func TestReleaseIntegrity(t *testing.T) {
 		}
 	}
 }
+
+func TestCurrencyIsolation(t *testing.T) {
+	ledgers := map[uint32]bool{}
+	ids := map[tb.Uint128]bool{}
+	for _, scope := range []string{"north/gbp", "south/gbp", "north/gbp7", "north/eur7", "north/usd7", "south/gbp7", "south/eur7", "south/usd7"} {
+		l := ledger(scope)
+		if l == 0 || ledgers[l] {
+			t.Fatal("ledger reused", scope)
+		}
+		ledgers[l] = true
+		for _, a := range accounts(l) {
+			if a.Ledger != l || ids[a.ID] || a.DebitsPosted != id(0) || a.CreditsPosted != id(0) || a.CreditsPending != id(0) || a.DebitsPending != id(0) {
+				t.Fatal("nonzero or reused account", scope)
+			}
+			ids[a.ID] = true
+		}
+		hold, post := fields(scope, approval.Item{ID: "same", Amount: 1000})
+		if hold.Amount != id(1000) || hold.Ledger != l || post.Ledger != l || hold.ID != post.PendingID {
+			t.Fatal(scope)
+		}
+		for _, key := range []tb.Uint128{hold.ID, post.ID, key(scope, "opening", "seed")} {
+			if ids[key] {
+				t.Fatal("overlapping IDs", scope)
+			}
+			ids[key] = true
+		}
+	}
+	if ledger("north/eur") != 0 {
+		t.Fatal("ambiguous scale")
+	}
+}

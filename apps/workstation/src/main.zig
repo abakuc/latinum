@@ -339,6 +339,27 @@ test "negative control rejects a claim of settlement after lookup" {
 
 // Only a point-in-time view crosses the launcher boundary. No code, session,
 // direct ledger address or financial action is available in this process.
+fn currency(scope: []const u8) ?[]const u8 {
+    if (scope.len < 7 or scope[5] != '/' or (!std.mem.eql(u8, scope[0..5], "north") and !std.mem.eql(u8, scope[0..5], "south"))) return null;
+    const code = scope[6..];
+    if (std.mem.eql(u8, code, "gbp") or std.mem.eql(u8, code, "gbp7")) return "GBP";
+    if (std.mem.eql(u8, code, "eur7")) return "EUR";
+    if (std.mem.eql(u8, code, "usd7")) return "USD";
+    return null;
+}
+
+fn scopedMoney(buf: *[64]u8, scope: []const u8, n: u128) []const u8 {
+    if (!std.mem.endsWith(u8, scope, "7")) return money(buf, n);
+    return std.fmt.bufPrint(buf, "{s} {d}.{d:0>7}", .{ currency(scope).?, n / 10000000, n % 10000000 }) catch unreachable;
+}
+
+test "scale seven and legacy scope" {
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("EUR 0.0001000", scopedMoney(&buf, "north/eur7", 1000));
+    try std.testing.expectEqualStrings("USD 0.0000001", scopedMoney(&buf, "south/usd7", 1));
+    try std.testing.expect(currency("north/eur") == null);
+}
+
 const Snapshot = struct {
     const LineItem = struct { operation: []const u8, payee: []const u8, amount: u128, reservation: []const u8, settlement: []const u8 };
     scope: []const u8 = "",
@@ -350,7 +371,8 @@ const Snapshot = struct {
     rows: [64]LineItem = undefined,
 
     fn parse(scope: []const u8, balance: []const u8, received: []const u8, evidence: []const u8, as_of: []const u8, history: []const u8) !Snapshot {
-        if ((!std.mem.eql(u8, scope, "north/gbp") and !std.mem.eql(u8, scope, "south/gbp")) or evidence.len != 64 or as_of.len != 20) return error.Incomplete;
+        const units: u128 = if (std.mem.endsWith(u8, scope, "7")) 10000000 else 100;
+        if (currency(scope) == null or evidence.len != 64 or as_of.len != 20) return error.Incomplete;
         var result = Snapshot{ .scope = scope, .balance = try std.fmt.parseInt(u128, balance, 10), .received = try std.fmt.parseInt(u128, received, 10), .as_of = as_of, .evidence = evidence };
         var lines = std.mem.splitScalar(u8, history, '\n');
         var total: u128 = 0;
@@ -362,7 +384,7 @@ const Snapshot = struct {
             const amount = try std.fmt.parseInt(u128, parts.next() orelse return error.Incomplete, 10);
             const reservation = parts.next() orelse return error.Incomplete;
             const settlement = parts.next() orelse return error.Incomplete;
-            if (operation.len == 0 or operation.len > 32 or payee.len == 0 or payee.len > 48 or amount == 0 or amount > 10000 or parts.next() != null or reservation.len > 39 or settlement.len > 39) return error.Incomplete;
+            if (operation.len == 0 or operation.len > 32 or payee.len == 0 or payee.len > 48 or amount == 0 or amount > 100 * units or parts.next() != null or reservation.len > 39 or settlement.len > 39) return error.Incomplete;
             const hold = try std.fmt.parseInt(u128, reservation, 10);
             const post = try std.fmt.parseInt(u128, settlement, 10);
             if (hold == 0 or post == 0 or hold == post) return error.Incomplete;
@@ -370,7 +392,7 @@ const Snapshot = struct {
             result.rows[result.count] = .{ .operation = operation, .payee = payee, .amount = amount, .reservation = reservation, .settlement = settlement };
             result.count += 1;
         };
-        if (total != result.received or total > 1000000 or result.balance != 1000000 - total) return error.Incomplete;
+        if (total != result.received or total > 10000 * units or result.balance != 10000 * units - total) return error.Incomplete;
         return result;
     }
     fn render(self: *const Snapshot, cx: *Cx) void {
@@ -387,7 +409,7 @@ const Snapshot = struct {
         }, .style = .{ .width = .fill, .height = .fill, .padding = .all(32), .gap = 20, .background = .{ .rgba = hex(bg) } } }, .{
             ui.row(row, .{ ui.paint(State, s, logo, .{ .width = .{ .fixed = 26 }, .height = .{ .fixed = 24 } }), text("L A T I N U M", 17, white), mono("SANDBOX    /    READ ONLY", 13, amber), gap, mono(self.scope, 16, mint) }),
             rule,
-            ui.row(row, .{ text("Escrow", 16, muted), mono(cx.fmt("{s}", .{money(&a, self.balance)}), 26, white), gap, text("Beneficiary", 16, muted), mono(cx.fmt("{s}", .{money(&b, self.received)}), 26, white) }),
+            ui.row(row, .{ text("Escrow", 16, muted), mono(cx.fmt("{s}", .{scopedMoney(&a, self.scope, self.balance)}), 26, white), gap, text("Beneficiary", 16, muted), mono(cx.fmt("{s}", .{scopedMoney(&b, self.scope, self.received)}), 26, white) }),
             ui.row(row, .{
                 text("Settlement history", 20, white),                                                                                     gap,                                                                                                               mono(cx.fmt("{d} / {d}", .{ if (self.count > 0) s.selected + 1 else 0, self.count }), 14, muted),
                 Button{ .label = "Previous  K", .variant = .outline, .disabled = self.count < 2, .on_click = cx.on(State.previous, .{}) }, Button{ .label = "Next  J", .variant = .outline, .disabled = self.count < 2, .on_click = cx.on(State.next, .{}) },
@@ -408,7 +430,7 @@ const Snapshot = struct {
         const item = s.paired.?.rows[s.selected];
         var buf: [64]u8 = undefined;
         cx.render(ui.box(.{ .a11y = .{ .role = .status, .label = item.operation }, .style = .{ .width = .fill, .padding = .all(24), .gap = 17, .background = .{ .rgba = hex(panel) }, .corner_radius = .all(8) } }, .{
-            ui.row(row, .{ text(item.payee, 18, white), gap, mono(cx.fmt("{s}", .{money(&buf, item.amount)}), 20, mint) }),
+            ui.row(row, .{ text(item.payee, 18, white), gap, mono(cx.fmt("{s}", .{scopedMoney(&buf, s.paired.?.scope, item.amount)}), 20, mint) }),
             Pair{ .label = "Operation", .value = item.operation },
             Pair{ .label = "Reservation", .value = item.reservation },
             Pair{ .label = "Settlement", .value = item.settlement },

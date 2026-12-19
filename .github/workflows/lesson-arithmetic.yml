@@ -27,6 +27,9 @@ jobs:
           if "$lean" OverReturn.lean > refund.log 2>&1; then exit 1; fi
           grep -i "decide" refund.log
           sha256sum Reference.lean OverReturn.lean
+          sed "s/10000000 = major ∧/10000000 = major + 1 ∧/" Reference.lean > WrongScale.lean
+          if "$lean" WrongScale.lean > scale.log 2>&1; then exit 1; fi
+          grep -F "omega could not prove" scale.log
           sed 's/(credit + amount) = debit + credit/(credit + amount + 1) = debit + credit/' Tigerlings.lean > Broken.lean
           if "$lean" Broken.lean > negative.log 2>&1; then exit 1; fi
           grep -F 'omega could not prove' negative.log

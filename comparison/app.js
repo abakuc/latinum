@@ -1,6 +1,14 @@
 const el = id => document.getElementById(id)
 const val = id => el(id).value
-const cash = n => '£' + BigInt(n) / 100n + '.' + (BigInt(n) % 100n).toString().padStart(2, '0')
+let active
+function format(w, value) {
+  const n = BigInt(value)
+  const unit = 10n ** BigInt(w.scale)
+  const frac = (n % unit).toString().padStart(w.scale, '0').replace(/0+$/, '').padEnd(2, '0')
+  const prefix = w.currency === 'GBP' ? '£' : w.currency + ' '
+  return prefix + n / unit + '.' + frac
+}
+const cash = n => format(active, n)
 const message = (text, bad = false) => {
   el('status').textContent = text
   el('status').className = bad ? 'error' : ''
@@ -93,6 +101,7 @@ function clearLedger() {
   el('balances').hidden = true
   el('proof').hidden = true
   el('digest').textContent = ''
+  el('funding').textContent = ''
   el('pair').disabled = true
 }
 async function showLedger(s, request, retries = 6) {
@@ -104,7 +113,7 @@ async function showLedger(s, request, retries = 6) {
     data = await api('v1/ledger')
   } catch {}
   if (request !== sequence) return
-  if (!data || data.scope !== s.scope || data.revision !== s.revision) {
+  if (!data || data.scope !== s.scope || data.scale !== active.scale || data.currency !== active.currency || data.revision !== s.revision) {
     if (!data && retries > 0) {
       el('result').textContent = 'Waiting for ledger confirmation. No payment will be resubmitted.'
       setTimeout(() => showLedger(s, request, retries - 1), 600)
@@ -115,7 +124,8 @@ async function showLedger(s, request, retries = 6) {
     return
   }
   el('result').textContent = 'Reconciled · ' + new Date(data.asOf).toLocaleString('en-GB')
-  el('digest').textContent = data.evidence
+  el('funding').textContent = 'Funding debit → Escrow credit · ' + cash(data.funding)
+  el('digest').textContent = data.evidence + ' · Funding transfer ' + data.fundingId
   el('proof').hidden = false
   for (const [label, value] of [
     ['Escrow', data.available],
@@ -133,7 +143,7 @@ async function showLedger(s, request, retries = 6) {
     const box = add(
       el('history'),
       'article',
-      row.operation + ' · ' + row.payee + ' · ' + cash(row.pence) + ' · settled',
+      row.operation + ' · ' + row.payee + ' · ' + cash(row.amount) + ' · settled',
     )
     add(box, 'p', 'Reservation ' + row.reservation)
     add(box, 'p', 'Settlement ' + row.settlement)
@@ -169,6 +179,10 @@ async function refresh() {
     return
   }
   const workspace = workspaces.find(w => w.scope === s.scope)
+  active = workspace
+  el('currency').textContent = workspace.currency
+  el('meter').max = s.limit
+  el('threshold').textContent = 'Two reviewers from ' + cash(s.limit / 2) + ' of cumulative spend. One below.'
   const user = workspace?.members.find(m => m.id === s.person)
   el('entry').hidden = true
   el('desk').hidden = false
@@ -177,7 +191,7 @@ async function refresh() {
   el('payment').hidden = user?.role !== 'maker' || !s.enabled
   el('identity').textContent = s.needsLogin
     ? 'Federated sign-in required'
-    : workspace.name + ' · ' + user.name + ' · ' + titles[user.role]
+    : workspace.name + ' · ' + workspace.currency + ' · ' + user.name + ' · ' + titles[user.role]
   el('guide').textContent = ''
   el('queue').hidden = el('budget').hidden = !s.enabled
   el('inbox').hidden = !(s.work || s.needsLogin || s.notices?.length)
@@ -315,13 +329,14 @@ el('logout').onclick = async () => {
 }
 el('refresh').onclick = refresh
 el('submit').onclick = () => {
-  const input = val('amount').trim()
-  if (!/^(0|[1-9][0-9]{0,2})(?:[.][0-9]{1,2})?$/.test(input))
-    return message('Enter pounds and up to two decimal places, for example 60.00.', true)
+  const input = val('amount')
   const [major, minor = ''] = input.split('.')
-  const amount = BigInt(major) * 100n + BigInt(minor.padEnd(2, '0'))
-  if (amount < 1n || amount > 10000n)
-    return message('Enter £0.01 to £100.00 within your remaining limit.', true)
+  if (!/^(0|[1-9][0-9]{0,2})(?:[.][0-9]{1,7})?$/.test(input) || minor.length > active.scale)
+    return message('Enter an amount with up to ' + active.scale + ' decimal places.', true)
+  const amount = BigInt(major + minor.padEnd(active.scale, '0'))
+  const limit = 100n * 10n ** BigInt(active.scale)
+  if (amount < 1n || amount > limit)
+    return message('Enter ' + cash(1) + ' to ' + cash(limit) + ' within your remaining limit.', true)
   if (!/^[a-z0-9-]{1,32}$/.test(val('key')))
     return message('Use lowercase letters, numbers and hyphens for the payment ID.', true)
   if (!/^[A-Za-z0-9 -]{1,48}$/.test(val('payee').trim()))
@@ -378,7 +393,10 @@ function selectWorkspace() {
   el('person').replaceChildren()
   for (const m of w.members) el('person').add(new Option(m.name + ' · ' + titles[m.role], m.id))
   const names = role => w.members.filter(m => m.role === role).map(m => m.name)
-  el('exampleMaker').textContent = names('maker')[0] + ' requests £60.00 from escrow.'
+  const example = format(w, 60n * 10n ** BigInt(w.scale))
+  el('exampleCode').textContent = w.currency
+  el('exampleValue').textContent = example
+  el('exampleMaker').textContent = names('maker')[0] + ' requests ' + example + ' from escrow.'
   el('exampleReview').textContent =
     names('reviewer').slice(0, 2).join(' and ') + ' each confirm with a passkey.'
   selectMember()
@@ -388,7 +406,7 @@ el('person').onchange = selectMember
 async function start() {
   try {
     workspaces = (await api('v1/workspaces')).workspaces
-    for (const w of workspaces) el('tenant').add(new Option(w.name + ' · GBP', w.scope.split('/')[0]))
+    for (const w of workspaces) el('tenant').add(new Option(w.name + ' · ' + w.currency, w.identity))
     selectWorkspace()
     await refresh()
   } catch {

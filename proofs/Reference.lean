@@ -90,3 +90,25 @@ theorem exclusive_modes (pending post void : Nat)
     post = 0 ∧ void = 0 := by omega
 
 end LedgerReference
+
+namespace LedgerUnits
+
+-- A fractional part is already right-padded to seven digits.
+theorem recover_scale7 (major fraction : Nat) (fits : fraction < 10000000) :
+    (major * 10000000 + fraction) / 10000000 = major ∧
+    (major * 10000000 + fraction) % 10000000 = fraction := by
+  omega
+
+-- Funding posts once from funding to escrow. Payment posts from escrow
+-- to beneficiary. Only the second transfer consumes escrow credit.
+theorem posted_totals (funded paid : Nat) (covered : paid ≤ funded) :
+    funded + paid + 0 = 0 + funded + paid ∧
+    funded - paid + paid = funded := by
+  omega
+
+theorem bounded_scale7 (spent amount : Nat) (within : spent + amount ≤ 100 * 10000000) :
+    spent + amount < 2147483648 ∧
+    (spent + amount ≥ 500000000 ↔ (spent + amount) / 10000000 ≥ 50) := by
+  omega
+
+end LedgerUnits

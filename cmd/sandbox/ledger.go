@@ -12,10 +12,9 @@ import (
 	"time"
 
 	"github.com/abakuc/latinum/approval"
+	"github.com/abakuc/latinum/internal/asset"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
-
-const opening = 1000000
 
 var mismatch = errors.New("ledger discrepancy")
 var id = tb.ToUint128
@@ -29,12 +28,16 @@ type worker struct {
 type record struct {
 	Operation   string `json:"operation"`
 	Payee       string `json:"payee"`
-	Pence       string `json:"pence"`
+	Amount      string `json:"amount"`
 	Reservation string `json:"reservation"`
 	Settlement  string `json:"settlement"`
 	Timestamp   string `json:"timestamp"`
 }
 type snapshot struct {
+	Currency  string   `json:"currency"`
+	Scale     uint8    `json:"scale"`
+	Funding   string   `json:"funding"`
+	FundingID string   `json:"fundingId"`
 	Scope     string   `json:"scope"`
 	Revision  int64    `json:"revision"`
 	AsOf      int64    `json:"asOf"`
@@ -49,13 +52,7 @@ func key(scope, operation, leg string) tb.Uint128 {
 	return tb.BytesToUint128([16]byte(h[:16]))
 }
 func ledger(scope string) uint32 {
-	switch scope {
-	case "north/gbp":
-		return 71
-	case "south/gbp":
-		return 72
-	}
-	return 0
+	return asset.For(scope).ID
 }
 func accounts(l uint32) []tb.Account {
 	var a []tb.Account
@@ -139,7 +136,11 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 	}
 	l := ledger(s.Scope)
 	a := accounts(l)
-	seed := tb.Transfer{ID: key(s.Scope, "opening", "seed"), DebitAccountID: a[0].ID, CreditAccountID: a[1].ID, Amount: id(opening), Ledger: l, Code: 1}
+	unit := asset.For(s.Scope)
+	result.Currency, result.Scale = unit.Currency, unit.Scale
+	funding := uint64(unit.Units) * 10000
+	// Preserve the historical transfer key across sender restarts.
+	seed := tb.Transfer{ID: key(s.Scope, "opening", "seed"), DebitAccountID: a[0].ID, CreditAccountID: a[1].ID, Amount: id(funding), Ledger: l, Code: 1}
 	if _, err = w.ensure(seed); err != nil {
 		return result, err
 	}
@@ -159,15 +160,15 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 		total += uint64(x.Amount)
 		result.History = append(result.History, record{x.ID, x.Payee, strconv.Itoa(int(x.Amount)), hold.ID.BigInt().String(), post.ID.BigInt().String(), strconv.FormatUint(settled.Timestamp, 10)})
 	}
-	if total > opening {
+	if total > funding {
 		return result, mismatch
 	}
 	got, err := w.client.LookupAccounts([]tb.Uint128{a[0].ID, a[1].ID, a[2].ID})
 	if err != nil {
 		return result, err
 	}
-	a[0].DebitsPosted = id(opening)
-	a[1].CreditsPosted = id(opening)
+	a[0].DebitsPosted = id(funding)
+	a[1].CreditsPosted = id(funding)
 	a[1].DebitsPosted = id(total)
 	a[2].CreditsPosted = id(total)
 	if len(got) != len(a) {
@@ -179,8 +180,11 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 			return result, mismatch
 		}
 	}
-	result.Available = strconv.FormatUint(opening-total, 10)
-	result.Received = strconv.FormatUint(total, 10)
+	result.FundingID = seed.ID.BigInt().String()
+	result.Funding = got[0].DebitsPosted.BigInt().String()
+	credits := got[1].CreditsPosted.BigInt()
+	result.Available = credits.Sub(credits, got[1].DebitsPosted.BigInt()).String()
+	result.Received = got[2].CreditsPosted.BigInt().String()
 	result.Evidence = result.digest()
 	result.AsOf = time.Now().UnixMilli()
 	return result, nil

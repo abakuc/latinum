@@ -15,11 +15,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/abakuc/latinum/internal/asset"
 	"golang.org/x/term"
 )
 
-type row struct{ Operation, Payee, Pence, Reservation, Settlement, Timestamp string }
+type row struct{ Operation, Payee, Amount, Reservation, Settlement, Timestamp string }
 type snapshot struct {
+	Currency                             string
+	Scale                                uint8
 	Scope, Available, Received, Evidence string
 	AsOf, Revision                       int64
 	History                              []row
@@ -50,11 +53,12 @@ func read(code string) (snapshot, error) {
 	}
 	age := time.Now().UnixMilli() - s.AsOf
 	decimal := regexp.MustCompile("^(0|[1-9][0-9]{0,38})$")
-	if age < 0 || age > 6000 || s.Revision < 1 || s.Scope != "north/gbp" && s.Scope != "south/gbp" || !regexp.MustCompile("^[a-f0-9]{64}$").MatchString(s.Evidence) || !decimal.MatchString(s.Available) || !decimal.MatchString(s.Received) || s.History == nil {
+	unit := asset.For(s.Scope)
+	if age < 0 || age > 6000 || s.Revision < 1 || unit.ID == 0 || unit.Scale != s.Scale || unit.Currency != s.Currency || !regexp.MustCompile("^[a-f0-9]{64}$").MatchString(s.Evidence) || !decimal.MatchString(s.Available) || !decimal.MatchString(s.Received) || s.History == nil {
 		return s, invalid
 	}
 	for _, r := range s.History {
-		if !regexp.MustCompile("^[a-z0-9-]{1,32}$").MatchString(r.Operation) || !regexp.MustCompile("^[A-Za-z0-9 -]{1,48}$").MatchString(r.Payee) || !decimal.MatchString(r.Pence) || !decimal.MatchString(r.Reservation) || !decimal.MatchString(r.Settlement) || !decimal.MatchString(r.Timestamp) {
+		if !regexp.MustCompile("^[a-z0-9-]{1,32}$").MatchString(r.Operation) || !regexp.MustCompile("^[A-Za-z0-9 -]{1,48}$").MatchString(r.Payee) || !decimal.MatchString(r.Amount) || !decimal.MatchString(r.Reservation) || !decimal.MatchString(r.Settlement) || !decimal.MatchString(r.Timestamp) {
 			return s, invalid
 		}
 	}
@@ -92,7 +96,7 @@ func run() error {
 		cmd.Env = append(os.Environ(), "LATINUM_SCOPE="+s.Scope, "LATINUM_AVAILABLE="+s.Available, "LATINUM_RECEIVED="+s.Received, "LATINUM_EVIDENCE="+s.Evidence, "LATINUM_ASOF="+time.UnixMilli(s.AsOf).UTC().Format(time.RFC3339))
 		var lines []string
 		for _, r := range s.History {
-			lines = append(lines, strings.Join([]string{r.Operation, r.Payee, r.Pence, r.Reservation, r.Settlement}, "|"))
+			lines = append(lines, strings.Join([]string{r.Operation, r.Payee, r.Amount, r.Reservation, r.Settlement}, "|"))
 		}
 		cmd.Env = append(cmd.Env, "LATINUM_HISTORY="+strings.Join(lines, "\n"))
 		return cmd.Run()
@@ -100,16 +104,24 @@ func run() error {
 	if len(os.Args) != 1 {
 		return errors.New("usage: terminal [--workstation EXECUTABLE]")
 	}
+	money := func(value string) string {
+		scale := int(s.Scale)
+		if len(value) <= scale {
+			value = strings.Repeat("0", scale+1-len(value)) + value
+		}
+		cut := len(value) - scale
+		return s.Currency + " " + value[:cut] + "." + value[cut:]
+	}
 	filter := ""
 	for {
-		fmt.Printf("%s  revision %d  %s\nEscrow %sp  Beneficiary %sp\n", s.Scope, s.Revision, time.UnixMilli(s.AsOf).UTC(), s.Available, s.Received)
+		fmt.Printf("%s  revision %d  %s\nEscrow %s  Beneficiary %s\n", s.Scope, s.Revision, time.UnixMilli(s.AsOf).UTC(), money(s.Available), money(s.Received))
 		count := 0
 		for _, r := range s.History {
 			if !strings.Contains(strings.ToLower(r.Operation+" "+r.Payee), filter) {
 				continue
 			}
 			count++
-			fmt.Printf("%s  %s  %sp  reserved %s  settled %s\n", r.Operation, r.Payee, r.Pence, r.Reservation, r.Settlement)
+			fmt.Printf("%s  %s  %s  reserved %s  settled %s\n", r.Operation, r.Payee, money(r.Amount), r.Reservation, r.Settlement)
 		}
 		fmt.Printf("%d of %d settlements. Reconciled snapshot %s\n", count, len(s.History), s.Evidence)
 		if !interactive {

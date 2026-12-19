@@ -11,7 +11,7 @@ const home = fs.mkdtempSync(join(tmpdir(), 'latinum-team-'))
 const file = join(home, 'config.yml')
 const people = ['mina', 'rui', 'sam', 'dana', 'jo']
 const seed = `workspaces:
-  - scope: south/gbp
+  - scope: south/eur7
     name: Studio
     members:
       - {id: mina, name: Mina, role: admin}
@@ -55,7 +55,7 @@ async function run() {
   const invites = JSON.parse(fs.readFileSync(tokenFile))
   assert.deepEqual(
     Object.keys(invites),
-    people.map(p => 'south/' + p),
+    people.map(p => 'south/eur7/' + p),
   )
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
   const pages = []
@@ -80,7 +80,7 @@ async function run() {
     assert.equal(await p.locator('#tenant option').count(), 1)
     assert.equal(await p.locator('#person option').count(), people.length)
     await p.locator('#enrol summary').click()
-    await p.fill('#token', invites['south/' + person])
+    await p.fill('#token', invites['south/eur7/' + person])
     await click(p, p.locator('#register'))
     await click(p, p.locator('#login'))
     pages.push(p)
@@ -99,9 +99,14 @@ async function run() {
   }
   await maker.fill('#key', 'invoice-1042')
   await maker.fill('#payee', 'Paperworks')
-  await maker.fill('#amount', '60.00')
+  for (const invalid of ['0.00000001', '1.00000000', '1e1', '0', '-1', '100.0000001']) {
+    await maker.fill('#amount', invalid)
+    await maker.click('#submit')
+    assert.match(await maker.locator('#status').innerText(), /Enter/)
+  }
+  await maker.fill('#amount', '60.0001')
   await click(maker, maker.locator('#submit'))
-  assert.match(await maker.locator('#items').innerText(), /£60.00/)
+  assert.match(await maker.locator('#items').innerText(), /EUR 60.0001/)
   for (const reviewer of [first, last]) {
     await reviewer.click('#refresh')
     await reviewer.locator('#notices article').waitFor()
@@ -109,7 +114,13 @@ async function run() {
   }
   await maker.click('#refresh')
   await maker.locator('#history article').waitFor()
-  assert.match(await maker.locator('#history').innerText(), /£60.00 · settled/)
+  assert.match(await maker.locator('#history').innerText(), /EUR 60.0001 · settled/)
+  const snapshot = await maker.evaluate(async () => (await fetch('/v1/ledger')).json())
+  assert.equal(snapshot.scale, 7)
+  assert.equal(snapshot.currency, 'EUR')
+  assert.equal(snapshot.history[0].amount, '600001000')
+  assert.equal(snapshot.funding, '100000000000')
+  assert.equal(BigInt(snapshot.received) + BigInt(snapshot.available), BigInt(snapshot.funding))
   await ledger.accessibility(maker)
   await ledger.stop()
   fs.writeFileSync(file, seed.replace('name: Sam', 'name: Max'))

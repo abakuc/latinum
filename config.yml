@@ -1,9 +1,10 @@
+# Scale 7 ledgers. Enter decimals in the console. Each stored unit is 0.0000001.
 # Synthetic directory. Edit before first launch, or use a fresh sandbox directory.
 # IDs are stable invitation and sign-in keys. Edit names to relabel people.
 # Each workspace needs two admins, one payment operator and two reviewers at minimum.
-# Use a separate members list for South to assign a different team.
+# Use a separate members list per ledger to assign a different team.
 workspaces:
-  - scope: north/gbp
+  - scope: north/gbp7
     name: North Treasury
     members: &team
       - { id: owner,  name: Zek,    role: admin }
@@ -11,6 +12,18 @@ workspaces:
       - { id: alice,  name: Quark,  role: operations }
       - { id: bob,    name: Rom,    role: reviewer }
       - { id: carol,  name: Nog,    role: reviewer }
-  - scope: south/gbp
+  - scope: south/gbp7
+    name: South Treasury
+    members: *team
+  - scope: north/eur7
+    name: North Treasury
+    members: *team
+  - scope: north/usd7
+    name: North Treasury
+    members: *team
+  - scope: south/eur7
+    name: South Treasury
+    members: *team
+  - scope: south/usd7
     name: South Treasury
     members: *team
