@@ -1,12 +1,48 @@
 openapi: 3.1.0
 info:
   title: Latinum synthetic ledger
-  version: 0.2.0
+  version: 0.3.0
   description: Local profile. POST requests from the browser require the exact origin and JSON. Amounts count integer units. The new ledgers use scale 7. Historical GBP scopes retain scale 2. Never infer scale from a currency alone.
 servers:
   - url: http://localhost:8791
 paths:
-  /v1/workspaces:
+  /transfers:
+    get:
+      summary: List visible transfers in the current ledger
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Authorised transfers with current reconciliation evidence
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transfers]
+                properties:
+                  transfers:
+                    type: array
+                    items: { $ref: '#/components/schemas/Transfer' }
+        '403': { description: Refused }
+        '503': { description: Current outcome unavailable }
+  /transfers/{transferId}:
+    get:
+      summary: Look up one transfer in the current ledger
+      security: [{ session: [] }]
+      parameters:
+        - name: transferId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
+      responses:
+        '200':
+          description: Current transfer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transfer' }
+        '403': { description: Refused }
+        '404': { description: No visible transfer with this ID }
+        '503': { description: Current outcome unavailable }
+  /workspaces:
     get:
       summary: List public sandbox workspace labels and configured member roles for sign-in
       responses:
@@ -93,7 +129,7 @@ paths:
       responses:
         '200': { description: Session or command result. Release does not confirm settlement. }
         '403': { description: Refused }
-  /v1/pair:
+  /pair:
     post:
       summary: Generate a single-use read code valid for up to 30 seconds
       security: [{ session: [] }]
@@ -113,7 +149,7 @@ paths:
                 properties:
                   code: { type: string, minLength: 43, maxLength: 43 }
         '403': { description: Refused }
-  /v1/ledger:
+  /ledger:
     get:
       summary: Read the latest reconciled account pair and history
       description: No account selectors. The current session determines the entire scope. A viewer code is consumed even on failure.
@@ -158,3 +194,19 @@ components:
     viewer: { type: http, scheme: bearer }
   schemas:
     Decimal: { type: string, pattern: '^(0|[1-9][0-9]{0,38})$' }
+    Transfer:
+      type: object
+      required: [transferId, scope, currency, scale, amount, payee, status, revision, asOf, evidence]
+      properties:
+        transferId: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
+        scope: { type: string }
+        currency: { enum: [GBP, EUR, USD] }
+        scale: { enum: [2, 7] }
+        amount: { type: string, pattern: '^[1-9][0-9]*$' }
+        payee: { type: string }
+        status: { enum: [open, expired, rejected, cancelled, superseded, settled] }
+        revision: { type: integer }
+        asOf: { type: integer, description: Ledger snapshot time in UTC milliseconds }
+        evidence: { type: string, description: Digest of the reconciled ledger snapshot }
+        reservationId: { $ref: '#/components/schemas/Decimal' }
+        settlementId: { $ref: '#/components/schemas/Decimal' }
