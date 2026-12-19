@@ -552,6 +552,10 @@ createServer(async (req, res) => {
           typeof data.amount === 'string' &&
           typeof data.credit === 'string',
       )
+      if (data.alwaysDual !== undefined) {
+        check(role === 'admin' && state.active && typeof data.alwaysDual === 'boolean')
+        state.active = { ...state.active, alwaysDual: data.alwaysDual }
+      }
       const id = random().toLowerCase().replaceAll('_', '').slice(0, 24)
       const request = {
         template: 'payment',

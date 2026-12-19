@@ -62,7 +62,7 @@ type alias Model =
 type Msg
     = Select String
     | Invoke String String
-    | Change String Filter
+    | Change String (Filter -> Filter)
     | Refresh Snapshot
     | Toggle
 
@@ -91,8 +91,8 @@ update msg m =
         Invoke action key ->
             ( m, command ( action, key ) )
 
-        Change key filter ->
-            ( { m | filters = Dict.insert key filter m.filters }, Cmd.none )
+        Change key apply ->
+            ( { m | filters = Dict.update key (Maybe.withDefault emptyFilter >> apply >> Just) m.filters }, Cmd.none )
 
         Toggle ->
             ( { m | collapsed = not m.collapsed }, Cmd.none )
@@ -121,8 +121,8 @@ gridView m g =
         f =
             Maybe.withDefault emptyFilter (Dict.get g.name m.filters)
 
-        change filter =
-            Change g.name { filter | page = 1 }
+        change edit =
+            Change g.name (edit >> (\filter -> { filter | page = 1 }))
 
         count =
             String.fromInt
@@ -146,30 +146,32 @@ gridView m g =
             (current - 1) * f.size
 
         move caption delta blocked =
-            button [ disabled blocked, onClick (Change g.name { f | page = current + delta }) ] [ text caption ]
+            button [ disabled blocked, onClick (Change g.name (\latest -> { latest | page = current + delta })) ] [ text caption ]
 
         field caption kind currentValue setter =
             label [] [ text caption, input [ type_ kind, value currentValue, onInput (setter >> change) ] [] ]
 
         dates =
             if g.dated then
-                [ field "From (UTC)" "date" f.from (\x -> { f | from = x })
-                , field "Through (UTC)" "date" f.until (\x -> { f | until = x })
+                [ field "From (UTC)" "date" f.from (\x latest -> { latest | from = x })
+                , field "Through (UTC)" "date" f.until (\x latest -> { latest | until = x })
                 , label []
                     [ text "Date range"
                     , select
                         [ onInput
                             (\x ->
                                 change
-                                    { f
-                                        | from = x
-                                        , until =
-                                            if x == "" then
-                                                ""
+                                    (\latest ->
+                                        { latest
+                                            | from = x
+                                            , until =
+                                                if x == "" then
+                                                    ""
 
-                                            else
-                                                s.today
-                                    }
+                                                else
+                                                    s.today
+                                        }
+                                    )
                             )
                         ]
                         (option [ value "", selected (f.from == "" && f.until == "") ] [ text "All dates" ]
@@ -202,7 +204,7 @@ gridView m g =
             else
                 [ label []
                     [ text "Status"
-                    , select [ onInput (\x -> change { f | status = x }) ]
+                    , select [ onInput (\x -> change (\latest -> { latest | status = x })) ]
                         (option [ value "", selected (f.status == "") ] [ text "All statuses" ]
                             :: List.map (choice f.status)
                                 (if f.status /= "" && not (List.member f.status statuses) then
@@ -232,10 +234,10 @@ gridView m g =
     in
     div [ class "grid-block", attribute "data-grid" g.name ]
         [ div [ class "tools" ]
-            ([ field "Search" "search" f.query (\x -> { f | query = x }) ]
+            ([ field "Search" "search" f.query (\x latest -> { latest | query = x }) ]
                 ++ dates
                 ++ statusChoices
-                ++ [ button [ onClick (change { emptyFilter | size = f.size }) ] [ text "Clear" ] ]
+                ++ [ button [ onClick (change (\latest -> { emptyFilter | size = latest.size })) ] [ text "Clear" ] ]
             )
         , if reversed then
             p [ attribute "role" "alert" ] [ text "The start date must be on or before the end date." ]
@@ -254,7 +256,7 @@ gridView m g =
           else
             text ""
         , div [ class "paging" ]
-            [ label [] [ text "Rows", select [ onInput (\x -> change { f | size = Maybe.withDefault 5 (String.toInt x) }) ] (List.map (choice (count f.size)) [ "5", "10", "25", "50" ]) ]
+            [ label [] [ text "Rows", select [ onInput (\x -> change (\latest -> { latest | size = Maybe.withDefault 5 (String.toInt x) })) ] (List.map (choice (count f.size)) [ "5", "10", "25", "50" ]) ]
             , span [ attribute "aria-live" "polite" ]
                 [ text
                     (count total

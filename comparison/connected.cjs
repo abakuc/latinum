@@ -91,9 +91,8 @@ async function inspect(page, tenant) {
   const accounts = page.locator('[data-grid=Accounts]')
   await accounts.getByRole('searchbox').fill('escrow')
   await accounts.locator('tbody tr').first().waitFor()
-  await page.waitForFunction(
-    () => document.querySelectorAll('[data-grid=Accounts] tbody tr').length === 1,
-  )
+  await accounts.getByText('1 record', { exact: true }).waitFor()
+  assert.equal(await accounts.locator('tbody tr').count(), 1)
   await accounts.locator('.row-link').focus()
   await page.keyboard.press('Enter')
   await page.locator('#drawer').waitFor()
@@ -102,7 +101,10 @@ async function inspect(page, tenant) {
   assert.equal(await accounts.getByRole('searchbox').inputValue(), 'escrow')
   await page.getByRole('button', { name: 'Pair viewer' }).focus()
   await page.keyboard.press('Enter')
-  await page.waitForFunction(() => document.querySelector('#code')?.textContent.length === 43)
+  await page
+    .locator('#code')
+    .filter({ hasText: /^[A-Za-z0-9_-]{43}$/ })
+    .waitFor()
   const code = await page.locator('#code').textContent()
   const run = () =>
     spawnSync(join(process.env.LATINUM_TOOLS, 'terminal'), [], {

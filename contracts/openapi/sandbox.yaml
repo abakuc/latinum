@@ -37,6 +37,7 @@ paths:
               required: [operator, amount, credit]
               properties:
                 operator: { type: string }
+                alwaysDual: { type: boolean, description: Administrator simulation only }
                 amount: { type: string }
                 credit: { type: string }
       responses:
@@ -259,11 +260,12 @@ paths:
                         read,
                       ],
                   }
-                tenant: { enum: [north, south, north/gbp7, north/eur7, north/usd7, south/gbp7, south/eur7, south/usd7] }
+                tenant: { type: string, pattern: '^(north|south)(/[a-z]{3}7)?$' }
                 person: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
                 provider: { enum: [passkey, work] }
                 makers: { type: string }
                 reviewers: { type: string }
+                alwaysDual: { type: boolean, description: Two independent reviewers on every transfer after activation }
                 token: { type: string, writeOnly: true }
                 draft: { type: string }
                 id: { type: string, pattern: '^[a-z0-9-]{1,32}$' }

@@ -24,6 +24,9 @@ func (e *Engine) Released(ctx context.Context, s State) ([]Item, error) {
 	var out []Item
 	for i, intent := range s.Outbox {
 		x, ok := rows[intent.ID]
+		if ok && x.Generation == s.Generation && s.Active != nil && s.Active.AlwaysDual && x.Required != 2 {
+			return nil, ErrRefused
+		}
 		c := s.Charges[i]
 		if !ok || x.Status != "released" || x.Seal != intent.Seal || x.seal(s.Scope) != intent.Seal || c.ID != x.ID || c.Amount != x.Amount ||
 			c.At < x.Created || c.At >= x.Expires || c.At > s.Clock || x.Expires-x.Created != 900000 || x.Generation > s.Generation ||

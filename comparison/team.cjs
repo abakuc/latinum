@@ -99,6 +99,7 @@ async function run() {
     await p.fill('#token', invites['south/eur7/' + person])
     await click(p, p.locator('#register'))
     await click(p, p.locator('#login'))
+    await p.locator('.canvas').waitFor()
     pages.push(p)
   }
   const [admin, second, maker, first, last] = pages
@@ -113,9 +114,29 @@ async function run() {
     await p.reload()
     await p.selectOption('#person', people[i])
     await click(p, p.locator('#login'))
+    await p.locator('.canvas').waitFor()
     assert.equal(await p.locator('#new').isVisible(), p === maker)
     assert.equal(await p.locator('[data-nav=Settings]').isVisible(), i < 2)
   }
+  const simulate = async (p, alwaysDual) =>
+    p.evaluate(async alwaysDual => {
+      const r = await fetch('/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ operator: 'sam', credit: 'beneficiary', amount: '1', alwaysDual }),
+      })
+      return { status: r.status, ...(await r.json()) }
+    }, alwaysDual)
+  assert.equal((await simulate(admin, true)).required, 2)
+  assert.equal((await simulate(admin, false)).required, 1)
+  assert.equal((await simulate(maker, true)).status, 403)
+  assert.equal(
+    await maker.evaluate(
+      async () =>
+        (await fetch('/queue', { headers: { 'X-Latinum-Context': 'south/eur7|dana|1' } })).status,
+    ),
+    403,
+  )
   await maker.click('#new')
   await maker.selectOption('#template', 'quick')
   await maker.fill('#key', 'invoice-1042')
@@ -127,6 +148,10 @@ async function run() {
   }
   await maker.fill('#legs input', '60.0001')
   await click(maker, maker.locator('#submit'))
+  await maker
+    .locator('[data-grid=Transfers] tbody')
+    .getByText('EUR 60.0001', { exact: true })
+    .waitFor()
   assert.match(await maker.locator('[data-grid=Transfers]').innerText(), /EUR 60.0001/)
   for (const reviewer of [first, last]) {
     await reviewer.click('#refresh')
@@ -319,6 +344,9 @@ async function run() {
     .filter({ hasText: 'R3' })
     .filter({ hasText: 'Settled' })
     .waitFor()
+  assert.equal(report.accounts.find(a => a.address === 'escrow').debitsPending, '0')
+  assert.equal(reversed.postings[0].ledger, 202)
+  assert.equal(reversed.postings[0].code, 3)
   await maker.locator('[data-grid=Accounts] .row-link').filter({ hasText: 'escrow' }).click()
   await maker.getByRole('button', { name: 'Statement', exact: true }).click()
   await maker.click('#expand')
@@ -331,6 +359,7 @@ async function run() {
   await grid.getByRole('searchbox').fill('purchase')
   await grid.getByText('2 records').waitFor()
   await grid.getByRole('button', { name: 'Clear' }).click()
+  await grid.getByText('7 records').waitFor()
   const day = new Date(Number(BigInt(reversed.postings[0].timestamp) / 1000000n))
     .toISOString()
     .slice(0, 10)
@@ -342,6 +371,7 @@ async function run() {
   await grid.getByText('correction', { exact: true }).first().waitFor()
   await grid.getByLabel('Date range').selectOption({ label: 'Last 7 days' })
   await grid.getByLabel('Rows').selectOption('10')
+  await grid.locator('tbody tr').nth(6).waitFor()
   await grid.getByText('Page 1 of 1').waitFor()
   assert.equal(await grid.locator('tbody tr').count(), 7)
   await ledger.accessibility(maker)
@@ -388,6 +418,7 @@ async function run() {
   await stop()
   await start()
   assert.deepEqual(JSON.parse(fs.readFileSync(tokenFile)), invites)
+
   await maker.goto('http://localhost:8791')
   assert.equal(
     await maker.locator('#person option[value=sam]').innerText(),

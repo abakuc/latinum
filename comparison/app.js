@@ -186,9 +186,9 @@ function presentation() {
     cash(s.spent) +
     ' of ' +
     cash(s.limit) +
-    ' used · Two reviewers from ' +
-    cash(s.limit / 2) +
-    ' cumulative spend'
+    (s.active?.alwaysDual
+      ? ' used · Two independent reviewers required on every transfer'
+      : ' used · Two reviewers from ' + cash(s.limit / 2) + ' cumulative spend')
   const grids = [
     transferGrid('Transfers', items),
     transferGrid('Approvals', open),
@@ -230,7 +230,9 @@ function presentation() {
         row('limit', ['Exposure', cash(s.limit) + ' per rolling day']),
         row('floor', [
           'Review',
-          'One independent reviewer below ' + cash(s.limit / 2) + ', two from that threshold',
+          s.active?.alwaysDual
+            ? 'Two reviewers on every transfer'
+            : 'One independent reviewer below ' + cash(s.limit / 2) + ', two from that threshold',
         ]),
         row('identity', ['Authentication', s.active?.provider ?? 'Inactive']),
         row('release', ['Release', 'Passkey confirmation and exact instruction seal']),
@@ -396,7 +398,8 @@ async function refresh(background = false, record = false) {
   if (
     !first &&
     drawer.open &&
-    (s.revision !== queue.revision || snapshot?.evidence !== d?.evidence)
+    (s.revision !== queue.revision ||
+      (snapshot?.evidence !== d?.evidence && !(drawer.dataset.pending && !snapshot && d)))
   ) {
     if (!el('admin').hidden && !dirty) {
       queue = s
@@ -433,6 +436,11 @@ function admin() {
       .join(', ')
   if (s.admin) {
     el('settings').open = !s.draft && !s.enabled
+    const cfg = s.draft ?? s.active
+    el('dual').value = cfg?.alwaysDual ? 'always' : 'rolling'
+    el('provider').value = cfg?.provider ?? 'passkey'
+    el('makers').value = cfg?.makers ?? 'operations'
+    el('reviewers').value = cfg?.reviewers ?? 'treasury'
     el('provider').options[1].disabled = !workspace.work
     el('settings').hidden = !!s.draft && s.draft.by !== s.person
     el('mapping').dataset.team =
@@ -440,7 +448,9 @@ function admin() {
     preview()
   }
   el('live').textContent = s.enabled
-    ? 'Active · ' + s.active.provider
+    ? 'Active · ' +
+      s.active.provider +
+      (s.active.alwaysDual ? ' · Always two reviewers' : ' · Rolling threshold')
     : 'Inactive · no payments available'
   if (s.admin && s.draft) {
     const d = s.draft,
@@ -454,7 +464,8 @@ function admin() {
         ' → payment operator · ' +
         d.reviewers +
         ' → reviewer · proposed by ' +
-        displayName(d.by),
+        displayName(d.by) +
+        (d.alwaysDual ? ' · Always two reviewers' : ' · Rolling threshold'),
     )
     const identity = add(box, 'details', '')
     add(identity, 'summary', 'Connection ID')
@@ -503,6 +514,7 @@ function dismiss() {
   el('keep').focus()
 }
 function openDrawer(title, wide = false) {
+  delete drawer.dataset.pending
   if (!drawer.open) opener = document.activeElement
   edition++
   dirty = false
@@ -679,6 +691,8 @@ function inspect(id, evidence = false) {
   if (!x) return message('No visible transfer with this reference.', true)
   const posted = snapshot?.history.find(h => h.operation === id)
   openDrawer(x.plan?.reference ?? id)
+  // The first ledger observation at this revision leaves the sealed review unchanged.
+  if (x.status === 'open') drawer.dataset.pending = 'true'
   const version = edition
   const cols = add(content, 'div', '')
   cols.className = 'columns'
@@ -921,7 +935,30 @@ function simulate() {
   cols.className = 'columns'
   const form = add(cols, 'div', ''),
     out = add(cols, 'div', '')
-  add(form, 'h3', 'Active policy')
+  add(form, 'h3', queue.admin ? 'Proposed policy' : 'Active policy')
+  const dual = queue.admin
+    ? field(form, 'Independent review', 'sim-policy', ['Rolling threshold', 'Always two reviewers'])
+    : null
+  if (dual) {
+    dual.selectedIndex = queue.active?.alwaysDual ? 1 : 0
+    form.dataset.edit = 'policy'
+    if (queue.enabled && !queue.draft)
+      action('Save for separate activation', () => {
+        const cfg = queue.active
+        act({
+          action: 'draft',
+          provider: cfg.provider,
+          makers: cfg.makers,
+          reviewers: cfg.reviewers,
+          alwaysDual: dual.selectedIndex === 1,
+        })
+      })
+    add(
+      form,
+      'p',
+      'Saving creates a mapping draft. Test it in Settings. A different administrator must activate it. Activation supersedes open transfers.',
+    )
+  }
   const member = field(
     form,
     'Operator',
@@ -950,6 +987,7 @@ function simulate() {
           operator: member.value,
           amount: units(amount.value),
           credit: destination.value,
+          alwaysDual: dual ? dual.selectedIndex === 1 : undefined,
         })
         if (version === edition)
           result.textContent =
@@ -1187,6 +1225,7 @@ el('draft').onclick = () =>
     provider: val('provider'),
     makers: val('makers'),
     reviewers: val('reviewers'),
+    alwaysDual: val('dual') === 'always',
   })
 function preview() {
   const groups = val('provider') === 'work' ? ['payments', 'finance'] : ['operations', 'treasury']
