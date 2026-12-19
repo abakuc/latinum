@@ -27,6 +27,8 @@ compose() { docker compose -f "$work/compose.yaml" --profile "$PROFILE" "$@"; }
 cleanup() {
   status=$?
   trap - EXIT
+  if [[ -n ${gateway:-} ]]; then kill "$gateway" 2>/dev/null || true; wait "$gateway" || true; fi
+  while read -r worker; do if [[ -n $worker ]]; then docker stop -t 6 "$worker" >/dev/null; fi; done < <(docker ps -q --filter "label=latinum.project=$COMPOSE_PROJECT_NAME")
   if (( status )); then compose logs --no-color --tail 50 demo store ledger broker || true; fi
   compose down -v --remove-orphans --timeout 5
   for kind in container volume network; do
@@ -47,9 +49,11 @@ cp core/target/wasm32-unknown-unknown/release/latinum_decisions.wasm "$work/deci
 cp "$work/decisions.wasm" "$work/comparison/decisions.wasm"
 LATINUM_WASM="$work/decisions.wasm" go test -count=1 ./cmd/demo
 go build -trimpath -o "$work/demo" ./cmd/demo
+go build -trimpath -o "$work/sandbox" ./cmd/sandbox
 sha256sum "$work"/{demo,tigerbeetle,decisions.wasm}
 compose build store
 trap cleanup EXIT
+if [[ ${2:-} == --serve || ${2:-} == --compare ]]; then source local/profile.sh; exit 0; fi
 compose up --no-build --pull missing --abort-on-container-exit --exit-code-from demo
 compose logs --no-color --no-log-prefix store > "$work/store-activity"
 for tenant in north south; do grep -F "tenant comparison $tenant/gbp one conditional winner, retry refused, 6000 charged" "$work/store-activity"; done

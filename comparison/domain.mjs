@@ -33,14 +33,15 @@ function run(op, state, actor, command, now, proof) {
   return JSON.parse(result.stdout)
 }
 export const initial = scope => run('initial', undefined, { scope })
+export const preview = (s, a, command, now) => run('preview',s,a,command,now)
 export const view = (s, a, now) => run('view', s, a, undefined, now)
 export function change(s, a, cmd, now, proof) {
-  const { action, id, draft, provider, makers, reviewers, payee, amount, seal } = cmd
+  const { action, id, draft, provider, makers, reviewers, payee, amount, seal, request, previewDigest } = cmd
   const next = run(
     'change',
     s,
     a,
-    { action, id, draft, provider, makers, reviewers, payee, amount, seal },
+    { action, id, draft, provider, makers, reviewers, payee, amount, seal, request, previewDigest },
     now,
     proof,
   )

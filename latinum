@@ -2,5 +2,6 @@
 set -euo pipefail
 if [[ -n ${LATINUM_CONFIG:-} ]]; then LATINUM_CONFIG=$(realpath -e "$LATINUM_CONFIG"); export LATINUM_CONFIG; fi
 root=$(cd "$(dirname "$0")" && pwd)
+if [[ ${1:-} == --profile ]]; then [[ $# == 2 ]] || exit 2; exec bash "$root/local/run.sh" "$2" --serve; fi
 if [[ $# == 0 && -d "$HOME/.latinum-sandbox" ]]; then echo "Using ~/.latinum-scale7. Your previous ~/.latinum-sandbox stays separate. See local/connected.md."; fi
 exec bash "$root/local/connected.sh" "${1:-$HOME/.latinum-scale7}"

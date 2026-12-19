@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/abakuc/latinum/internal/asset"
+	"github.com/abakuc/latinum/internal/book"
 )
 
 // Released verifies the immutable release records, including the historical
@@ -19,6 +20,7 @@ func (e *Engine) Released(ctx context.Context, s State) ([]Item, error) {
 		}
 		rows[x.ID] = x
 	}
+	priorPlans := map[string]book.Plan{}
 	var out []Item
 	for i, intent := range s.Outbox {
 		x, ok := rows[intent.ID]
@@ -37,6 +39,12 @@ func (e *Engine) Released(ctx context.Context, s State) ([]Item, error) {
 		prior.Charges = s.Charges[:i]
 		if e.decision(ctx, s.Scope, "quorum", uint64(e.spent(ctx, prior, c.At)), uint64(x.Amount), uint64(x.Required), uint64(len(x.Votes))) != 1 {
 			return nil, ErrRefused
+		}
+		if err := e.validatePlan(s.Scope, x, priorPlans); err != nil {
+			return nil, err
+		}
+		if x.Plan != nil {
+			priorPlans[x.ID] = *x.Plan
 		}
 		out = append(out, x)
 		delete(rows, x.ID)

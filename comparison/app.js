@@ -38,6 +38,8 @@ async function api(path, data) {
 }
 function signOut() {
   sequence++
+  for (const id of ['plan-id', 'reference', 'original', 'units', 'extra']) el(id).value = ''
+  el('programme').open = false
   clearLedger()
   for (const id of ['items', 'pending', 'notices']) el(id).replaceChildren()
   el('identity').textContent = ''
@@ -52,7 +54,7 @@ async function act(cmd) {
   document.body.setAttribute('aria-busy', 'true')
   let sent = false
   try {
-    const x = await api('begin', cmd)
+    const x = cmd.programme ? await api('transfers', cmd.programme) : await api('begin', cmd)
 
     const register = cmd.action === 'register'
     const credential = await (register
@@ -96,6 +98,9 @@ async function connect(draft) {
 }
 let sequence = 0
 function clearLedger() {
+  invalidate()
+  el('programme').hidden = true
+  for (const id of ['trial', 'target', 'second']) el(id).replaceChildren()
   for (const id of ['accounts', 'history', 'result', 'code']) el(id).replaceChildren()
   el('postings').hidden = true
   el('balances').hidden = true
@@ -113,7 +118,13 @@ async function showLedger(s, request, retries = 6) {
     data = await api('ledger')
   } catch {}
   if (request !== sequence) return
-  if (!data || data.scope !== s.scope || data.scale !== active.scale || data.currency !== active.currency || data.revision !== s.revision) {
+  if (
+    !data ||
+    data.scope !== s.scope ||
+    data.scale !== active.scale ||
+    data.currency !== active.currency ||
+    data.revision !== s.revision
+  ) {
     if (!data && retries > 0) {
       el('result').textContent = 'Waiting for ledger confirmation. No payment will be resubmitted.'
       setTimeout(() => showLedger(s, request, retries - 1), 600)
@@ -133,6 +144,27 @@ async function showLedger(s, request, retries = 6) {
   ])
     add(el('accounts'), 'p', label + ' · ' + cash(value))
   el('filter').oninput()
+  el('programme').hidden = data.scale !== 7
+  add(el('trial'), 'p', 'Debits ' + cash(data.debits) + ' · Credits ' + cash(data.credits))
+  for (const account of data.accounts) {
+    if (account.normal === 'credit' && account.address !== 'escrow') {
+      for (const id of ['target', 'second'])
+        el(id).add(new Option(account.address, account.address))
+    }
+    const details = add(el('trial'), 'details', '')
+    add(
+      details,
+      'summary',
+      account.address + ' · Dr ' + cash(account.debits) + ' · Cr ' + cash(account.credits),
+    )
+    for (const p of data.entries)
+      if ([p.debit, p.credit].includes(account.address))
+        add(
+          details,
+          'p',
+          (p.transferId ?? 'Funding') + ' · ' + p.debit + ' → ' + p.credit + ' · ' + cash(p.amount),
+        )
+  }
   el('postings').hidden = !data.history.length
   for (const row of data.history) {
     const label = document.getElementById('state-' + row.operation)
@@ -145,8 +177,34 @@ async function showLedger(s, request, retries = 6) {
       'article',
       row.operation + ' · ' + row.payee + ' · ' + cash(row.amount) + ' · settled',
     )
-    add(box, 'p', 'Reservation ' + row.reservation)
-    add(box, 'p', 'Settlement ' + row.settlement)
+    const proof = add(box, 'details', '')
+    add(proof, 'summary', 'Transfer evidence')
+    const result = add(proof, 'p', '')
+    proof.ontoggle = async () => {
+      if (!proof.open) return
+      try {
+        const e = await api('transfers/' + row.operation + '/evidence')
+        if (request !== sequence || e.transfer.evidence !== data.evidence) throw Error()
+        result.textContent =
+          'Approved by ' +
+          e.approvals.join(', ') +
+          ' · ' +
+          (e.delivery
+            ? e.delivery.provider + ' receipts ' + e.delivery.receipts.length
+            : 'Local only') +
+          ' · Observation ' +
+          e.observation +
+          ' · Seal ' +
+          e.seal
+      } catch {
+        result.textContent = 'Evidence unavailable for this revision. Refresh to check again.'
+      }
+    }
+    for (const p of row.postings) {
+      add(box, 'p', p.debit + ' → ' + p.credit + ' · ' + cash(p.amount))
+      add(box, 'p', 'Reservation ' + p.reservationId)
+      add(box, 'p', 'Settlement ' + p.settlementId)
+    }
   }
   el('pair').disabled = false
 }
@@ -182,7 +240,8 @@ async function refresh() {
   active = workspace
   el('currency').textContent = workspace.currency
   el('meter').max = s.limit
-  el('threshold').textContent = 'Two reviewers from ' + cash(s.limit / 2) + ' of cumulative spend. One below.'
+  el('threshold').textContent =
+    'Two reviewers from ' + cash(s.limit / 2) + ' of cumulative spend. One below.'
   const user = workspace?.members.find(m => m.id === s.person)
   el('entry').hidden = true
   el('desk').hidden = false
@@ -230,7 +289,8 @@ async function refresh() {
     el('settings').open = !s.draft && !s.enabled
     el('provider').options[1].disabled = !workspace.work
     el('settings').hidden = !!s.draft && s.draft.by !== s.person
-    el('preview').dataset.team = 'Payment operators · ' + names('maker') + '   /   Reviewers · ' + names('reviewer')
+    el('preview').dataset.team =
+      'Payment operators · ' + names('maker') + '   /   Reviewers · ' + names('reviewer')
     preview()
   }
   el('live').textContent = s.enabled
@@ -242,7 +302,13 @@ async function refresh() {
     add(
       box,
       'p',
-      d.provider + ' · ' + d.makers + ' → payment operator · ' + d.reviewers + ' → reviewer · proposed by ' + displayName(d.by),
+      d.provider +
+        ' · ' +
+        d.makers +
+        ' → payment operator · ' +
+        d.reviewers +
+        ' → reviewer · proposed by ' +
+        displayName(d.by),
     )
     const identity = add(box, 'details', '')
     add(identity, 'summary', 'Connection ID')
@@ -263,11 +329,13 @@ async function refresh() {
       add(box, 'p', 'Test expired. The original administrator must test this connection again.')
     if (d.by !== s.person && !d.tested)
       add(box, 'p', 'Waiting for the original administrator to test this draft.')
-    if (d.by === s.person) button(box, 'Test connection', () => act({ action: 'test', draft: d.id }))
+    if (d.by === s.person)
+      button(box, 'Test connection', () => act({ action: 'test', draft: d.id }))
     else if (d.tested && d.until > Date.now())
       button(box, 'Activate tested mapping', () => act({ action: 'activate', draft: d.id }))
   }
-  if (s.admin && s.enabled) button(el('pending'), 'Disable payments', () => act({ action: 'disable' }))
+  if (s.admin && s.enabled)
+    button(el('pending'), 'Disable payments', () => act({ action: 'disable' }))
   el('limit').textContent = cash(s.spent) + ' used of ' + cash(s.limit) + ' in the last 24 hours'
   el('meter').value = s.spent
   for (const n of s.notices) {
@@ -296,7 +364,22 @@ async function refresh() {
         ' approvals · Requested by ' +
         displayName(x.maker),
     )
-    if (x.status === 'open') add(row, 'p', 'Review by ' + new Date(x.expires).toLocaleString('en-GB'))
+    if (x.plan) {
+      add(
+        row,
+        'p',
+        x.plan.template +
+          ' · ' +
+          x.plan.reference +
+          (x.plan.original ? ' · original ' + x.plan.original : ''),
+      )
+      for (const p of x.plan.postings)
+        add(row, 'p', p.debit + ' → ' + p.credit + ' · ' + cash(p.amount))
+      for (const [key, value] of Object.entries(x.plan.metadata ?? {}))
+        add(row, 'p', key + ' · ' + value)
+    }
+    if (x.status === 'open')
+      add(row, 'p', 'Review by ' + new Date(x.expires).toLocaleString('en-GB'))
     const details = add(row, 'details', '')
     add(details, 'summary', 'Instruction seal')
     add(details, 'code', x.seal)
@@ -336,7 +419,10 @@ el('submit').onclick = () => {
   const amount = BigInt(major + minor.padEnd(active.scale, '0'))
   const limit = 100n * 10n ** BigInt(active.scale)
   if (amount < 1n || amount > limit)
-    return message('Enter ' + cash(1) + ' to ' + cash(limit) + ' within your remaining limit.', true)
+    return message(
+      'Enter ' + cash(1) + ' to ' + cash(limit) + ' within your remaining limit.',
+      true,
+    )
   if (!/^[a-z0-9-]{1,32}$/.test(val('key')))
     return message('Use lowercase letters, numbers and hyphens for the transfer ID.', true)
   if (!/^[A-Za-z0-9 -]{1,48}$/.test(val('payee').trim()))
@@ -406,7 +492,8 @@ el('person').onchange = selectMember
 async function start() {
   try {
     workspaces = (await api('workspaces')).workspaces
-    for (const w of workspaces) el('tenant').add(new Option(w.name + ' · ' + w.currency, w.identity))
+    for (const w of workspaces)
+      el('tenant').add(new Option(w.name + ' · ' + w.currency, w.identity))
     selectWorkspace()
     await refresh()
   } catch {
@@ -414,3 +501,61 @@ async function start() {
   }
 }
 start()
+
+let previewVersion = 0
+function invalidate() {
+  previewVersion++
+  el('review').replaceChildren()
+  el('confirm').disabled = true
+  el('confirm').onclick = null
+  const t = val('template')
+  el('source').hidden = !['refund', 'reversal'].includes(t)
+  el('primary-leg').hidden = t === 'reversal'
+  el('direction').textContent = t === 'refund' ? 'Debit account' : 'Credit account'
+  el('second-leg').hidden = t !== 'split'
+}
+el('programme').oninput = invalidate
+el('programme').onchange = invalidate
+el('preview').onclick = async () => {
+  invalidate()
+  const version = previewVersion
+  try {
+    const template = val('template')
+    const request = { template, reference: val('reference') }
+    const leg = (account, field) => {
+      const input = val(field)
+      if (!/^(0|[1-9][0-9]{0,2})(?:[.][0-9]{1,7})?$/.test(input)) throw Error()
+      const [major, fraction = ''] = input.split('.')
+      const amount = BigInt(major + fraction.padEnd(7, '0')).toString()
+      return template === 'refund'
+        ? { debit: val(account), credit: 'escrow', amount }
+        : { debit: 'escrow', credit: val(account), amount }
+    }
+    if (['refund', 'reversal'].includes(template)) request.original = val('original')
+    if (template !== 'reversal') request.postings = [leg('target', 'units')]
+    if (template === 'split') request.postings.push(leg('second', 'extra'))
+    const command = { transferId: val('plan-id'), request }
+    const p = await api('transfers/preview', command)
+    if (version !== previewVersion) return
+    add(
+      el('review'),
+      'strong',
+      p.transferId +
+        ' · ' +
+        p.plan.reference +
+        ' · ' +
+        cash(p.plan.amount) +
+        ' · Required approvals ' +
+        p.required,
+    )
+    for (const row of p.plan.postings)
+      add(el('review'), 'p', row.debit + ' → ' + row.credit + ' · ' + cash(row.amount))
+    el('confirm').disabled = false
+    el('confirm').onclick = () =>
+      act({ action: 'submit', programme: { ...command, previewDigest: p.digest } })
+  } catch {
+    if (version === previewVersion)
+      el('review').textContent =
+        'Preview unavailable. Check the ID, unique reference, accounts, precision and remaining limit.'
+  }
+}

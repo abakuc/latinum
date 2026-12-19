@@ -6,6 +6,8 @@ A specification-first project for a self-hosted double-entry ledger using TigerB
 
     ./latinum
 
+[Try a split, refund and reversal](local/programme.md) or start a disposable RabbitMQ lab with `./latinum --profile aws`, `cloudflare` or `gcp`.
+
 For an existing pence sandbox, [use a separate directory](local/connected.md#currency-ledgers-and-upgrades). Open [localhost:8791](http://localhost:8791) once the ledger is ready. [Configure the team](config.yml) before the first launch or use the [default roles and payment walkthrough](local/connected.md#who-does-what).
 
 ![Latinum payment activity and reconciled balances](local/payments.png)

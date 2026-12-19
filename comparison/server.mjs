@@ -2,7 +2,7 @@ import { transfers } from './transfers.mjs'
 import { gateway } from './ledger.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
-import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, renameSync, mkdirSync, statSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join, resolve } from 'node:path'
 import {
@@ -12,7 +12,7 @@ import {
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server'
 import { origin, random, digest, begin, finish, validate } from './provider.mjs'
-import { initial, change, view, seed, useDirectory } from './domain.mjs'
+import { initial, change, view, preview, seed, useDirectory } from './domain.mjs'
 
 process.umask(0o077)
 const home = resolve(process.argv[2])
@@ -63,27 +63,32 @@ for (const [scope, entry] of Object.entries(config)) {
   validate(entry, workforce(scope))
 }
 const encoded = JSON.stringify(directory)
-// Only organisation and member display names may change across restarts.
-function assignments(body) {
-  const saved = JSON.parse(body)
-  for (const w of saved.workspaces) {
-    delete w.name
-    for (const m of w.members) delete m.name
-  }
-  return JSON.stringify(saved)
+// The operator may add currency scopes and chart entries at startup.
+function extendsDirectory(old) {
+  return old.workspaces.every(w => {
+    const next = directory.workspaces.find(row => row.scope === w.scope)
+    const roles = members => members.map(({ id, role }) => [id, role])
+    return (
+      next &&
+      JSON.stringify(roles(w.members)) === JSON.stringify(roles(next.members)) &&
+      Object.entries(w.accounts ?? {}).every(([name, kind]) => next.accounts?.[name] === kind)
+    )
+  })
 }
 atomic(() => {
   const existing = get('SELECT body FROM directory WHERE id=1')
   const populated = !!get('SELECT 1 FROM users LIMIT 1')
   const pinned = existing?.body ?? (populated ? JSON.stringify(seed('--original')) : encoded)
-  if (assignments(pinned) !== assignments(encoded))
+  const prior = JSON.parse(pinned)
+  if (!extendsDirectory(prior))
     throw Error(
       'Team differs from the initial config.yml. Restore the original configuration or run ./latinum with a fresh directory.',
     )
   if (!existing) run('INSERT INTO directory VALUES(1,?)', encoded)
   else if (pinned !== encoded) run('UPDATE directory SET body=? WHERE id=1', encoded)
+  let additions = scopes
   if (populated || existing) {
-    const expected = directory.workspaces
+    const expected = prior.workspaces
       .flatMap(w => w.members.map(m => identityScope(w.scope) + '/' + m.id))
       .sort()
     const stored = database
@@ -91,10 +96,12 @@ atomic(() => {
       .all()
       .map(x => x.name)
     check(JSON.stringify(expected) === JSON.stringify(stored))
-    return
+    additions = scopes.filter(scope => !prior.workspaces.some(w => w.scope === scope))
+    if (!additions.length) return
   }
-  const invitations = {}
-  for (const scope of scopes)
+  const file = join(home, 'invitations.json')
+  const invitations = existing || populated ? JSON.parse(readFileSync(file, 'utf8')) : {}
+  for (const scope of additions)
     for (const { id: person } of members(scope)) {
       const name = identityScope(scope) + '/' + person,
         token = random()
@@ -106,10 +113,12 @@ atomic(() => {
         Date.now() + 86400000,
       )
     }
-  writeFileSync(join(home, 'invitations.json'), JSON.stringify(invitations, null, 2), {
+  const temp = file + '.' + random()
+  writeFileSync(temp, JSON.stringify(invitations, null, 2), {
     flag: 'wx',
     mode: 0o600,
   })
+  renameSync(temp, file)
 })
 useDirectory(directory)
 const rpID = 'localhost'
@@ -326,7 +335,53 @@ createServer(async (req, res) => {
     }
     res.setHeader('Content-Type', 'application/json')
     const send = x => res.end(JSON.stringify(x))
-    const lookup = /^\/transfers(?:\/([a-z0-9-]{1,32}))?$/.exec(path)
+    if (req.method === 'GET' && path === '/ledgers') {
+      const a = session(sid)
+      current(a)
+      const [tenant, code] = a.scope.split('/')
+      return send({
+        ledgers: [
+          {
+            scope: a.scope,
+            tenant,
+            currency: code.slice(0, 3).toUpperCase(),
+            scale: code.endsWith('7') ? 7 : 2,
+          },
+        ],
+      })
+    }
+    const report = /^\/(accounts|trial-balance|accounts\/([a-z0-9:-]+)\/statement)$/.exec(path)
+    if (req.method === 'GET' && report) {
+      check(!url.search && req.headers.authorization === undefined)
+      const snapshot = await ledger.read(sid)
+      if (!snapshot) return res.writeHead(503).end('{}')
+      const {
+        scope,
+        currency,
+        scale,
+        revision,
+        asOf,
+        accounts,
+        entries,
+        evidence,
+        debits,
+        credits,
+      } = snapshot
+      const info = { scope, currency, scale, revision, asOf, evidence }
+      if (report[2]) {
+        const account = accounts.find(row => row.address === report[2])
+        if (!account) return res.writeHead(404).end('{}')
+        return send({
+          ...info,
+          account,
+          entries: entries.filter(p => p.debit === account.address || p.credit === account.address),
+        })
+      }
+      return send(
+        report[1] === 'accounts' ? { ...info, accounts } : { ...info, accounts, debits, credits },
+      )
+    }
+    const lookup = /^\/transfers(?:\/([a-z0-9-]{1,32})(\/evidence)?)?$/.exec(path)
     if (req.method === 'GET' && lookup) {
       check(!url.search && req.headers.authorization === undefined)
       const snapshot = await ledger.read(sid)
@@ -338,10 +393,42 @@ createServer(async (req, res) => {
       if (!lookup[1]) return send({ transfers: rows })
       const row = rows.find(t => t.transferId === lookup[1])
       if (!row) return res.writeHead(404).end('{}')
+      if (lookup[2]) {
+        const item = state.items.find(x => x.id === row.transferId)
+        return send({
+          transfer: row,
+          seal: item.seal,
+          approvals: item.votes,
+          required: item.required,
+          generation: item.generation,
+          delivery: snapshot.provider
+            ? {
+                provider: snapshot.provider,
+                receipts:
+                  row.postings?.map(p => ({
+                    reservation: snapshot.receipts[p.reservationId],
+                    settlement: snapshot.receipts[p.settlementId],
+                  })) ?? [],
+              }
+            : null,
+          observation: 'unqualified',
+          source: 'local-reconciliation',
+        })
+      }
       return send(row)
     }
     if (req.method === 'GET' && path === '/workspaces')
-      return send({ workspaces: directory.workspaces.map(w => ({ ...w, identity: identityScope(w.scope), currency: w.scope.split('/')[1].slice(0,3).toUpperCase(), scale: w.scope.endsWith('7') ? 7 : 2, work: !!config[w.scope] })) })
+      return send({
+        workspaces: directory.workspaces.map(w => ({
+          name: w.name,
+          scope: w.scope,
+          members: w.members,
+          identity: identityScope(w.scope),
+          currency: w.scope.split('/')[1].slice(0, 3).toUpperCase(),
+          scale: w.scope.endsWith('7') ? 7 : 2,
+          work: !!config[w.scope],
+        })),
+      })
     if (path === '/ledger' && req.method === 'GET') {
       check(!url.search)
       const snapshot = await ledger.read(sid, req.headers.authorization)
@@ -366,7 +453,9 @@ createServer(async (req, res) => {
       )
       const a = session(sid)
       const stateAtCallback = load(a.scope)
-      const target = [stateAtCallback.draft, stateAtCallback.active].find(x => x?.id === flow.target)
+      const target = [stateAtCallback.draft, stateAtCallback.active].find(
+        x => x?.id === flow.target,
+      )
       check(target && target.anchor === anchor(a.scope))
       await finish(
         config[a.scope],
@@ -412,6 +501,23 @@ createServer(async (req, res) => {
       check(body.length <= 32768)
     }
     const data = JSON.parse(body)
+    if (path === '/transfers/preview' || path === '/transfers') {
+      check(
+        !url.search &&
+          typeof data.transferId === 'string' &&
+          data.request &&
+          Object.keys(data).every(k => ['transferId', 'request', 'previewDigest'].includes(k)),
+      )
+      const a = session(sid),
+        state = load(a.scope)
+      connection(a, state)
+      const cmd = { id: data.transferId, request: data.request }
+      if (path === '/transfers/preview') return send(preview(state, a, cmd, Date.now()))
+      check(typeof data.previewDigest === 'string')
+      return send(
+        await options(sid, { ...cmd, action: 'submit', previewDigest: data.previewDigest }),
+      )
+    }
     if (path === '/pair') {
       check(JSON.stringify(data) === '{}')
       return send(ledger.pair(sid))

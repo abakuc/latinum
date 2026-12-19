@@ -114,9 +114,9 @@ createServer(async(req,res)=>{
     const [key,value]=JSON.parse(body)
     if(typeof key!=='string'||typeof value!=='string'||(!lookup && !value)||!/^[a-z0-9_-]{1,128}$/.test(key)) throw Error('invalid record')
     if (lookup) return res.end(await commit(key,'',[]))
-    if(!/^(reserve|uncertain|posted|fixture-seed|projection-.+|quarantine-.+)$/.test(key))throw Error("reserved record")
+    if(!/^(reserve|uncertain|posted|batch-[0-9]+|release-[0-9]+-[a-z0-9-]+|fixture-seed|projection-.+|quarantine-.+)$/.test(key))throw Error("reserved record")
     const rows=[key,'audit-'+key]
-    if(key==='posted') rows.push('outbox-'+key)
+    if(key==='posted'||key.startsWith('batch-')||key.startsWith('release-')) rows.push('outbox-'+key)
     if(key.startsWith('projection-')) rows.push('inbox-'+key)
     res.end(await commit(key,value,rows))
   }catch(error){console.error(error);res.writeHead(500).end('store failure')}

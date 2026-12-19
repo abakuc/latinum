@@ -1808,5 +1808,101 @@
     ],
     "source_sha256": "sha256:1be51c4451f270eaeda7f531ec8366376b094c75a710b77ae41e357e11be0b67",
     "initial_sha256": "sha256:04461360caf3d8e7638bf57c41278fbd9bec48aee4438444765e9a92368e0b02"
+  },
+  {
+    "name": "latinum-plan",
+    "repo": "latinum",
+    "source": "specs/plan.allium",
+    "initial": "specs/plan.initial.json",
+    "required_yes": {
+      "Resolve": [
+        "valid"
+      ],
+      "Approve": [
+        "exact"
+      ],
+      "Settle": [
+        "atomic"
+      ]
+    },
+    "required_state": {
+      "Resolve": {
+        "stage": "fresh"
+      },
+      "Approve": {
+        "stage": "planned"
+      },
+      "Settle": {
+        "stage": "authorised"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Resolve",
+        "remove": "    requires: valid = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Approve",
+        "remove": "    requires: exact = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Settle",
+        "remove": "    requires: atomic = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:90c0356e32c2e90c3066c392752c777710f0ddc403d757bd6a1cd9d9ff98aa8a",
+    "initial_sha256": "sha256:d6ce89a45b360c64b698623811314dd72014721dced9da553027108fd117183c"
+  },
+  {
+    "name": "latinum-projection",
+    "repo": "latinum",
+    "source": "specs/projection.allium",
+    "initial": "specs/projection.initial.json",
+    "required_yes": {
+      "Observe": [
+        "matched"
+      ],
+      "Commit": [
+        "durable"
+      ],
+      "Acknowledge": [
+        "persisted"
+      ]
+    },
+    "required_state": {
+      "Observe": {
+        "stage": "fresh"
+      },
+      "Commit": {
+        "stage": "observed"
+      },
+      "Acknowledge": {
+        "stage": "recorded"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Observe",
+        "remove": "    requires: matched = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Commit",
+        "remove": "    requires: durable = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Acknowledge",
+        "remove": "    requires: persisted = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:a39fb9546c6c68f5341ef5edf62cb0178b31b3403be153979dfdb8ae97ed3d6b",
+    "initial_sha256": "sha256:61dfb9f867ad41a2040e9b397f1d11b1de7452ee7b2644b9c5b286b20bf7f776"
   }
 ]

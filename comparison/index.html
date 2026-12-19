@@ -23,8 +23,8 @@
           <div class="eyebrow">Payments &nbsp; / &nbsp; <span id="exampleCode"></span></div>
           <h1>Make a payment.<br />Verify it on the ledger.</h1>
           <p class="intro">
-            Move test funds from escrow to a supplier. Follow the same payment from the first request to
-            the final ledger entry.
+            Move test funds from escrow to a supplier. Follow the same payment from the first
+            request to the final ledger entry.
           </p>
           <section class="example">
             <div class="line">
@@ -32,7 +32,8 @@
               <strong class="number" id="exampleValue"></strong>
             </div>
             <div class="route">
-              <span>Escrow</span><span class="arrow" aria-hidden="true"></span><span>Beneficiary</span>
+              <span>Escrow</span><span class="arrow" aria-hidden="true"></span
+              ><span>Beneficiary</span>
             </div>
             <ol>
               <li><b>Submit</b><span id="exampleMaker"></span></li>
@@ -46,7 +47,10 @@
         </div>
         <section class="access">
           <h2>Sign in to a ledger</h2>
-          <p>Each organisation has its own accounts, payment history and approvals. Choose the same organisation and currency for everyone reviewing a payment.</p>
+          <p>
+            Each organisation has its own accounts, payment history and approvals. Choose the same
+            organisation and currency for everyone reviewing a payment.
+          </p>
           <label>Organisation and currency<select id="tenant"></select></label>
           <label>Team member<select id="person"></select></label>
           <div id="role" aria-live="polite"></div>
@@ -74,13 +78,49 @@
               <h2>New payment</h2>
               <p>Escrow → Beneficiary · The payee reference labels the fixed sandbox account.</p>
               <div class="fields">
-                <label>Transfer ID<input id="key" placeholder="invoice-1042" maxlength="32" /></label>
-                <label>Payee reference<input id="payee" placeholder="Supplier" maxlength="48" /></label>
                 <label
-                  >Amount (<span id="currency"></span>)<input id="amount" placeholder="60.00" inputmode="decimal"
+                  >Transfer ID<input id="key" placeholder="invoice-1042" maxlength="32"
+                /></label>
+                <label
+                  >Payee reference<input id="payee" placeholder="Supplier" maxlength="48"
+                /></label>
+                <label
+                  >Amount (<span id="currency"></span>)<input
+                    id="amount"
+                    placeholder="60.00"
+                    inputmode="decimal"
                 /></label>
               </div>
               <button class="primary" id="submit">Submit with passkey</button>
+              <details id="programme" hidden>
+                <summary>Named transfers, splits and corrections</summary>
+                <label
+                  >Template<select id="template">
+                    <option value="payment">Named payment</option>
+                    <option value="split">Split payment</option>
+                    <option value="refund">Partial refund</option>
+                    <option value="reversal">Reverse outstanding amount</option>
+                  </select></label
+                >
+                <label>Transfer ID<input id="plan-id" maxlength="32" /></label>
+                <label>Reference<input id="reference" maxlength="64" /></label>
+                <label id="source" hidden
+                  >Original transfer ID<input id="original" maxlength="32"
+                /></label>
+                <div id="primary-leg">
+                  <label
+                    ><span id="direction">Credit account</span
+                    ><select id="target"></select></label
+                  ><label>Amount<input id="units" inputmode="decimal" /></label>
+                </div>
+                <div id="second-leg" hidden>
+                  <label>Second credit account<select id="second"></select></label
+                  ><label>Second amount<input id="extra" inputmode="decimal" /></label>
+                </div>
+                <button id="preview">Preview transfer</button>
+                <div id="review" aria-live="polite"></div>
+                <button id="confirm" disabled>Submit preview with passkey</button>
+              </details>
             </section>
             <section id="admin">
               <h2>Ledger access setup</h2>
@@ -95,8 +135,12 @@
                   </select></label
                 >
                 <div class="fields">
-                  <label>Payment operator group<input id="makers" maxlength="80" value="operations" /></label>
-                  <label>Reviewer group<input id="reviewers" maxlength="80" value="treasury" /></label>
+                  <label
+                    >Payment operator group<input id="makers" maxlength="80" value="operations"
+                  /></label>
+                  <label
+                    >Reviewer group<input id="reviewers" maxlength="80" value="treasury"
+                  /></label>
                 </div>
                 <p id="preview"></p>
                 <button id="draft" class="primary">Save draft</button>
@@ -122,6 +166,10 @@
                 >Filter accounts<input id="filter" type="search" placeholder="Search by name"
               /></label>
               <div id="accounts"></div>
+              <details>
+                <summary>Trial balance and statements</summary>
+                <div id="trial"></div>
+              </details>
               <p id="funding"></p>
               <p role="status" id="result"></p>
               <details id="proof" hidden>
@@ -141,7 +189,8 @@
         </div>
       </div>
       <footer>
-        <span>ABAKUC &nbsp; / &nbsp; LATINUM</span><span>Synthetic funds only · No external payments</span>
+        <span>ABAKUC &nbsp; / &nbsp; LATINUM</span
+        ><span>Synthetic funds only · No external payments</span>
       </footer>
     </main>
     <script src="/webauthn.js"></script>

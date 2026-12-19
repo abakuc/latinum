@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/abakuc/latinum/internal/book"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -18,9 +19,10 @@ type Member struct {
 	Role string `json:"role" yaml:"role"`
 }
 type Workspace struct {
-	Scope   string   `json:"scope" yaml:"scope"`
-	Name    string   `json:"name" yaml:"name"`
-	Members []Member `json:"members" yaml:"members"`
+	Accounts book.Chart `json:"accounts,omitempty" yaml:"accounts,omitempty"`
+	Scope    string     `json:"scope" yaml:"scope"`
+	Name     string     `json:"name" yaml:"name"`
+	Members  []Member   `json:"members" yaml:"members"`
 }
 type Directory struct {
 	Workspaces []Workspace `json:"workspaces" yaml:"workspaces"`
@@ -66,6 +68,9 @@ func (d Directory) validate() error {
 			return fmt.Errorf("invalid or duplicate workspace %q", w.Scope)
 		}
 		seen[w.Scope] = true
+		if _, err := book.Accounts(w.Scope, w.Accounts); err != nil {
+			return err
+		}
 		ids := map[string]bool{}
 		counts := map[string]int{}
 		for _, m := range w.Members {
@@ -108,4 +113,12 @@ func (d Directory) operators(scope string) []string {
 		}
 	}
 	return people
+}
+func (d Directory) Chart(scope string) book.Chart {
+	for _, w := range d.Workspaces {
+		if w.Scope == scope {
+			return w.Accounts
+		}
+	}
+	return nil
 }

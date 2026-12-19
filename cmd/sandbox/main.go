@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/abakuc/latinum/approval"
+	"github.com/abakuc/latinum/internal/cdc"
 	_ "github.com/mattn/go-sqlite3"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
@@ -108,15 +109,33 @@ func run(ctx context.Context, home, bin, wasm string, afterSend func(tb.Transfer
 		return err
 	}
 	defer engine.Close(ctx)
-	w := worker{db: db, client: client, engine: engine, afterSend: afterSend}
+	w := worker{directory: directory, db: db, client: client, engine: engine, afterSend: afterSend}
 	var scopes []string
 	for _, workspace := range directory.Workspaces {
 		scopes = append(scopes, workspace.Scope)
 	}
 	for _, scope := range scopes {
-		if _, err = client.CreateAccounts(accounts(ledger(scope))); err != nil {
+		_, rows, err := chart(scope, directory.Chart(scope))
+		if err != nil {
 			return err
 		}
+		if _, err = client.CreateAccounts(rows); err != nil {
+			return err
+		}
+	}
+	var failed <-chan error
+	if profile := os.Getenv("LATINUM_PROFILE"); profile != "" {
+		mapping := map[uint32]string{}
+		for _, scope := range scopes {
+			mapping[ledger(scope)] = scope
+		}
+		stream, err := cdc.Start(ctx, profile, bin, addr, client, mapping)
+		if err != nil {
+			return err
+		}
+		defer stream.Close()
+		w.stream = stream
+		failed = stream.Failure
 	}
 	server, err := serve(home, db)
 	if err != nil {
@@ -138,6 +157,8 @@ func run(ctx context.Context, home, bin, wasm string, afterSend func(tb.Transfer
 			return nil
 		case <-addresses:
 			return fmt.Errorf("replica stopped")
+		case err := <-failed:
+			return err
 		case <-ticker.C:
 		}
 	}

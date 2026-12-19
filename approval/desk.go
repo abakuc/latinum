@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/abakuc/latinum/internal/asset"
+	"github.com/abakuc/latinum/internal/book"
 )
 
 var ErrRefused = errors.New("refused")
@@ -24,15 +25,17 @@ type Actor struct {
 	Generation int64
 }
 type Command struct {
-	Action    string
-	ID        string
-	Draft     string
-	Provider  string
-	Makers    string
-	Reviewers string
-	Payee     string
-	Amount    string
-	Seal      string
+	Request       *book.Request `json:"request,omitempty"`
+	PreviewDigest string        `json:"previewDigest,omitempty"`
+	Action        string
+	ID            string
+	Draft         string
+	Provider      string
+	Makers        string
+	Reviewers     string
+	Payee         string
+	Amount        string
+	Seal          string
 }
 type Evidence struct {
 	Anchor   string
@@ -54,17 +57,18 @@ type Connection struct {
 	Until  int64  `json:"until,omitempty"`
 }
 type Item struct {
-	ID         string   `json:"id"`
-	Maker      string   `json:"maker"`
-	Payee      string   `json:"payee"`
-	Amount     int32    `json:"amount"`
-	Generation int64    `json:"generation"`
-	Created    int64    `json:"created"`
-	Expires    int64    `json:"expires"`
-	Required   int32    `json:"required"`
-	Votes      []string `json:"votes"`
-	Status     string   `json:"status"`
-	Seal       string   `json:"seal"`
+	Plan       *book.Plan `json:"plan,omitempty"`
+	ID         string     `json:"id"`
+	Maker      string     `json:"maker"`
+	Payee      string     `json:"payee"`
+	Amount     int32      `json:"amount"`
+	Generation int64      `json:"generation"`
+	Created    int64      `json:"created"`
+	Expires    int64      `json:"expires"`
+	Required   int32      `json:"required"`
+	Votes      []string   `json:"votes"`
+	Status     string     `json:"status"`
+	Seal       string     `json:"seal"`
 }
 type Notice struct {
 	ID   string `json:"id"`
@@ -167,6 +171,9 @@ func digest(values ...any) string {
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 func (x Item) seal(scope string) string {
+	if x.Plan != nil {
+		return digest(scope, x.Generation, x.ID, x.Maker, x.Payee, x.Amount, x.Created, x.Expires, x.Required, x.Plan)
+	}
 	return digest(scope, x.Generation, x.ID, x.Maker, x.Payee, x.Amount, x.Created, x.Expires, x.Required)
 }
 
@@ -269,6 +276,35 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 		}
 	}
 	if c.Action == "submit" {
+		var plan *book.Plan
+		if c.Request != nil {
+			if c.Amount != "" || c.Payee != "" {
+				return State{}, ErrRefused
+			}
+			if item != nil {
+				if item.Plan == nil || a.Person != item.Maker || item.Generation != s.Generation || !e.permit(s.Scope, a.Person, "propose", *item) || c.PreviewDigest != digest("plan", s.Scope, s.Generation, c.ID, a.Person, *item.Plan, item.Required) {
+					return State{}, ErrRefused
+				}
+				r := item.Plan.Request
+				if r.Template == "reversal" {
+					r.Postings = nil
+				}
+				if book.Hash(r) != book.Hash(*c.Request) {
+					return State{}, ErrRefused
+				}
+				return before, nil
+			}
+			preview, err := e.Preview(ctx, before, a, c, now)
+			if err != nil || preview.Digest != c.PreviewDigest {
+				return State{}, ErrRefused
+			}
+			plan = &preview.Plan
+			c.Payee = plan.Template
+			c.Amount = plan.Amount
+		} else if c.PreviewDigest != "" || item != nil && item.Plan != nil {
+			return State{}, ErrRefused
+		}
+
 		if !identifier.MatchString(c.ID) || !payee.MatchString(c.Payee) || strings.TrimSpace(c.Payee) != c.Payee || !amount.MatchString(c.Amount) {
 			return State{}, ErrRefused
 		}
@@ -286,7 +322,7 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 		if required != 1 && required != 2 {
 			return State{}, ErrRefused
 		}
-		x := Item{ID: c.ID, Maker: a.Person, Payee: c.Payee, Amount: int32(n), Generation: s.Generation, Created: now, Expires: now + 900000, Required: required, Votes: []string{}, Status: "open"}
+		x := Item{Plan: plan, ID: c.ID, Maker: a.Person, Payee: c.Payee, Amount: int32(n), Generation: s.Generation, Created: now, Expires: now + 900000, Required: required, Votes: []string{}, Status: "open"}
 		x.Seal = x.seal(s.Scope)
 		if !e.permit(s.Scope, a.Person, "propose", x) {
 			return State{}, ErrRefused
@@ -310,7 +346,7 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 	case "cancel":
 		item.Status = "cancelled"
 	case "approve":
-		if !e.permit(s.Scope, item.Maker, "propose", *item) {
+		if !e.permit(s.Scope, item.Maker, "propose", *item) || e.validatePlan(s.Scope, *item, committed(s)) != nil {
 			return State{}, ErrRefused
 		}
 		item.Votes = append(slices.Clone(item.Votes), a.Person)

@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | planned | authorised | settled }
+entity Session {
+    stage: Stage
+    valid: Flag
+    exact: Flag
+    atomic: Flag
+}
+given { item: Session }
+rule Resolve {
+    when: Resolve(valid)
+    requires: item.stage = fresh
+    requires: valid = yes
+    ensures: item.stage = planned
+    ensures: item.valid = valid
+    ensures: item.exact = item.exact
+    ensures: item.atomic = item.atomic
+}
+rule Approve {
+    when: Approve(exact)
+    requires: item.stage = planned
+    requires: exact = yes
+    ensures: item.stage = authorised
+    ensures: item.valid = item.valid
+    ensures: item.exact = exact
+    ensures: item.atomic = item.atomic
+}
+rule Settle {
+    when: Settle(atomic)
+    requires: item.stage = authorised
+    requires: atomic = yes
+    ensures: item.stage = settled
+    ensures: item.valid = item.valid
+    ensures: item.exact = item.exact
+    ensures: item.atomic = atomic
+}
+invariant CheckResolve {
+    item.stage = fresh or item.valid = yes
+}
+invariant CheckApprove {
+    item.stage = fresh or item.stage = planned or item.exact = yes
+}
+invariant CheckSettle {
+    item.stage = fresh or item.stage = planned or item.stage = authorised or item.atomic = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.valid
+        view.exact
+        view.atomic
+    provides:
+        Resolve(valid: Flag)
+        Approve(exact: Flag)
+        Settle(atomic: Flag)
+}

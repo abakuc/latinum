@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | observed | recorded | acknowledged }
+entity Session {
+    stage: Stage
+    matched: Flag
+    durable: Flag
+    persisted: Flag
+}
+given { item: Session }
+rule Observe {
+    when: Observe(matched)
+    requires: item.stage = fresh
+    requires: matched = yes
+    ensures: item.stage = observed
+    ensures: item.matched = matched
+    ensures: item.durable = item.durable
+    ensures: item.persisted = item.persisted
+}
+rule Commit {
+    when: Commit(durable)
+    requires: item.stage = observed
+    requires: durable = yes
+    ensures: item.stage = recorded
+    ensures: item.matched = item.matched
+    ensures: item.durable = durable
+    ensures: item.persisted = item.persisted
+}
+rule Acknowledge {
+    when: Acknowledge(persisted)
+    requires: item.stage = recorded
+    requires: persisted = yes
+    ensures: item.stage = acknowledged
+    ensures: item.matched = item.matched
+    ensures: item.durable = item.durable
+    ensures: item.persisted = persisted
+}
+invariant CheckObserve {
+    item.stage = fresh or item.matched = yes
+}
+invariant CheckCommit {
+    item.stage = fresh or item.stage = observed or item.durable = yes
+}
+invariant CheckAcknowledge {
+    item.stage = fresh or item.stage = observed or item.stage = recorded or item.persisted = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.matched
+        view.durable
+        view.persisted
+    provides:
+        Observe(matched: Flag)
+        Commit(durable: Flag)
+        Acknowledge(persisted: Flag)
+}
