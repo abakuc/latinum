@@ -1,4 +1,4 @@
-import { exercise } from "./enterprise/providers.mjs"
+import { exercise } from "./comparison/providers.mjs"
 import { approve } from "./local/approval.mjs"
 // Single-tenant fixture. Each write set is immutable. The first record is the
 // conditional receipt. Side records commit in the same storage transaction.

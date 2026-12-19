@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 8
     defaults:
       run:
-        working-directory: enterprise
+        working-directory: comparison
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -20,6 +20,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.23.3'
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: "1.27.4"
+      - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+      - run: bash build.sh
+      - run: cd .. && LATINUM_WASM="$PWD/comparison/decisions.wasm" go test -race ./approval
       - run: npm ci --ignore-scripts --no-fund --no-audit
       - run: node --test *.test.mjs
       - name: Exercise WebAuthn across process replacement
