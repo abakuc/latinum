@@ -4,20 +4,43 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 
 	"github.com/abakuc/latinum/approval"
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--seed" {
+		var d approval.Directory
+		var err error
+		if os.Args[2] == "--original" {
+			d, err = approval.Original()
+		} else {
+			var data []byte
+			data, err = os.ReadFile(os.Args[2])
+			if err == nil {
+				d, err = approval.ParseDirectory(data)
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		if json.NewEncoder(os.Stdout).Encode(d) != nil {
+			os.Exit(2)
+		}
+		return
+	}
 	var in struct {
-		Op      string
-		Scope   string
-		State   approval.State
-		Actor   approval.Actor
-		Command approval.Command
-		Now     int64
-		Proof   approval.Evidence
+		Op        string
+		Directory *approval.Directory
+		Scope     string
+		State     approval.State
+		Actor     approval.Actor
+		Command   approval.Command
+		Now       int64
+		Proof     approval.Evidence
 	}
 	if json.NewDecoder(os.Stdin).Decode(&in) != nil {
 		os.Exit(2)
@@ -27,7 +50,12 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	engine, err := approval.New(ctx, wasm)
+	var engine *approval.Engine
+	if in.Directory != nil {
+		engine, err = approval.NewWithDirectory(ctx, wasm, *in.Directory)
+	} else {
+		engine, err = approval.New(ctx, wasm)
+	}
 	if err != nil {
 		panic(err)
 	}

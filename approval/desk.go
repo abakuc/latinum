@@ -106,15 +106,13 @@ func Initial(scope string) (State, error) {
 	}
 	return State{Scope: scope, Limit: 10000, Items: []Item{}, Notices: []Notice{}, Charges: []Charge{}, Outbox: []Intent{}}, nil
 }
-func admin(p string) bool    { return p == "owner" || p == "deputy" }
-func reviewer(p string) bool { return p == "bob" || p == "carol" }
-func (s State) current(a Actor, now int64) bool {
+func (s State) current(d Directory, a Actor, now int64) bool {
 	return validScope(s.Scope) && s.Scope == a.Scope && s.Generation == a.Generation && s.Generation >= 0 &&
-		(admin(a.Person) || reviewer(a.Person) || a.Person == "alice") && s.Clock >= 0 && now >= s.Clock && now <= 9007199254740991-900000 &&
+		d.role(s.Scope, a.Person) != "" && s.Clock >= 0 && now >= s.Clock && now <= 9007199254740991-900000 &&
 		s.Limit == 10000 && s.Enabled == (s.Active != nil) && (!s.Enabled || s.Active.valid() && s.Active.Tested)
 }
 func (e *Engine) View(ctx context.Context, s State, a Actor, now int64) (map[string]any, error) {
-	if !s.current(a, now) {
+	if !s.current(e.directory, a, now) {
 		return nil, ErrRefused
 	}
 	spent := e.spent(ctx, s, now)
@@ -122,12 +120,13 @@ func (e *Engine) View(ctx context.Context, s State, a Actor, now int64) (map[str
 		return nil, ErrRefused
 	}
 	var draft *Connection
-	if admin(a.Person) {
+	isAdmin := e.directory.role(s.Scope, a.Person) == "admin"
+	if isAdmin {
 		draft = s.Draft
 	}
 	items := []Item{}
 	for _, x := range s.Items {
-		if !admin(a.Person) && !reviewer(a.Person) && x.Maker != a.Person {
+		if !isAdmin && e.directory.role(s.Scope, a.Person) != "reviewer" && x.Maker != a.Person {
 			continue
 		}
 		if x.Status == "open" && now >= x.Expires {
@@ -141,7 +140,7 @@ func (e *Engine) View(ctx context.Context, s State, a Actor, now int64) (map[str
 			notices = append(notices, n)
 		}
 	}
-	return map[string]any{"scope": s.Scope, "person": a.Person, "generation": s.Generation, "enabled": s.Enabled, "active": s.Active, "admin": admin(a.Person), "draft": draft, "spent": spent, "limit": s.Limit, "items": items, "notices": notices}, nil
+	return map[string]any{"scope": s.Scope, "person": a.Person, "generation": s.Generation, "enabled": s.Enabled, "active": s.Active, "admin": isAdmin, "draft": draft, "spent": spent, "limit": s.Limit, "items": items, "notices": notices}, nil
 }
 
 var group = regexp.MustCompile("^[a-zA-Z0-9._:@-]{1,80}$")
@@ -169,8 +168,8 @@ func (x Item) seal(scope string) string {
 	return digest(scope, x.Generation, x.ID, x.Maker, x.Payee, x.Amount, x.Created, x.Expires, x.Required)
 }
 
-func (s *State) configure(p string, c Command, now int64, proof Evidence) bool {
-	if !admin(p) {
+func (s *State) configure(directory Directory, p string, c Command, now int64, proof Evidence) bool {
+	if directory.role(s.Scope, p) != "admin" {
 		return false
 	}
 	d := s.Draft
@@ -196,7 +195,7 @@ func (s *State) configure(p string, c Command, now int64, proof Evidence) bool {
 			return false
 		}
 		if c.Action == "test" {
-			if d.By != p || proof.Draft != d.ID || proof.Provider != d.Provider || !slices.Equal(proof.People, []string{"alice", "bob", "carol"}) {
+			if d.By != p || proof.Draft != d.ID || proof.Provider != d.Provider || !slices.Equal(proof.People, directory.operators(s.Scope)) {
 				return false
 			}
 			updated := *d
@@ -205,7 +204,7 @@ func (s *State) configure(p string, c Command, now int64, proof Evidence) bool {
 			s.Draft = &updated
 			return true
 		}
-		if !admin(d.By) || d.By == p || !d.Tested || now >= d.Until {
+		if directory.role(s.Scope, d.By) != "admin" || d.By == p || !d.Tested || now >= d.Until {
 			return false
 		}
 		s.Active = d
@@ -227,7 +226,7 @@ func (s *State) configure(p string, c Command, now int64, proof Evidence) bool {
 // verify a fresh assertion over this exact command and commit conditionally.
 // Never accept a snapshot, actor, evidence or clock from a browser.
 func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Command, now int64, proof Evidence) (State, error) {
-	if !before.current(a, now) {
+	if !before.current(e.directory, a, now) {
 		return State{}, ErrRefused
 	}
 	s := before
@@ -243,7 +242,7 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 	}
 	switch c.Action {
 	case "draft", "disable", "test", "activate":
-		if !s.configure(a.Person, c, now, proof) {
+		if !s.configure(e.directory, a.Person, c, now, proof) {
 			return State{}, ErrRefused
 		}
 		return s, nil
@@ -291,7 +290,11 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 			return State{}, ErrRefused
 		}
 		s.Items = append(s.Items, x)
-		for _, to := range []string{"bob", "carol"} {
+		for _, member := range e.directory.members(s.Scope) {
+			if member.Role != "reviewer" {
+				continue
+			}
+			to := member.ID
 			s.Notices = append(s.Notices, Notice{ID: x.ID, To: to})
 		}
 		return s, nil

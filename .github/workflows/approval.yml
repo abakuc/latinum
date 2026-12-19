@@ -40,3 +40,4 @@ jobs:
           bash local/build-connected.sh "$LATINUM_TOOLS"
           LATINUM_WASM="$PWD/comparison/decisions.wasm" go test -count=1 ./cmd/sandbox
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" node comparison/browser.cjs --connected --federated
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" node comparison/team.cjs

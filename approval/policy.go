@@ -11,13 +11,24 @@ import (
 )
 
 type Engine struct {
-	runtime  wazero.Runtime
-	module   api.Module
-	policies *cedar.PolicySet
+	directory Directory
+	runtime   wazero.Runtime
+	module    api.Module
+	policies  *cedar.PolicySet
 }
 
 // New creates a single-worker engine. Close it after the last transaction.
 func New(ctx context.Context, wasm []byte) (*Engine, error) {
+	d, err := Original()
+	if err != nil {
+		return nil, err
+	}
+	return NewWithDirectory(ctx, wasm, d)
+}
+func NewWithDirectory(ctx context.Context, wasm []byte, d Directory) (*Engine, error) {
+	if err := d.validate(); err != nil {
+		return nil, err
+	}
 	policies, err := cedar.NewPolicySetFromBytes("transfer.cedar", []byte(authority.Transfer()))
 	if err != nil {
 		return nil, err
@@ -32,7 +43,7 @@ func New(ctx context.Context, wasm []byte) (*Engine, error) {
 		r.Close(ctx)
 		return nil, ErrRefused
 	}
-	return &Engine{r, m, policies}, nil
+	return &Engine{d, r, m, policies}, nil
 }
 func (e *Engine) Close(ctx context.Context) error { return e.runtime.Close(ctx) }
 
@@ -64,7 +75,7 @@ func (e *Engine) permit(scope, person, action string, x Item) bool {
 	entities := cedar.EntityMap{
 		actor: {UID: actor, Attributes: cedar.NewRecord(cedar.RecordMap{
 			"tenant": cedar.String(tenant), "ledger": cedar.String(ledger), "human": cedar.True,
-			"maker": cedar.Boolean(person == "alice"), "checker": cedar.Boolean(reviewer(person)),
+			"maker": cedar.Boolean(e.directory.role(scope, person) == "maker"), "checker": cedar.Boolean(e.directory.role(scope, person) == "reviewer"),
 		})},
 		instruction: {UID: instruction, Attributes: cedar.NewRecord(cedar.RecordMap{
 			"tenant": cedar.String(tenant), "ledger": cedar.String(ledger), "author": uid("Actor", x.Maker),

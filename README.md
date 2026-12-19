@@ -4,7 +4,11 @@ A specification-first project for a self-hosted double-entry ledger using TigerB
 
 **[Run the connected sandbox](local/connected.md)** with passkey review, TigerBeetle reservation and settlement, reconciliation and read-only terminal and native viewers.
 
-    bash local/connected.sh
+    ./latinum
+
+Open [localhost:8791](http://localhost:8791) once the ledger is ready. [Configure the team](config.yml) before the first launch or use the [default roles and payment walkthrough](local/connected.md#who-does-what).
+
+![Latinum payment activity and reconciled balances](local/payments.png)
 
 **[Open the Abakuc ledger lab](showcase/README.md)** to explore 34 lessons, a reusable Unimatrix proof and an offline OCAF recovery assessment.
 
