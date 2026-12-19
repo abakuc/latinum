@@ -55,7 +55,10 @@ func run(ctx context.Context, home, bin, wasm string, afterSend func(tb.Transfer
 	} else if err != nil {
 		return err
 	}
-	replica := exec.CommandContext(ctx, bin, "start", "--addresses=127.0.0.1:0", "--development", file)
+	// TigerBeetle calls are synchronous. Keep the replica available for an
+	// in-flight exact lookup until the client closes. The deferred kill and
+	// wait below own normal cleanup. Pdeathsig covers abrupt parent death.
+	replica := exec.Command(bin, "start", "--addresses=127.0.0.1:0", "--development", file)
 	replica.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	pipe, err := replica.StderrPipe()
 	if err != nil {
@@ -147,6 +150,9 @@ func run(ctx context.Context, home, bin, wasm string, afterSend func(tb.Transfer
 	defer ticker.Stop()
 	for {
 		for _, scope := range scopes {
+			if ctx.Err() != nil {
+				return nil
+			}
 			if err = w.sync(ctx, scope); err != nil {
 				_, _ = db.Exec("DELETE FROM snapshots WHERE scope=?", scope)
 				log.Printf("%s reconciliation incomplete: %v", scope, err)

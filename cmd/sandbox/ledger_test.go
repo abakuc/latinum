@@ -197,3 +197,68 @@ func TestCurrencyIsolation(t *testing.T) {
 		t.Fatal("ambiguous scale")
 	}
 }
+
+// Cancel between an accepted create and the mandatory exact lookup. This uses
+// the connected job's disposable replica, never a configured ledger endpoint.
+func TestShutdownAfterSend(t *testing.T) {
+	tools, wasm := os.Getenv("LATINUM_TOOLS"), os.Getenv("LATINUM_WASM")
+	if tools == "" || wasm == "" {
+		t.Skip("requires connected tools and Wasm")
+	}
+	t.Setenv("LATINUM_PROFILE", "")
+	home := t.TempDir()
+	if err := os.Chmod(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite3", filepath.Join(home, "queue.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	d, err := approval.Original()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := approval.Initial("north/gbp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Revision = 1
+	directory, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("CREATE TABLE directory(id INTEGER, body TEXT); CREATE TABLE events(scope TEXT, version INTEGER, body TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("INSERT INTO directory VALUES(1,?)", string(directory)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("INSERT INTO events VALUES(?,?,?)", state.Scope, state.Revision, string(event)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	sent := 0
+	err = run(ctx, home, filepath.Join(tools, "tigerbeetle"), wasm, func(tb.Transfer) error {
+		sent++
+		cancel()
+		// Give an incorrectly context-bound replica time to exit before lookup.
+		time.Sleep(100 * time.Millisecond)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var confirmed int
+	if err = db.QueryRow("SELECT count(*) FROM sends WHERE phase='confirmed'").Scan(&confirmed); err != nil {
+		t.Fatal(err)
+	}
+	if sent != 1 || confirmed != 1 {
+		t.Fatalf("sends %d, verified %d", sent, confirmed)
+	}
+}
