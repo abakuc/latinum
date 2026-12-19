@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
+if [[ $# -gt 0 ]]; then set -- "$(realpath -m "$1")"; fi
 cd "$(dirname "$0")/.."
 home=${1:-"$HOME/.latinum-sandbox"}
 mkdir -p "$home"
@@ -24,9 +25,11 @@ node comparison/server.mjs "$home" --connected &
 pids+=("$!")
 for i in {1..100}; do
   kill -0 "${pids[0]}"
-  [[ -e "$home/queue.db" ]] && break
+  if curl --noproxy "*" -fsS -H "Host: localhost:8791" http://127.0.0.1:8791/v1/workspaces >/dev/null 2>&1; then break; fi
   sleep .1
 done
+kill -0 "${pids[0]}"
+printf "Invitations   %s/invitations.json\n" "$home"
 "$tools/sandbox" "$home" "$tools/tigerbeetle" comparison/decisions.wasm &
 pids+=("$!")
 wait -n

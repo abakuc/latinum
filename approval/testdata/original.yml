@@ -1,0 +1,12 @@
+workspaces:
+  - scope: north/gbp
+    name: North Treasury
+    members: &team
+      - { id: owner,  name: Owner,  role: admin }
+      - { id: deputy, name: Deputy, role: admin }
+      - { id: alice,  name: Alice,  role: maker }
+      - { id: bob,    name: Bob,    role: reviewer }
+      - { id: carol,  name: Carol,  role: reviewer }
+  - scope: south/gbp
+    name: South Treasury
+    members: *team

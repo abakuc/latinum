@@ -32,7 +32,8 @@ function signOut() {
   sequence++
   clearLedger()
   for (const id of ['items', 'pending', 'notices']) el(id).replaceChildren()
-  el('identity').textContent = 'Sign in with your passkey'
+  el('identity').textContent = ''
+  for (const id of ['key', 'payee', 'amount', 'filter']) el(id).value = ''
   el('desk').hidden = true
   el('entry').hidden = false
 }
@@ -40,6 +41,7 @@ let acting = false
 async function act(cmd) {
   if (acting) return
   acting = true
+  document.body.setAttribute('aria-busy', 'true')
   let sent = false
   try {
     const x = await api('begin', cmd)
@@ -52,6 +54,8 @@ async function act(cmd) {
     const r = await api('finish', { ticket: x.ticket, credential })
     if (register) {
       el('token').value = ''
+      el('enrol').open = false
+      el('login').focus()
       return message('Passkey registered. Sign in to continue.')
     }
     if (r.reauthenticate) {
@@ -59,7 +63,10 @@ async function act(cmd) {
       return message('Configuration changed. Sign in again.')
     }
     await refresh()
-    message('Verified with your passkey.')
+    if (cmd.action === 'submit') {
+      for (const id of ['key', 'payee', 'amount']) el(id).value = ''
+    }
+    message('')
   } catch (e) {
     message(
       sent && e instanceof TypeError
@@ -69,6 +76,7 @@ async function act(cmd) {
     )
   } finally {
     acting = false
+    document.body.removeAttribute('aria-busy')
   }
 }
 async function connect(draft) {
@@ -81,10 +89,14 @@ async function connect(draft) {
 let sequence = 0
 function clearLedger() {
   for (const id of ['accounts', 'history', 'result', 'code']) el(id).replaceChildren()
+  el('postings').hidden = true
   el('balances').hidden = true
+  el('proof').hidden = true
+  el('digest').textContent = ''
   el('pair').disabled = true
 }
-async function showLedger(s, request) {
+async function showLedger(s, request, retries = 6) {
+  if (request !== sequence) return
   el('balances').hidden = false
   el('result').textContent = 'Checking ledger…'
   let data
@@ -93,19 +105,31 @@ async function showLedger(s, request) {
   } catch {}
   if (request !== sequence) return
   if (!data || data.scope !== s.scope || data.revision !== s.revision) {
+    if (!data && retries > 0) {
+      el('result').textContent = 'Waiting for ledger confirmation. No payment will be resubmitted.'
+      setTimeout(() => showLedger(s, request, retries - 1), 600)
+      return
+    }
     el('result').textContent =
       'Outcome unknown. Reconciliation incomplete. Refresh to look up the original references.'
     return
   }
-  el('result').textContent =
-    'Reconciled at ' + new Date(data.asOf).toISOString() + ' · ' + data.evidence
+  el('result').textContent = 'Reconciled · ' + new Date(data.asOf).toLocaleString('en-GB')
+  el('digest').textContent = data.evidence
+  el('proof').hidden = false
   for (const [label, value] of [
     ['Escrow', data.available],
     ['Beneficiary', data.received],
   ])
     add(el('accounts'), 'p', label + ' · ' + cash(value))
   el('filter').oninput()
+  el('postings').hidden = !data.history.length
   for (const row of data.history) {
+    const label = document.getElementById('state-' + row.operation)
+    if (label) {
+      label.textContent = 'Settled'
+      label.className = 'settled'
+    }
     const box = add(
       el('history'),
       'article',
@@ -144,20 +168,55 @@ async function refresh() {
     if (request === sequence) signOut()
     return
   }
+  const workspace = workspaces.find(w => w.scope === s.scope)
+  const user = workspace?.members.find(m => m.id === s.person)
   el('entry').hidden = true
   el('desk').hidden = false
   for (const id of ['items', 'pending', 'notices']) el(id).replaceChildren()
   el('admin').hidden = !s.admin
-  el('payment').hidden = s.person !== 'alice' || !s.enabled
+  el('payment').hidden = user?.role !== 'maker' || !s.enabled
   el('identity').textContent = s.needsLogin
     ? 'Federated sign-in required'
-    : s.scope + ' · ' + s.person + ' · generation ' + s.generation
+    : workspace.name + ' · ' + user.name + ' · ' + titles[user.role]
+  el('guide').textContent = ''
+  el('queue').hidden = el('budget').hidden = !s.enabled
+  el('inbox').hidden = !(s.work || s.needsLogin || s.notices?.length)
+  el('title').textContent = s.admin
+    ? 'Administration'
+    : user?.role === 'reviewer'
+      ? 'Payment review'
+      : 'Payments'
   el('limit').textContent = ''
   el('meter').value = 0
   if (s.work) button(el('notices'), 'Test Work sign-in for draft', () => connect(true))
   if (s.needsLogin) {
+    el('guide').textContent = 'Complete your organisation sign-in to open this ledger.'
     button(el('notices'), 'Sign in with Work', () => connect(false))
     return
+  }
+  const names = role =>
+    workspace.members
+      .filter(m => m.role === role)
+      .map(m => m.name)
+      .join(', ')
+  el('guide').textContent = s.enabled
+    ? {
+        maker:
+          'Enter a payment below. An independent reviewer must approve it before the ledger moves funds.',
+        reviewer:
+          'Check each payment ID, payee and amount. Confirm your decision with your own passkey.',
+        admin:
+          'You manage sign-in and access. Only makers can request payments and only reviewers can approve them.',
+      }[user.role]
+    : s.admin
+      ? 'Activate your team before the first payment. One administrator saves and tests the connection. A different administrator activates it.'
+      : 'Payments are paused. Stay signed in while an administrator tests the connection. Sign in again after activation.'
+  if (s.admin) {
+    el('settings').open = !s.draft && !s.enabled
+    el('provider').options[1].disabled = !workspace.work
+    el('settings').hidden = !!s.draft && s.draft.by !== s.person
+    el('preview').dataset.team = 'Makers · ' + names('maker') + '   /   Reviewers · ' + names('reviewer')
+    preview()
   }
   el('live').textContent = s.enabled
     ? 'Active · ' + s.active.provider
@@ -168,25 +227,33 @@ async function refresh() {
     add(
       box,
       'p',
-      d.provider +
-        ' · ' +
-        d.makers +
-        ' → maker · ' +
-        d.reviewers +
-        ' → reviewer · proposed by ' +
-        d.by,
+      d.provider + ' · ' + d.makers + ' → maker · ' + d.reviewers + ' → reviewer · proposed by ' + d.by,
     )
-    add(box, 'code', d.id)
-    add(box, 'p', 'Alice, Bob and Carol must each sign in within five minutes before testing.')
-    if (d.by === s.person)
-      button(box, 'Test connection', () => act({ action: 'test', draft: d.id }))
-    else if (d.tested)
+    const identity = add(box, 'details', '')
+    add(identity, 'summary', 'Connection ID')
+    add(identity, 'code', d.id)
+    add(
+      box,
+      'p',
+      d.tested
+        ? 'Tested. A different administrator must activate this draft within five minutes.'
+        : 'Open separate browser profiles for ' +
+            names('maker') +
+            ', ' +
+            names('reviewer') +
+            '. Each must sign in within five minutes of the test.' +
+            (d.provider === 'work' ? ' Each must also test Work sign-in.' : ''),
+    )
+    if (d.tested && d.until <= Date.now())
+      add(box, 'p', 'Test expired. The original administrator must test this connection again.')
+    if (d.by !== s.person && !d.tested)
+      add(box, 'p', 'Waiting for the original administrator to test this draft.')
+    if (d.by === s.person) button(box, 'Test connection', () => act({ action: 'test', draft: d.id }))
+    else if (d.tested && d.until > Date.now())
       button(box, 'Activate tested mapping', () => act({ action: 'activate', draft: d.id }))
   }
-  if (s.admin && s.enabled)
-    button(el('pending'), 'Disable payments', () => act({ action: 'disable' }))
-  el('limit').textContent =
-    cash(s.spent) + ' used of ' + cash(s.limit) + ' · two reviewers from £50 cumulative'
+  if (s.admin && s.enabled) button(el('pending'), 'Disable payments', () => act({ action: 'disable' }))
+  el('limit').textContent = cash(s.spent) + ' used of ' + cash(s.limit) + ' in the last 24 hours'
   el('meter').value = s.spent
   for (const n of s.notices) {
     const row = add(el('notices'), 'article', n.id + (n.read ? ' · read' : ' · new'))
@@ -194,26 +261,48 @@ async function refresh() {
   }
   for (const x of s.items) {
     const row = add(el('items'), 'article', '')
-    add(row, 'strong', x.id + ' · ' + x.payee + ' · ' + cash(x.amount))
-    add(
-      row,
-      'p',
-      x.status +
-        ' · ' +
+    const line = add(row, 'div', '')
+    line.className = 'line'
+    add(line, 'strong', x.id + ' · ' + x.payee)
+    add(line, 'strong', cash(x.amount)).className = 'number'
+    const facts = add(row, 'p', '')
+    const state = add(
+      facts,
+      'b',
+      { open: 'Awaiting review', released: 'Approved · awaiting ledger confirmation' }[x.status] ??
+        x.status,
+    )
+    state.id = 'state-' + x.id
+    facts.append(
+      ' · ' +
         x.votes.length +
         ' of ' +
         x.required +
-        ' votes · maker ' +
-        x.maker +
-        ' · expires ' +
-        new Date(x.expires).toLocaleString(),
+        ' approvals · Requested by ' +
+        (workspace.members.find(m => m.id === x.maker)?.name ?? x.maker),
     )
-    add(row, 'code', x.seal)
+    if (x.status === 'open') add(row, 'p', 'Review by ' + new Date(x.expires).toLocaleString('en-GB'))
+    const details = add(row, 'details', '')
+    add(details, 'summary', 'Instruction seal')
+    add(details, 'code', x.seal)
     if (s.admin || x.status !== 'open' || x.votes.includes(s.person)) continue
-    for (const action of s.person === x.maker ? ['cancel'] : ['approve', 'reject'])
-      button(row, action, () => act({ action, id: x.id, seal: x.seal }))
+    for (const action of s.person === x.maker
+      ? ['cancel']
+      : user.role === 'reviewer'
+        ? ['approve', 'reject']
+        : [])
+      button(row, action[0].toUpperCase() + action.slice(1), () =>
+        act({ action, id: x.id, seal: x.seal }),
+      )
   }
-  if (!s.items.length) add(el('items'), 'p', 'No payments yet.')
+  if (!s.items.length)
+    add(
+      el('items'),
+      'p',
+      user.role === 'maker'
+        ? 'Submit a request above to track its approval and settlement.'
+        : 'No payments yet. Requests appear here after a maker submits them.',
+    )
   if (s.enabled && s.connected) await showLedger(s, request)
 }
 for (const action of ['login', 'register'])
@@ -224,8 +313,20 @@ el('logout').onclick = async () => {
   location.reload()
 }
 el('refresh').onclick = refresh
-el('submit').onclick = () =>
-  act({ action: 'submit', id: val('key'), payee: val('payee'), amount: val('amount') })
+el('submit').onclick = () => {
+  const input = val('amount').trim()
+  if (!/^(0|[1-9][0-9]{0,2})(?:[.][0-9]{1,2})?$/.test(input))
+    return message('Enter pounds and up to two decimal places, for example 60.00.', true)
+  const [major, minor = ''] = input.split('.')
+  const amount = BigInt(major) * 100n + BigInt(minor.padEnd(2, '0'))
+  if (amount < 1n || amount > 10000n)
+    return message('Enter £0.01 to £100.00 within your remaining limit.', true)
+  if (!/^[a-z0-9-]{1,32}$/.test(val('key')))
+    return message('Use lowercase letters, numbers and hyphens for the payment ID.', true)
+  if (!/^[A-Za-z0-9 -]{1,48}$/.test(val('payee').trim()))
+    return message('Enter a payee reference using letters, numbers, spaces and hyphens.', true)
+  act({ action: 'submit', id: val('key'), payee: val('payee').trim(), amount: amount.toString() })
+}
 el('draft').onclick = () =>
   act({
     action: 'draft',
@@ -242,7 +343,7 @@ function preview() {
       : val('makers') === groups[0] && val('reviewers') === groups[1]
   el('draft').disabled = !ok
   el('preview').textContent = ok
-    ? 'Alice needs the maker group. Bob and Carol each need the reviewer group. All three must pass the connection test.'
+    ? el('preview').dataset.team || ''
     : 'No valid pairing under these ledger grants.'
 }
 el('provider').onchange = () => {
@@ -252,5 +353,45 @@ el('provider').onchange = () => {
   preview()
 }
 el('makers').oninput = el('reviewers').oninput = preview
-preview()
-refresh()
+
+const titles = { admin: 'Administrator', maker: 'Maker', reviewer: 'Reviewer' }
+const descriptions = {
+  admin:
+    'Configure sign-in. A second administrator must activate it. Administrators cannot send or approve payments.',
+  maker: 'Request a payment and track it. You cannot approve your own request.',
+  reviewer: 'Check the payee and amount, then approve or reject using your own passkey.',
+}
+let workspaces = []
+function selectMember() {
+  const w = workspaces[el('tenant').selectedIndex]
+  const m = w.members[el('person').selectedIndex]
+  el('token').value = ''
+  el('invite').textContent = val('tenant') + '/' + m.id
+  el('role').replaceChildren()
+  add(el('role'), 'b', titles[m.role])
+  add(el('role'), 'span', descriptions[m.role])
+  el('login').textContent = 'Sign in as ' + m.name
+}
+function selectWorkspace() {
+  const w = workspaces[el('tenant').selectedIndex]
+  el('person').replaceChildren()
+  for (const m of w.members) el('person').add(new Option(m.name + ' · ' + titles[m.role], m.id))
+  const names = role => w.members.filter(m => m.role === role).map(m => m.name)
+  el('exampleMaker').textContent = names('maker')[0] + ' requests £60.00 from escrow.'
+  el('exampleReview').textContent =
+    names('reviewer').slice(0, 2).join(' and ') + ' each confirm with a passkey.'
+  selectMember()
+}
+el('tenant').onchange = selectWorkspace
+el('person').onchange = selectMember
+async function start() {
+  try {
+    workspaces = (await api('v1/workspaces')).workspaces
+    for (const w of workspaces) el('tenant').add(new Option(w.name + ' · GBP', w.scope.split('/')[0]))
+    selectWorkspace()
+    await refresh()
+  } catch {
+    message('Cannot load the workspace. Check the sandbox and reload.', true)
+  }
+}
+start()

@@ -10,10 +10,7 @@ test('scoped subject and connector require current group, issuer, nonce and clie
     clientSecret: 'fixture',
     connector: 'work',
     people: Object.fromEntries(
-      ['alice', 'bob', 'carol'].map(person => [
-        person,
-        { sub: person, upstream: 'external-' + person },
-      ]),
+      ['alice', 'bob', 'carol'].map(person => [person, { sub: person, upstream: 'external-' + person }]),
     ),
   }
   assert.throws(() => validate({ ...cfg, issuer: 'https://outside.invalid' }))
@@ -35,7 +32,7 @@ test('scoped subject and connector require current group, issuer, nonce and clie
       .setIssuedAt()
       .setExpirationTime('1m')
       .sign(privateKey)
-  await verify(cfg, 'bob', flow.nonce, await sign({}), keys)
+  await verify(cfg, 'bob', flow.nonce, await sign({}), keys, 'finance')
   for (const patch of [
     { iss: 'wrong' },
     { nonce: 'old' },
@@ -44,7 +41,7 @@ test('scoped subject and connector require current group, issuer, nonce and clie
     { sub: 'alice' },
     { federated_claims: { connector_id: 'partner', user_id: 'external-bob' } },
   ]) {
-    await assert.rejects(verify(cfg, 'bob', flow.nonce, await sign(patch), keys))
+    await assert.rejects(verify(cfg, 'bob', flow.nonce, await sign(patch), keys, 'finance'))
   }
 })
 test('conditional version race has one winner and the other cannot spend again', async () => {

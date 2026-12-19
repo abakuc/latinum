@@ -6,7 +6,8 @@ import { generateKeyPair, exportJWK, SignJWT } from 'jose'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { once } from 'node:events'
-import { origin, workforce } from './provider.mjs'
+import { origin } from './provider.mjs'
+const workforce = ['alice', 'bob', 'carol']
 export async function startIssuer(dir) {
   const { privateKey, publicKey } = await generateKeyPair('RS256')
   const issuer = 'http://127.0.0.1:5556'
@@ -27,8 +28,7 @@ export async function startIssuer(dir) {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, issuer),
       q = url.searchParams
-    const send = x =>
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(x))
+    const send = x => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(x))
     const refuse = () => res.writeHead(403).end()
     if (url.pathname === '/keys') return send({ keys: [await exportJWK(publicKey)] })
     if (url.pathname === '/auth') {

@@ -2,6 +2,7 @@ import { gateway } from './ledger.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
 import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { join, resolve } from 'node:path'
 import {
   generateRegistrationOptions,
@@ -9,8 +10,8 @@ import {
   verifyRegistrationResponse,
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server'
-import { origin, random, digest, workforce, begin, finish, validate } from './provider.mjs'
-import { initial, change, view, scopes, people } from './domain.mjs'
+import { origin, random, digest, begin, finish, validate } from './provider.mjs'
+import { initial, change, view, seed, useDirectory } from './domain.mjs'
 
 process.umask(0o077)
 const home = resolve(process.argv[2])
@@ -18,10 +19,6 @@ mkdirSync(home, { recursive: true, mode: 0o700 })
 if (statSync(home).mode & 0o077) throw Error('Use a private directory')
 const configPath = join(home, 'work.json')
 const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath)) : {}
-for (const [scope, entry] of Object.entries(config)) {
-  if (!scopes.includes(scope)) throw Error('unknown tenant')
-  validate(entry)
-}
 const anchor = scope => (config[scope] ? digest(JSON.stringify(config[scope])) : null)
 const database = new DatabaseSync(join(home, 'queue.db'))
 database.exec(`
@@ -29,6 +26,7 @@ database.exec(`
  PRAGMA journal_mode=WAL;
  PRAGMA synchronous=FULL;
  CREATE TABLE IF NOT EXISTS events(scope TEXT,version INTEGER,body TEXT NOT NULL,PRIMARY KEY(scope,version));
+ CREATE TABLE IF NOT EXISTS directory(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY,invitation TEXT,expires INTEGER,credential TEXT UNIQUE,key TEXT,counter INTEGER);
 `)
 const run = (sql, ...values) => database.prepare(sql).run(...values)
@@ -47,26 +45,60 @@ function atomic(fn) {
     throw error
   }
 }
-if (!get('SELECT 1 FROM users LIMIT 1'))
-  atomic(() => {
-    const invitations = {}
-    for (const scope of scopes)
-      for (const person of people) {
-        const name = scope.split('/')[0] + '/' + person,
-          token = random()
-        invitations[name] = token
-        run(
-          'INSERT INTO users(name,invitation,expires) VALUES(?,?,?)',
-          name,
-          digest(token),
-          Date.now() + 86400000,
-        )
-      }
-    writeFileSync(join(home, 'invitations.json'), JSON.stringify(invitations, null, 2), {
-      flag: 'wx',
-      mode: 0o600,
-    })
+const directory = seed(
+  process.env.LATINUM_CONFIG || fileURLToPath(new URL('../config.yml', import.meta.url)),
+)
+const scopes = directory.workspaces.map(w => w.scope)
+const members = scope => directory.workspaces.find(w => w.scope === scope)?.members ?? []
+const member = a => members(a.scope).find(m => m.id === a.person)
+const workforce = scope =>
+  members(scope)
+    .filter(m => m.role !== 'admin')
+    .map(m => m.id)
+for (const [scope, entry] of Object.entries(config)) {
+  check(scopes.includes(scope))
+  validate(entry, workforce(scope))
+}
+const encoded = JSON.stringify(directory)
+atomic(() => {
+  const existing = get('SELECT body FROM directory WHERE id=1')
+  const populated = !!get('SELECT 1 FROM users LIMIT 1')
+  const pinned = existing?.body ?? (populated ? JSON.stringify(seed('--original')) : encoded)
+  if (pinned !== encoded)
+    throw Error(
+      'Team differs from the initial config.yml. Restore the original configuration or run ./latinum with a fresh directory.',
+    )
+  if (!existing) run('INSERT INTO directory VALUES(1,?)', encoded)
+  if (populated || existing) {
+    const expected = directory.workspaces
+      .flatMap(w => w.members.map(m => w.scope.split('/')[0] + '/' + m.id))
+      .sort()
+    const stored = database
+      .prepare('SELECT name FROM users ORDER BY name')
+      .all()
+      .map(x => x.name)
+    check(JSON.stringify(expected) === JSON.stringify(stored))
+    return
+  }
+  const invitations = {}
+  for (const scope of scopes)
+    for (const { id: person } of members(scope)) {
+      const name = scope.split('/')[0] + '/' + person,
+        token = random()
+      invitations[name] = token
+      run(
+        'INSERT INTO users(name,invitation,expires) VALUES(?,?,?)',
+        name,
+        digest(token),
+        Date.now() + 86400000,
+      )
+    }
+  writeFileSync(join(home, 'invitations.json'), JSON.stringify(invitations, null, 2), {
+    flag: 'wx',
+    mode: 0o600,
   })
+})
+useDirectory(directory)
 const rpID = 'localhost'
 const pending = new Map(),
   sessions = new Map(),
@@ -86,7 +118,7 @@ function session(sid) {
   return a
 }
 function connection(a, s) {
-  if (!workforce.includes(a.person) || !s.enabled || s.active.provider !== 'work') return
+  if (!workforce(a.scope).includes(a.person) || !s.enabled || s.active.provider !== 'work') return
   check(s.active.anchor === anchor(s.scope) && a.work === s.active.id && a.workUntil > Date.now())
 }
 function current(a) {
@@ -97,7 +129,7 @@ function current(a) {
 function attest(s, cmd) {
   const d = s.draft
   check(d && d.id === cmd.draft)
-  for (const person of workforce) {
+  for (const person of workforce(s.scope)) {
     const id = { scope: s.scope, person }
     if (d.provider === 'passkey') {
       check(user(id).credential)
@@ -113,7 +145,7 @@ function attest(s, cmd) {
       )
     } else check(tested.get(d.id + '/' + person) > Date.now())
   }
-  return { provider: d.provider, draft: d.id, people: workforce }
+  return { provider: d.provider, draft: d.id, people: workforce(s.scope) }
 }
 async function options(sid, cmd) {
   check(cmd && typeof cmd.action === 'string')
@@ -121,9 +153,9 @@ async function options(sid, cmd) {
     auth = register || cmd.action === 'login'
   let a
   if (auth) {
-    check(typeof cmd.tenant === 'string' && people.includes(cmd.person))
+    check(typeof cmd.tenant === 'string' && typeof cmd.person === 'string')
     const scope = cmd.tenant + '/gbp'
-    check(scopes.includes(scope))
+    check(scopes.includes(scope) && members(scope).some(m => m.id === cmd.person))
     a = { scope, person: cmd.person, generation: load(scope).generation }
   } else {
     a = session(sid)
@@ -282,6 +314,8 @@ createServer(async (req, res) => {
     }
     res.setHeader('Content-Type', 'application/json')
     const send = x => res.end(JSON.stringify(x))
+    if (req.method === 'GET' && path === '/v1/workspaces')
+      return send({ workspaces: directory.workspaces.map(w => ({ ...w, work: !!config[w.scope] })) })
     if (path === '/v1/ledger' && req.method === 'GET') {
       check(!url.search)
       const snapshot = await ledger.read(sid, req.headers.authorization)
@@ -305,16 +339,14 @@ createServer(async (req, res) => {
       )
       const a = session(sid)
       const stateAtCallback = load(a.scope)
-      const target = [stateAtCallback.draft, stateAtCallback.active].find(
-        x => x?.id === flow.target,
-      )
+      const target = [stateAtCallback.draft, stateAtCallback.active].find(x => x?.id === flow.target)
       check(target && target.anchor === anchor(a.scope))
       await finish(
         config[a.scope],
         a.person,
         flow,
         q.get('code'),
-        a.person === 'alice' ? target.makers : target.reviewers,
+        member(a).role === 'maker' ? target.makers : target.reviewers,
       )
       check(session(sid) === a && flow.until > Date.now())
       const s = load(a.scope)
@@ -327,14 +359,14 @@ createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/queue') {
       const a = session(sid),
         s = load(a.scope)
-      const canLink = !!config[a.scope] && workforce.includes(a.person)
+      const canLink = !!config[a.scope] && workforce(a.scope).includes(a.person)
       const work = canLink && s.draft?.provider === 'work'
       if (
-        workforce.includes(a.person) &&
+        workforce(a.scope).includes(a.person) &&
         s.active?.provider === 'work' &&
         !(a.work === s.active.id && a.workUntil > Date.now())
       )
-        return send({ needsLogin: true, work })
+        return send({ needsLogin: true, work, scope: a.scope, person: a.person })
       return send({
         ...current(a),
         work,
@@ -367,7 +399,7 @@ createServer(async (req, res) => {
     const a = session(sid),
       s = load(a.scope),
       target = data.draft ? s.draft : s.active
-    check(target?.provider === 'work' && workforce.includes(a.person))
+    check(target?.provider === 'work' && workforce(a.scope).includes(a.person))
     check(target.anchor === anchor(a.scope))
     const request = begin(config[a.scope], sid, target.id, Date.now())
     flows.set(request.state, request.flow)

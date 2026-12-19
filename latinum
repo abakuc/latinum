@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ -n ${LATINUM_CONFIG:-} ]]; then LATINUM_CONFIG=$(realpath -e "$LATINUM_CONFIG"); export LATINUM_CONFIG; fi
+root=$(cd "$(dirname "$0")" && pwd)
+exec bash "$root/local/connected.sh" "${1:-$HOME/.latinum-sandbox}"

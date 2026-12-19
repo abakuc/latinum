@@ -2,14 +2,28 @@
 
 Use a disposable Linux x86-64 machine with io_uring, a C compiler, Bash, curl, unzip, Go 1.27.4, Node 22.23.3 and Rust 1.85.1 with wasm32-unknown-unknown. Keep at least 2 GiB free for the development replica. Run from the Latinum root.
 
-    bash local/connected.sh
+    ./latinum
 
 The launcher builds the Go sender, terminal and approval comparison, verifies the pinned TigerBeetle archive and starts the browser gateway and a single development replica. Wait for **sandbox ready** and open http://localhost:8791. The default private directory is ~/.latinum-sandbox. Use the same directory on restart. Stop with Ctrl+C. A new directory starts a separate lab. Never reuse an old comparison database or use real account data.
 
+## Who does what?
+
+The [initial directory](../config.yml) defines the synthetic team. The example uses five people with three roles.
+
+| Role | Default people | Responsibility |
+| --- | --- | --- |
+| Administrator | Owner and Deputy | One configures and tests sign-in. Another activates it. Neither can request or approve payments. |
+| Maker | Alice | Requests a payment and can cancel it before release. |
+| Reviewer | Bob and Carol | Independently approve or reject a request. Two approvals are required from £50 of cumulative spend. |
+
+Set the names, IDs and roles in config.yml before first launch. Each workspace needs at least two admins, one maker and two reviewers, with one role per ID and at most 64 people. Use lowercase letters, digits and hyphens for IDs. The two supported ledgers are north/gbp and south/gbp. You can omit a workspace or replace its shared YAML list with a separate team. The public selector contains synthetic names only. Keep passkeys, invitations and provider secrets out of YAML.
+
+The first launch saves this directory in SQLite. Existing pre-seed databases retain their original assignments. A changed seed cannot silently reassign anyone’s credentials, votes or payments. To try another team without touching the existing sandbox, run `LATINUM_CONFIG=other.yml ./latinum ~/.latinum-other`.
+
 ## From invitation to settlement
 
-1. Follow [the local passkey or Work setup](../comparison/README.md) in separate browser profiles. Invitations are in the new private directory. Use North for all five people. Select the local passkey directory unless the operator installed a Work configuration. Owner drafts and tests the mapping. Deputy activates it. Sign in again.
-2. Alice submits operation `one` for `6000` pence with payee reference `supplier`. Every label refers to the same fixed beneficiary. The sandbox starts each tenant with £10,000 in escrow. Bob and Carol independently review the same seal and approve with their own passkeys.
+1. Follow [the local passkey or Work setup](../comparison/README.md) in separate browser profiles. Invitations are in the new private directory. Use North Treasury for all five default people. Open First visit and enter the invitation matching each selected ID before signing in. Select the local passkey directory unless the operator installed a Work configuration. Owner drafts and tests the mapping. Deputy activates it. Sign in again.
+2. Alice submits operation `one` for `60.00` GBP with payee reference `supplier`. Every label refers to the same fixed beneficiary. The sandbox starts each tenant with £10,000 in escrow. Bob and Carol independently review the same seal and approve with their own passkeys.
 3. The final vote releases the instruction. The sender checks the committed votes, charge, seal and rolling limit. It reserves £60 and posts the matched reservation. Refresh to see £9,940 in escrow and £60 received. A release alone cannot confirm settlement. When a snapshot is unavailable, refresh using the same operation ID. Never create a replacement ID to resolve an unknown outcome.
 4. Select **Pair read-only viewer**. Run one of the following and enter the one-use code within 30 seconds. Use a new code for each snapshot. The desktop needs the [separate Zig build](../apps/workstation/README.md).
 

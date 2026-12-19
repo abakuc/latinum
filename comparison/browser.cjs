@@ -58,6 +58,7 @@ async function run() {
   if (connected) {
     const landing = await browser.newPage()
     await landing.goto(address)
+    await landing.locator('#login').waitFor()
     await connected.accessibility(landing)
     await landing.close()
   }
@@ -150,7 +151,7 @@ async function run() {
     assert(await maker.command(one))
     if (t === 'north') assert(await maker.command({ ...one, id: 'two' }))
     await maker.p.reload()
-    await maker.p.waitForSelector('text=supplier')
+    await maker.p.locator('#items strong').filter({ hasText: 'supplier' }).first().waitFor()
     assert(await maker.p.evaluate(() => document.body.scrollWidth <= innerWidth))
   }
   await barrier('waiting')
@@ -164,7 +165,7 @@ async function run() {
     const bob = act(t, 'bob'),
       carol = act(t, 'carol')
     await bob.p.reload()
-    await bob.p.waitForSelector('text=supplier')
+    await bob.p.locator('#items strong').filter({ hasText: 'supplier' }).first().waitFor()
     const list = await bob.p.evaluate(async () => (await fetch('/queue')).json())
     assert.equal(list.notices.length, t === 'north' ? 2 : 1)
     assert.equal(list.scope, t + '/gbp')

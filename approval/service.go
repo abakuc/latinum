@@ -49,7 +49,7 @@ func (s Service[O, G]) Begin(ctx context.Context, token, browser string, r Reque
 	if err != nil {
 		return "", empty, err
 	}
-	if state.Revision != r.Revision || !state.current(r.Actor, time.Now().UnixMilli()) {
+	if state.Revision != r.Revision || !state.current(s.Engine.directory, r.Actor, time.Now().UnixMilli()) {
 		return "", empty, ErrRefused
 	}
 	return s.Identity.BeginStepUp(ctx, token, r.binding(browser))

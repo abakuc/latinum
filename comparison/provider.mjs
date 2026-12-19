@@ -5,20 +5,19 @@ export const random = () => randomBytes(32).toString('base64url')
 export const digest = s => createHash('sha256').update(s).digest('base64url')
 export const origin = 'http://localhost:8791'
 const redirect = origin + '/callback'
-export const workforce = ['alice', 'bob', 'carol']
-const group = who => (who === 'alice' ? 'payments' : 'finance')
 function check(ok) {
   if (!ok) throw Error('provider refused')
 }
 
 // Trust roots are operator files. A tenant cannot supply an endpoint or secret.
 // Local profile deliberately has no outbound identity-provider path.
-export function validate(config) {
+export function validate(config, workforce = Object.keys(config.people)) {
+  check(workforce.length >= 3 && Object.keys(config.people).length === workforce.length)
   check(config.issuer === 'http://127.0.0.1:5556' && config.connector === 'work')
   check(config.clientId && config.clientSecret)
   for (const k of ['sub', 'upstream']) {
     const all = workforce.map(person => config.people[person][k])
-    check(all.every(s => typeof s === 'string' && s.length) && new Set(all).size === 3)
+    check(all.every(s => typeof s === 'string' && s.length) && new Set(all).size === workforce.length)
   }
   return config
 }
@@ -45,7 +44,7 @@ export function begin(config, session, target, now) {
     flow: { session, target, verifier, nonce, until: now + 120000 },
   }
 }
-export async function verify(config, person, nonce, token, keys, expected = group(person)) {
+export async function verify(config, person, nonce, token, keys, expected) {
   validate(config)
   const { payload: p } = await jwtVerify(token, createLocalJWKSet(keys), {
     issuer: config.issuer,
@@ -62,9 +61,9 @@ export async function verify(config, person, nonce, token, keys, expected = grou
       p.sub === who.sub,
   )
   check(
-    p.federated_claims?.connector_id === config.connector &&
-      p.federated_claims.user_id === who.upstream,
+    p.federated_claims?.connector_id === config.connector && p.federated_claims.user_id === who.upstream,
   )
+  check(typeof expected === 'string' && expected.length > 0)
   check(Array.isArray(p.groups) && p.groups.includes(expected))
 }
 export async function finish(config, person, flow, code, expected) {

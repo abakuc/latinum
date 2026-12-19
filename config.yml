@@ -1,0 +1,15 @@
+# Synthetic directory. Edit before first launch, or use a fresh sandbox directory.
+# Each workspace needs two admins, one maker and two reviewers at minimum.
+# Use a separate members list for South to assign a different team.
+workspaces:
+  - scope: north/gbp
+    name: North Treasury
+    members: &team
+      - { id: owner,  name: Owner,  role: admin }
+      - { id: deputy, name: Deputy, role: admin }
+      - { id: alice,  name: Alice,  role: maker }
+      - { id: bob,    name: Bob,    role: reviewer }
+      - { id: carol,  name: Carol,  role: reviewer }
+  - scope: south/gbp
+    name: South Treasury
+    members: *team

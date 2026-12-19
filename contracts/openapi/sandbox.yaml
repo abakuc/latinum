@@ -6,6 +6,11 @@ info:
 servers:
   - url: http://localhost:8791
 paths:
+  /v1/workspaces:
+    get:
+      summary: List public sandbox workspace labels and configured member roles for sign-in
+      responses:
+        '200': { description: Synthetic workspace directory without credentials or invitations }
   /connect:
     post:
       summary: Start the pinned Work OIDC flow for a draft or active connection
@@ -58,7 +63,7 @@ paths:
                       ],
                   }
                 tenant: { enum: [north, south] }
-                person: { enum: [owner, deputy, alice, bob, carol] }
+                person: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
                 provider: { enum: [passkey, work] }
                 makers: { type: string }
                 reviewers: { type: string }

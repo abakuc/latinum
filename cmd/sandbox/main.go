@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/url"
@@ -94,13 +95,24 @@ func run(ctx context.Context, home, bin, wasm string, afterSend func(tb.Transfer
 	if err != nil {
 		return err
 	}
-	engine, err := approval.New(ctx, module)
+	var body string
+	var directory approval.Directory
+	if err = db.QueryRow("SELECT body FROM directory WHERE id=1").Scan(&body); err != nil {
+		return err
+	}
+	if err = json.Unmarshal([]byte(body), &directory); err != nil {
+		return err
+	}
+	engine, err := approval.NewWithDirectory(ctx, module, directory)
 	if err != nil {
 		return err
 	}
 	defer engine.Close(ctx)
 	w := worker{db: db, client: client, engine: engine, afterSend: afterSend}
-	scopes := []string{"north/gbp", "south/gbp"}
+	var scopes []string
+	for _, workspace := range directory.Workspaces {
+		scopes = append(scopes, workspace.Scope)
+	}
 	for _, scope := range scopes {
 		if _, err = client.CreateAccounts(accounts(ledger(scope))); err != nil {
 			return err
