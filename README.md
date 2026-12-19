@@ -6,11 +6,12 @@ A specification-first project for a self-hosted double-entry ledger using TigerB
 
     ./latinum
 
+Use `./latinum --desktop` for the [Linux desktop](apps/desktop/README.md). Both clients share the [ledger workspace](local/workspace.md), including transfer drawers, paginated statements and date filters.
+
 [Try a split, refund and reversal](local/programme.md) or start a disposable RabbitMQ lab with `./latinum --profile aws`, `cloudflare` or `gcp`.
 
 For an existing pence sandbox, [use a separate directory](local/connected.md#currency-ledgers-and-upgrades). Open [localhost:8791](http://localhost:8791) once the ledger is ready. [Configure the team](config.yml) before the first launch or use the [default roles and payment walkthrough](local/connected.md#who-does-what).
 
-![Latinum payment activity and reconciled balances](local/payments.png)
 
 **[Open the Abakuc ledger lab](showcase/README.md)** to explore 34 lessons, a reusable Unimatrix proof and an offline OCAF recovery assessment.
 

@@ -10,12 +10,18 @@ const { once } = require('node:events')
 const { createInterface } = require('node:readline')
 const address = 'http://localhost:8791'
 const dir = fs.mkdtempSync(join(tmpdir(), 'latinum-test-'))
-const scope = t => connected ? (t === 'north' ? 'north/gbp7' : 'south/usd7') : t + '/gbp'
+const scope = t => (connected ? (t === 'north' ? 'north/gbp7' : 'south/usd7') : t + '/gbp')
 let server, browser, issuer
 async function start() {
   server = spawn(process.execPath, ['server.mjs', dir, ...(connected ? ['--connected'] : [])], {
     cwd: __dirname,
-    env: { ...process.env, LATINUM_CONFIG: join(__dirname, connected ? '../config.yml' : '../approval/testdata/original.yml') },
+    env: {
+      ...process.env,
+      LATINUM_CONFIG: join(
+        __dirname,
+        connected ? '../config.yml' : '../approval/testdata/original.yml',
+      ),
+    },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const [ready] = await once(server.stdout, 'data')
@@ -52,7 +58,9 @@ async function connect(actor, person, draft) {
 }
 async function run() {
   if (process.argv.includes('--federated'))
-    issuer = await (await import('./issuer.test-support.mjs')).startIssuer(dir, [scope('north'), scope('south')])
+    issuer = await (
+      await import('./issuer.test-support.mjs')
+    ).startIssuer(dir, [scope('north'), scope('south')])
   await start()
   await connected?.start(dir)
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
@@ -141,7 +149,7 @@ async function run() {
     const one = {
       action: 'submit',
       id: 'one',
-      amount: connected ? (t === 'north' ? '600000000' : '1') : (t === 'north' ? '6000' : '2500'),
+      amount: connected ? (t === 'north' ? '600000000' : '1') : t === 'north' ? '6000' : '2500',
       payee: 'supplier',
     }
     assert.equal(await maker.command(one), null)
@@ -153,7 +161,7 @@ async function run() {
     assert(await maker.command(one))
     if (t === 'north') assert(await maker.command({ ...one, id: 'two' }))
     await maker.p.reload()
-    await maker.p.locator('#items strong').filter({ hasText: 'supplier' }).first().waitFor()
+    await maker.p.locator('.row-link strong').filter({ hasText: 'supplier' }).first().waitFor()
     assert(await maker.p.evaluate(() => document.body.scrollWidth <= innerWidth))
   }
   await barrier('waiting')
@@ -167,7 +175,7 @@ async function run() {
     const bob = act(t, 'bob'),
       carol = act(t, 'carol')
     await bob.p.reload()
-    await bob.p.locator('#items strong').filter({ hasText: 'supplier' }).first().waitFor()
+    await bob.p.locator('.row-link strong').filter({ hasText: 'supplier' }).first().waitFor()
     const list = await bob.p.evaluate(async () => (await fetch('/queue')).json())
     assert.equal(list.notices.length, t === 'north' ? 2 : 1)
     assert.equal(list.scope, scope(t))

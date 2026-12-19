@@ -4,10 +4,10 @@ Run `./latinum` to keep the local approval queue, send journal and TigerBeetle r
 
 ## Try a split and correction
 
-1. Sign in as a payment operator. Under **Named transfers, splits and corrections**, select **Split payment**. Use ID `purchase` and reference `INV-1`. Credit `beneficiary` with 9.80 and `revenue:fees` with 0.20. Preview the debit and credit pairs and required votes. Submit with your passkey.
+1. Sign in as a payment operator. Under **New transfer**, select **Split transfer**. Use ID `purchase` and reference `INV-1`. Credit `beneficiary` with 9.80 and `revenue:fees` with 0.20. Preview the debit and credit pairs and required votes. Submit with your passkey.
 2. Review the posting list in a separate reviewer session and approve. If the rolling total requires two reviewers, sign in as a different reviewer for the second vote. Wait for settlement. Each leg has a reservation and a settlement ID.
 3. Use **Partial refund**, ID `refund-1`, reference `R1`, original `purchase`, debit `beneficiary` and amount 0.0001. Complete review again. This returns 1,000 integer units to escrow.
-4. Use **Reverse outstanding amount**, ID `correction`, reference `R3` and original `purchase`. Preview 9.7999 plus 0.20. Approve and inspect **Trial balance and statements**. The original and both corrections remain visible. The built-in quick payment form uses a fixed beneficiary and has no template to reverse. Use named payments for corrections.
+4. Use **Reverse outstanding amount**, ID `correction`, reference `R3` and original `purchase`. Preview 9.7999 plus 0.20. Approve and inspect **Trial balance** and **Accounts → Statement**. The original and both corrections remain visible. The built-in quick payment form uses a fixed beneficiary and has no template to reverse. Use named payments for corrections.
 5. Open **Transfer evidence** in history. Compare the seal, approvals and per-leg IDs with the versionless evidence route. Local reconciliation has no protected qualification.
 
 ## Configure the books

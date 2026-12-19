@@ -9,6 +9,7 @@ bash comparison/build.sh
 go build -trimpath -o "$tools/sandbox" ./cmd/sandbox
 go build -trimpath -o "$tools/terminal" ./cmd/terminal
 npm ci --prefix comparison --ignore-scripts --no-audit --no-fund
+npm run --prefix comparison build
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 curl -fsSL --retry 3 -o "$tmp/tb.zip" https://github.com/tigerbeetle/tigerbeetle/releases/download/0.18.1/tigerbeetle-x86_64-linux.zip

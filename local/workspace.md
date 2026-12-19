@@ -1,0 +1,14 @@
+# Using the shared workspace
+
+Run the [connected sandbox](connected.md) or [desktop launcher](../apps/desktop/README.md). The launcher builds Elm 0.19.1 with npm. A first build needs network access to download dependencies. All workflows use synthetic funds.
+
+- **Switch workspace** by selecting the organisation and currency in the header. The session ends before the new ledger opens. Sign in with the new ledger's passkey. The operator directory controls membership.
+- **Administrators** open Settings and Identity provider. A different administrator activates the tested mapping. Register an account prepares a chart entry for the operator to add to config.yml on restart. Existing account identities and types remain pinned.
+- **Operations** opens New transfer. Choose a named payment, split, partial refund or reversal. Search the available account list on larger charts. The preview shows every posting and estimates balances using the current snapshot. Edit any input to invalidate the preview. Submit with a passkey. The quick payment template preserves the earlier fixed-beneficiary flow.
+- **Reviewers** start in Approvals. Open a reference to check its seal, postings, votes and expiry. Approve or reject with your own passkey. A release remains unconfirmed until the server reconciles it. Use the same transfer ID to investigate an unknown result.
+- **Accounts** opens counter details, the statement and the evidence digest. Running balances follow the account's normal side in posting order, including entries outside the current filter. The statement displays newest first. Only visible transfer IDs open details.
+- **Tables** filter by search, status where applicable and inclusive UTC calendar dates on dated rows. Choose Today, Last 7 days, Last 30 days or edit either date. Clear resets filters. Select 5, 10, 25 or 50 rows and use Prev and Next. Transfer dates refer to creation, statement dates to ledger posting.
+- **Drawers** keep the underlying list in place. Use the diagonal arrows to resize or the frame for full width. Escape closes the drawer and returns focus. A changed transfer needs confirmation before discard. Drafts are cleared on sign-out. Never enter sensitive data in the synthetic environment.
+- **Policies** simulates a named payment through the current server rules. A simulation cannot submit, vote, activate new rules or bypass a refusal. The rolling limit and approval tiers are compiled policy.
+- **Reconciliation** records a fresh snapshot check and retains its scope, revision, totals, time and digest in the local queue database. An unavailable snapshot produces Unknown. These checks cover the local ledger and journal only. They do not compare external bank statements.
+- **Evidence** displays the transfer seal, settlement and reservation records and any provider receipt digests. Qualification remains separate. Use Pair viewer to authorise a one-time read from the terminal.

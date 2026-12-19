@@ -6,6 +6,42 @@ info:
 servers:
   - url: http://localhost:8791
 paths:
+  /reconciliation:
+    get:
+      summary: List saved snapshot checks for the authenticated ledger
+      security: [{ session: [] }]
+      responses:
+        '200': { description: Scope and checks ordered newest first }
+        '403': { description: Refused }
+    post:
+      summary: Record a fresh comparison with the current reconciled ledger snapshot
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200': { description: Reconciled with a snapshot digest, or Unknown }
+        '403': { description: Refused or stale revision }
+  /simulate:
+    post:
+      summary: Evaluate the active transfer policy without submitting an instruction
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operator, amount, credit]
+              properties:
+                operator: { type: string }
+                amount: { type: string }
+                credit: { type: string }
+      responses:
+        '200': { description: Required independent approvals }
+        '403': { description: Refused }
   /ledgers:
     get:
       summary: Current authorised ledger

@@ -27,6 +27,13 @@ jobs:
       - run: bash build.sh
       - run: cd .. && LATINUM_WASM="$PWD/comparison/decisions.wasm" go test -race ./approval
       - run: npm ci --ignore-scripts --no-fund --no-audit
+      - run: npm run build
+      - name: Build the shared desktop launcher
+        run: |
+          curl -fsSL --retry 3 https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz -o "$RUNNER_TEMP/zig.tar.xz"
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
+          tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/zig-x86_64-linux-0.17.1/zig" build-exe ../apps/desktop/main.zig -lc -O ReleaseSmall -femit-bin="$RUNNER_TEMP/window"
       - run: node --test *.test.mjs
       - name: Exercise WebAuthn across process replacement
         run: |
@@ -40,4 +47,4 @@ jobs:
           bash local/build-connected.sh "$LATINUM_TOOLS"
           LATINUM_WASM="$PWD/comparison/decisions.wasm" go test -count=1 ./cmd/sandbox
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" node comparison/browser.cjs --connected --federated
-          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" node comparison/team.cjs
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" LATINUM_TEST_DESKTOP="$RUNNER_TEMP/window" node comparison/team.cjs

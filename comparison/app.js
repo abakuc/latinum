@@ -6,12 +6,26 @@ function format(w, value) {
   const unit = 10n ** BigInt(w.scale)
   const frac = (n % unit).toString().padStart(w.scale, '0').replace(/0+$/, '').padEnd(2, '0')
   const prefix = w.currency === 'GBP' ? '£' : w.currency + ' '
-  return prefix + n / unit + '.' + frac
+  return prefix + (n / unit).toLocaleString('en-GB') + '.' + frac
 }
 const cash = n => format(active, n)
-const message = (text, bad = false) => {
-  el('status').textContent = text
-  el('status').className = bad ? 'error' : ''
+const drawer = el('drawer'),
+  content = el('content'),
+  actions = el('actions')
+let queue,
+  snapshot,
+  user,
+  workspaceApp,
+  binding,
+  sequence = 0,
+  edition = 0,
+  dirty = false,
+  checks = []
+let opener, refreshTimer
+function message(text, bad = false) {
+  const box = el(drawer.open ? 'feedback' : 'status')
+  box.textContent = text
+  box.className = bad ? 'error' : ''
 }
 function add(parent, tag, text) {
   const x = document.createElement(tag)
@@ -23,33 +37,41 @@ function button(parent, text, fn) {
   add(parent, 'button', text).onclick = fn
 }
 async function api(path, data) {
-  const r = await fetch(
-    '/' + path,
-    data
-      ? {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(data),
-        }
-      : {},
-  )
+  const headers = binding ? { 'X-Latinum-Context': binding } : {}
+  if (data) headers['Content-Type'] = 'application/json'
+  const r = await fetch('/' + path, {
+    headers,
+    method: data ? 'POST' : 'GET',
+    body: data ? JSON.stringify(data) : undefined,
+  })
   if (!r.ok) throw Error('Denied. Check your sign-in, permissions, mapping and remaining limit.')
   return r.json()
 }
 function signOut() {
   sequence++
-  for (const id of ['plan-id', 'reference', 'original', 'units', 'extra']) el(id).value = ''
-  el('programme').open = false
-  clearLedger()
-  for (const id of ['items', 'pending', 'notices']) el(id).replaceChildren()
-  el('identity').textContent = ''
-  for (const id of ['key', 'payee', 'amount', 'filter']) el(id).value = ''
-  el('desk').hidden = true
+  clearTimeout(refreshTimer)
+  closeDrawer()
+  queue = snapshot = workspaceApp = user = binding = active = null
+  checks = []
+
+  el('desk').replaceChildren(document.createElement('div'))
+  el('desk').firstChild.id = 'mount'
+  el('identity').textContent = el('user').textContent = el('status').textContent = ''
+  el('pending').replaceChildren()
+  el('mapping').textContent = el('live').textContent = ''
+  el('provider').value = 'passkey'
+  el('makers').value = 'operations'
+  el('reviewers').value = 'treasury'
+  el('session').hidden = el('desk').hidden = true
   el('entry').hidden = false
+  document.body.classList.remove('authenticated')
 }
 let acting = false
 async function act(cmd) {
   if (acting) return
+  const issued = binding
+  const version = edition
+  if (drawer.open) drawer.querySelector('.drawer-body').inert = true
   acting = true
   document.body.setAttribute('aria-busy', 'true')
   let sent = false
@@ -60,6 +82,8 @@ async function act(cmd) {
     const credential = await (register
       ? SimpleWebAuthnBrowser.startRegistration({ optionsJSON: x.options })
       : SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: x.options }))
+    if (binding !== issued || version !== edition)
+      throw Error('The session or instruction changed. Review it again.')
     sent = true
     const r = await api('finish', { ticket: x.ticket, credential })
     if (register) {
@@ -72,11 +96,9 @@ async function act(cmd) {
       signOut()
       return message('Configuration changed. Sign in again.')
     }
-    await refresh()
-    if (cmd.action === 'submit') {
-      for (const id of ['key', 'payee', 'amount']) el(id).value = ''
-    }
+    closeDrawer()
     message('')
+    await refresh()
   } catch (e) {
     message(
       sent && e instanceof TypeError
@@ -85,6 +107,7 @@ async function act(cmd) {
       true,
     )
   } finally {
+    drawer.querySelector('.drawer-body').inert = false
     acting = false
     document.body.removeAttribute('aria-busy')
   }
@@ -96,200 +119,323 @@ async function connect(draft) {
     message(e.message, true)
   }
 }
-let sequence = 0
-function clearLedger() {
-  invalidate()
-  el('programme').hidden = true
-  for (const id of ['trial', 'target', 'second']) el(id).replaceChildren()
-  for (const id of ['accounts', 'history', 'result', 'code']) el(id).replaceChildren()
-  el('postings').hidden = true
-  el('balances').hidden = true
-  el('proof').hidden = true
-  el('digest').textContent = ''
-  el('funding').textContent = ''
-  el('pair').disabled = true
+const displayName = id => active.members.find(m => m.id === id)?.name ?? id
+const iso = ms => new Date(ms).toISOString().slice(0, 10)
+const stamp = ms => new Date(ms).toISOString().slice(0, 19).replace('T', ' ') + ' UTC'
+const postedTime = p => Number(BigInt(p.timestamp) / 1000000n)
+const row = (key, cells, day = '', status = '', extra = '') => ({
+  key,
+  cells,
+  day,
+  status,
+  search: cells.join(' ') + ' ' + key + ' ' + extra,
+})
+const grid = (name, action, headings, rows, dated = false) => ({
+  name,
+  action,
+  headings,
+  rows,
+  dated,
+})
+const describe = x =>
+  snapshot?.history.some(h => h.operation === x.id)
+    ? 'Settled'
+    : ({
+        open: 'Awaiting review',
+        released: 'Approved · awaiting confirmation',
+        cancelled: 'Cancelled',
+        expired: 'Expired',
+        rejected: 'Rejected',
+        superseded: 'Superseded',
+      }[x.status] ?? x.status)
+const signedCash = n => (n < 0n ? '−' + cash(-n) : cash(n))
+const accountTotal = a =>
+  (BigInt(a.credits) - BigInt(a.debits)) * (a.normal === 'credit' ? 1n : -1n)
+function presentation() {
+  const s = queue,
+    d = snapshot,
+    now = Date.now(),
+    today = iso(now)
+  const items = [...s.items].reverse()
+  const transferGrid = (name, items) =>
+    grid(
+      name,
+      'transfer',
+      ['Reference', 'Created (UTC)', 'Template', 'Requested by', 'Amount', 'Status'],
+      items.map(x =>
+        row(
+          x.id,
+          [
+            x.plan?.reference ?? x.id + ' · ' + x.payee,
+            stamp(x.created).slice(0, 16),
+            x.plan?.template ?? 'Payment',
+            displayName(x.maker),
+            cash(x.amount),
+            describe(x),
+          ],
+          iso(x.created),
+          describe(x),
+          JSON.stringify(x.plan?.metadata ?? {}),
+        ),
+      ),
+      true,
+    )
+  const open = items.filter(x => x.status === 'open')
+  const settled = items.filter(x => describe(x) === 'Settled')
+  const used =
+    cash(s.spent) +
+    ' of ' +
+    cash(s.limit) +
+    ' used · Two reviewers from ' +
+    cash(s.limit / 2) +
+    ' cumulative spend'
+  const grids = [
+    transferGrid('Transfers', items),
+    transferGrid('Approvals', open),
+    transferGrid(
+      'Decisions',
+      items.filter(x => x.status !== 'open'),
+    ),
+    transferGrid('Settled transfers', settled),
+    grid(
+      'Evidence',
+      'evidence',
+      ['Reference', 'Date (UTC)', 'Approvals', 'Status'],
+      items.map(x =>
+        row(
+          x.id,
+          [
+            x.plan?.reference ?? x.id,
+            iso(x.created),
+            x.votes.length + ' of ' + x.required,
+            describe(x),
+          ],
+          iso(x.created),
+          describe(x),
+        ),
+      ),
+      true,
+    ),
+    grid(
+      'Members',
+      '',
+      ['Name', 'Role'],
+      active.members.map(m => row(m.id, [m.name, titles[m.role]])),
+    ),
+    grid(
+      'Policies',
+      '',
+      ['Control', 'Current rule'],
+      [
+        row('limit', ['Exposure', cash(s.limit) + ' per rolling day']),
+        row('floor', [
+          'Review',
+          'One independent reviewer below ' + cash(s.limit / 2) + ', two from that threshold',
+        ]),
+        row('identity', ['Authentication', s.active?.provider ?? 'Inactive']),
+        row('release', ['Release', 'Passkey confirmation and exact instruction seal']),
+      ],
+    ),
+    grid(
+      'Checks',
+      'checkDetail',
+      ['Observed (UTC)', 'Revision', 'Result'],
+      checks.map(x =>
+        row(x.id, [stamp(x.time), String(x.revision), x.status], iso(x.time), x.status),
+      ),
+      true,
+    ),
+  ]
+  if (d) {
+    const accounts = d.accounts.map(a =>
+      row(a.address, [
+        a.address,
+        a.type,
+        cash(a.debits),
+        cash(a.credits),
+        signedCash(accountTotal(a)),
+      ]),
+    )
+    for (const name of ['Accounts', 'Trial balance'])
+      grids.push(
+        grid(name, 'account', ['Account', 'Type', 'Debits', 'Credits', 'Balance'], accounts),
+      )
+    grids.push(
+      grid(
+        'Chart',
+        'account',
+        ['Address', 'Normal side', 'Type', 'Account ID'],
+        [...d.accounts]
+          .sort((a, b) => a.address.localeCompare(b.address))
+          .map(a => row(a.address, [a.address.split(':').join('  /  '), a.normal, a.type, a.id])),
+      ),
+    )
+    grids.push(
+      grid(
+        'Reconciliation',
+        '',
+        ['Check', 'Observation'],
+        [
+          row('revision', ['Ledger revision', String(d.revision)]),
+          row('postings', ['Posted entries', String(d.entries.length)]),
+          row('trial', ['Trial balance', cash(d.debits) + ' each side']),
+          row('accounts', ['Accounts checked', String(d.accounts.length)]),
+          row('delivery', [
+            'CDC delivery',
+            d.provider
+              ? d.provider + ' · ' + Object.keys(d.receipts).length + ' receipts'
+              : 'Unavailable in this profile',
+          ]),
+        ],
+      ),
+    )
+  }
+  return {
+    grids,
+    today,
+    week: iso(now - 6 * 86400000),
+    month: iso(now - 29 * 86400000),
+    start: s.admin ? 'Settings' : user.role === 'reviewer' ? 'Approvals' : 'Overview',
+    role: titles[user.role],
+    label: active.name + ' / ' + active.currency,
+    balance: d ? cash(d.available) : 'Unknown',
+    stamp: d ? stamp(d.asOf) : 'No current snapshot',
+    observation: d ? 'Reconciled · revision ' + d.revision : 'Ledger status unknown',
+    used,
+    waiting: open.length,
+    settled: settled.length,
+    notice: s.notices.filter(n => !n.read).length,
+    admin: s.admin,
+    enabled: s.enabled,
+    maker: user.role === 'maker',
+    connected: s.connected,
+    ready: !!d,
+    trial: d ? 'Debits ' + cash(d.debits) + '  ·  Credits ' + cash(d.credits) : 'Unknown',
+    standalone: false,
+  }
 }
-async function showLedger(s, request, retries = 6) {
-  if (request !== sequence) return
-  el('balances').hidden = false
-  el('result').textContent = 'Checking ledger…'
-  let data
-  try {
-    data = await api('ledger')
-  } catch {}
-  if (request !== sequence) return
-  if (
-    !data ||
-    data.scope !== s.scope ||
-    data.scale !== active.scale ||
-    data.currency !== active.currency ||
-    data.revision !== s.revision
-  ) {
-    if (!data && retries > 0) {
-      el('result').textContent = 'Waiting for ledger confirmation. No payment will be resubmitted.'
-      setTimeout(() => showLedger(s, request, retries - 1), 600)
-      return
-    }
-    el('result').textContent =
-      'Outcome unknown. Reconciliation incomplete. Refresh to look up the original references.'
+function mount(node, flags) {
+  const app = Elm.Workspace.init({ node, flags })
+  const context = binding
+  app.ports.command.subscribe(([action, key]) => {
+    if (context === binding) dispatch(action, key)
+  })
+  return app
+}
+function draw() {
+  const flags = presentation()
+  el('alerts').textContent = 'Inbox · ' + flags.notice
+  if (workspaceApp) workspaceApp.ports.receive.send(flags)
+  else workspaceApp = mount(el('mount'), flags)
+}
+async function refresh(background = false, record = false) {
+  if (background && acting) {
+    refreshTimer = setTimeout(() => refresh(true), 1500)
     return
   }
-  el('result').textContent = 'Reconciled · ' + new Date(data.asOf).toLocaleString('en-GB')
-  el('funding').textContent = 'Funding debit → Escrow credit · ' + cash(data.funding)
-  el('digest').textContent = data.evidence + ' · Funding transfer ' + data.fundingId
-  el('proof').hidden = false
-  for (const [label, value] of [
-    ['Escrow', data.available],
-    ['Beneficiary', data.received],
-  ])
-    add(el('accounts'), 'p', label + ' · ' + cash(value))
-  el('filter').oninput()
-  el('programme').hidden = data.scale !== 7
-  add(el('trial'), 'p', 'Debits ' + cash(data.debits) + ' · Credits ' + cash(data.credits))
-  for (const account of data.accounts) {
-    if (account.normal === 'credit' && account.address !== 'escrow') {
-      for (const id of ['target', 'second'])
-        el(id).add(new Option(account.address, account.address))
-    }
-    const details = add(el('trial'), 'details', '')
-    add(
-      details,
-      'summary',
-      account.address + ' · Dr ' + cash(account.debits) + ' · Cr ' + cash(account.credits),
-    )
-    for (const p of data.entries)
-      if ([p.debit, p.credit].includes(account.address))
-        add(
-          details,
-          'p',
-          (p.transferId ?? 'Funding') + ' · ' + p.debit + ' → ' + p.credit + ' · ' + cash(p.amount),
-        )
-  }
-  el('postings').hidden = !data.history.length
-  for (const row of data.history) {
-    const label = document.getElementById('state-' + row.operation)
-    if (label) {
-      label.textContent = 'Settled'
-      label.className = 'settled'
-    }
-    const box = add(
-      el('history'),
-      'article',
-      row.operation + ' · ' + row.payee + ' · ' + cash(row.amount) + ' · settled',
-    )
-    const proof = add(box, 'details', '')
-    add(proof, 'summary', 'Transfer evidence')
-    const result = add(proof, 'p', '')
-    proof.ontoggle = async () => {
-      if (!proof.open) return
-      try {
-        const e = await api('transfers/' + row.operation + '/evidence')
-        if (request !== sequence || e.transfer.evidence !== data.evidence) throw Error()
-        result.textContent =
-          'Approved by ' +
-          e.approvals.join(', ') +
-          ' · ' +
-          (e.delivery
-            ? e.delivery.provider + ' receipts ' + e.delivery.receipts.length
-            : 'Local only') +
-          ' · Observation ' +
-          e.observation +
-          ' · Seal ' +
-          e.seal
-      } catch {
-        result.textContent = 'Evidence unavailable for this revision. Refresh to check again.'
-      }
-    }
-    for (const p of row.postings) {
-      add(box, 'p', p.debit + ' → ' + p.credit + ' · ' + cash(p.amount))
-      add(box, 'p', 'Reservation ' + p.reservationId)
-      add(box, 'p', 'Settlement ' + p.settlementId)
-    }
-  }
-  el('pair').disabled = false
-}
-el('filter').oninput = () => {
-  for (const item of el('accounts').children)
-    item.hidden = !item.textContent.toLowerCase().includes(val('filter').toLowerCase())
-}
-el('pair').onclick = async () => {
-  const current = sequence
-  try {
-    const { code } = await api('pair', {})
-    if (current !== sequence) return
-    el('code').textContent = code
-    setTimeout(() => {
-      if (el('code').textContent === code) el('code').textContent = ''
-    }, 30000)
-  } catch {
-    signOut()
-  }
-}
-async function refresh() {
-  const request = ++sequence
-  clearLedger()
-  let s
+  const token = ++sequence
+  clearTimeout(refreshTimer)
+  let s, d
   try {
     s = await api('queue')
-    if (request !== sequence) return
   } catch {
-    if (request === sequence) signOut()
+    if (token === sequence) signOut()
     return
   }
-  const workspace = workspaces.find(w => w.scope === s.scope)
-  active = workspace
-  el('currency').textContent = workspace.currency
-  el('meter').max = s.limit
-  el('threshold').textContent =
-    'Two reviewers from ' + cash(s.limit / 2) + ' of cumulative spend. One below.'
-  const user = workspace?.members.find(m => m.id === s.person)
+  if (token !== sequence) return
+  const w = workspaces.find(w => w.scope === s.scope)
+  const context = s.scope + '|' + s.person + '|' + s.generation
+  if (!w || (binding && context !== binding)) {
+    signOut()
+    return
+  }
+  const first = !queue
+  active = w
+  user = w.members.find(x => x.id === s.person)
+  el('session').hidden = el('desk').hidden = false
   el('entry').hidden = true
-  el('desk').hidden = false
-  for (const id of ['items', 'pending', 'notices']) el(id).replaceChildren()
-  el('admin').hidden = !s.admin
-  el('payment').hidden = user?.role !== 'maker' || !s.enabled
-  el('identity').textContent = s.needsLogin
-    ? 'Federated sign-in required'
-    : workspace.name + ' · ' + workspace.currency + ' · ' + user.name + ' · ' + titles[user.role]
-  el('guide').textContent = ''
-  el('queue').hidden = el('budget').hidden = !s.enabled
-  el('inbox').hidden = !(s.work || s.needsLogin || s.notices?.length)
-  el('title').textContent = s.admin
-    ? 'Administration'
-    : user?.role === 'reviewer'
-      ? 'Payment review'
-      : 'Payments'
-  el('limit').textContent = ''
-  el('meter').value = 0
-  if (s.work) button(el('notices'), 'Test Work sign-in for draft', () => connect(true))
+  document.body.classList.add('authenticated')
+  el('identity').textContent = w.name + ' · ' + w.currency
+  el('user').textContent = user.name + ' · ' + titles[user.role]
   if (s.needsLogin) {
-    el('guide').textContent = 'Complete your organisation sign-in to open this ledger.'
-    button(el('notices'), 'Sign in with Work', () => connect(false))
+    closeDrawer()
+    queue = snapshot = workspaceApp = null
+    checks = []
+    el('desk').replaceChildren()
+    button(el('desk'), 'Sign in with Work', () => connect(false))
     return
   }
+  binding = context
+  if (s.enabled && s.connected) {
+    if (first || record) {
+      try {
+        if (record) await api('reconciliation', {})
+        const history = await api('reconciliation')
+        if (token !== sequence) return
+        if (history.scope !== s.scope) throw Error()
+        checks = history.checks
+      } catch {
+        if (token === sequence)
+          message('Reconciliation history unavailable. Check the current revision.', true)
+      }
+    }
+    try {
+      const data = await api('ledger')
+      if (
+        data.scope === s.scope &&
+        data.revision === s.revision &&
+        data.scale === w.scale &&
+        data.currency === w.currency &&
+        data.debits === data.credits &&
+        data.evidence
+      )
+        d = data
+    } catch {}
+  }
+  if (token !== sequence) return
+  if (
+    !first &&
+    drawer.open &&
+    (s.revision !== queue.revision || snapshot?.evidence !== d?.evidence)
+  ) {
+    if (!el('admin').hidden && !dirty) {
+      queue = s
+      admin()
+    } else if (
+      el('admin').hidden &&
+      el('composer').hidden &&
+      el('heading').textContent !== 'Simulate transfer'
+    ) {
+      closeDrawer()
+    }
+    invalidate()
+    message('Ledger changed. Check the latest details before acting.', true)
+    for (const control of actions.querySelectorAll('[data-decision]')) control.disabled = true
+  }
+  queue = s
+  snapshot = d
+  draw()
+  if (first && s.admin && !s.enabled) admin()
+  refreshTimer = setTimeout(() => refresh(true), s.enabled && s.connected && !d ? 1200 : 12000)
+}
+function admin() {
+  const s = queue,
+    workspace = active
+  if (!s.admin) return
+  openDrawer('Identity provider')
+  el('admin').hidden = false
+  el('pending').replaceChildren()
   const displayName = id => workspace.members.find(m => m.id === id)?.name ?? id
   const names = role =>
     workspace.members
       .filter(m => m.role === role)
       .map(m => m.name)
       .join(', ')
-  el('guide').textContent = s.enabled
-    ? {
-        maker:
-          'Enter a payment below. An independent reviewer must approve it before the ledger moves funds.',
-        reviewer:
-          'Check each transfer ID, payee and amount. Confirm your decision with your own passkey.',
-        admin:
-          'You manage sign-in and access. Only payment operators can request payments and only reviewers can approve them.',
-      }[user.role]
-    : s.admin
-      ? 'Activate your team before the first payment. One administrator saves and tests the connection. A different administrator activates it.'
-      : 'Payments are paused. Stay signed in while an administrator tests the connection. Sign in again after activation.'
   if (s.admin) {
     el('settings').open = !s.draft && !s.enabled
     el('provider').options[1].disabled = !workspace.work
     el('settings').hidden = !!s.draft && s.draft.by !== s.person
-    el('preview').dataset.team =
+    el('mapping').dataset.team =
       'Payment operators · ' + names('maker') + '   /   Reviewers · ' + names('reviewer')
     preview()
   }
@@ -336,99 +482,705 @@ async function refresh() {
   }
   if (s.admin && s.enabled)
     button(el('pending'), 'Disable payments', () => act({ action: 'disable' }))
-  el('limit').textContent = cash(s.spent) + ' used of ' + cash(s.limit) + ' in the last 24 hours'
-  el('meter').value = s.spent
-  for (const n of s.notices) {
-    const row = add(el('notices'), 'article', n.id + (n.read ? ' · read' : ' · new'))
-    if (!n.read) button(row, 'Mark read', () => act({ action: 'read', id: n.id }))
+}
+function closeDrawer() {
+  edition++
+  dirty = false
+  drawer.close()
+  content.replaceChildren()
+  actions.replaceChildren()
+  for (const id of ['key', 'reference', 'original', 'payee']) el(id).value = ''
+  for (const id of ['legs', 'tags', 'review']) el(id).replaceChildren()
+  for (const id of ['admin', 'composer', 'discard']) el(id).hidden = true
+  el('feedback').textContent = ''
+  opener?.focus()
+  opener = null
+}
+function dismiss() {
+  if (acting) return
+  if (!dirty) return closeDrawer()
+  el('discard').hidden = false
+  el('keep').focus()
+}
+function openDrawer(title, wide = false) {
+  if (!drawer.open) opener = document.activeElement
+  edition++
+  dirty = false
+  el('feedback').textContent = ''
+  el('discard').hidden = el('composer').hidden = el('admin').hidden = true
+  el('heading').textContent = title
+  el('context').textContent = active.name + ' / ' + active.currency
+  drawer.className = wide ? 'expanded' : ''
+  content.replaceChildren()
+  actions.replaceChildren()
+  drawer.showModal()
+  drawer.querySelector('.drawer-body').scrollTop = 0
+  el('close').focus()
+  syncSize()
+}
+function syncSize() {
+  const wide = drawer.classList.contains('expanded')
+  el('expand').setAttribute('aria-label', wide ? 'Collapse drawer' : 'Expand drawer')
+  el('expand').title = wide ? 'Collapse' : 'Expand'
+  el('expand').textContent = wide ? '⤡' : '⤢'
+  el('full').setAttribute('aria-pressed', String(drawer.classList.contains('full')))
+}
+el('expand').onclick = () => {
+  drawer.classList.remove('full')
+  drawer.classList.toggle('expanded')
+  syncSize()
+}
+el('full').onclick = () => {
+  drawer.classList.toggle('full')
+  syncSize()
+}
+el('close').onclick = dismiss
+drawer.oncancel = e => {
+  e.preventDefault()
+  dismiss()
+}
+el('discard-yes').onclick = closeDrawer
+el('keep').onclick = () => (el('discard').hidden = true)
+drawer.oninput = e => {
+  if (e.target.closest('#composer,#admin,[data-edit]')) dirty = true
+}
+window.addEventListener('beforeunload', e => {
+  if (dirty) {
+    e.preventDefault()
+    e.returnValue = true
   }
-  for (const x of s.items) {
-    const row = add(el('items'), 'article', '')
-    const line = add(row, 'div', '')
-    line.className = 'line'
-    add(line, 'strong', x.id + ' · ' + x.payee)
-    add(line, 'strong', cash(x.amount)).className = 'number'
-    const facts = add(row, 'p', '')
-    const state = add(
-      facts,
-      'b',
-      { open: 'Awaiting review', released: 'Approved · awaiting ledger confirmation' }[x.status] ??
-        x.status,
-    )
-    state.id = 'state-' + x.id
-    facts.append(
-      ' · ' +
-        x.votes.length +
-        ' of ' +
-        x.required +
-        ' approvals · Requested by ' +
-        displayName(x.maker),
-    )
-    if (x.plan) {
-      add(
-        row,
-        'p',
-        x.plan.template +
-          ' · ' +
-          x.plan.reference +
-          (x.plan.original ? ' · original ' + x.plan.original : ''),
-      )
-      for (const p of x.plan.postings)
-        add(row, 'p', p.debit + ' → ' + p.credit + ' · ' + cash(p.amount))
-      for (const [key, value] of Object.entries(x.plan.metadata ?? {}))
-        add(row, 'p', key + ' · ' + value)
+})
+function action(label, fn, primary = false) {
+  const b = add(actions, 'button', label)
+  b.onclick = fn
+  if (primary) b.className = 'primary'
+  return b
+}
+function fact(box, label, value) {
+  const line = add(box, 'div', '')
+  line.className = 'spread fact'
+  add(line, 'span', label)
+  add(line, 'strong', value)
+}
+function copy(box, label, value) {
+  if (!value) return
+  const block = add(box, 'div', '')
+  block.className = 'copy'
+  add(block, 'code', value)
+  button(block, 'Copy ' + label, async () => {
+    try {
+      await navigator.clipboard.writeText(value)
+      message('Copied ' + label)
+    } catch {
+      message('Select the value to copy it manually.', true)
     }
-    if (x.status === 'open')
-      add(row, 'p', 'Review by ' + new Date(x.expires).toLocaleString('en-GB'))
-    const details = add(row, 'details', '')
-    add(details, 'summary', 'Instruction seal')
-    add(details, 'code', x.seal)
-    if (s.admin || x.status !== 'open' || x.votes.includes(s.person)) continue
-    for (const action of s.person === x.maker
+  })
+}
+function account(address) {
+  const a = snapshot?.accounts.find(x => x.address === address)
+  if (!a) return message('Account snapshot unavailable. Refresh to check again.', true)
+  openDrawer(address)
+  const tabs = add(content, 'div', '')
+  tabs.className = 'tabs'
+  const body = add(content, 'div', '')
+  function tab(name, render) {
+    const b = add(tabs, 'button', name)
+    b.onclick = () => {
+      for (const t of tabs.children) t.setAttribute('aria-pressed', String(t === b))
+      body.replaceChildren()
+      render()
+    }
+  }
+  tab('Details', () => {
+    const cols = add(body, 'div', '')
+    cols.className = 'columns'
+    const left = add(cols, 'div', ''),
+      right = add(cols, 'div', '')
+    add(left, 'h3', 'Account details')
+    fact(left, 'Type', a.type)
+    fact(left, 'Normal side', a.normal)
+    fact(left, 'Currency', active.currency)
+    fact(left, 'Scale', active.scale)
+    copy(left, 'account ID', a.id)
+    add(right, 'h3', 'Posted balance')
+    add(right, 'h2', signedCash(accountTotal(a)))
+    fact(right, 'Debits', cash(a.debits))
+    fact(right, 'Credits', cash(a.credits))
+    fact(right, 'Pending debits', cash(a.debitsPending))
+    fact(right, 'Pending credits', cash(a.creditsPending))
+    if (address === 'escrow') fact(right, 'Available', cash(snapshot.available))
+    add(right, 'p', stamp(snapshot.asOf))
+  })
+  tab('Statement', () => {
+    let running = 0n
+    const rows = snapshot.entries
+      .filter(p => p.debit === address || p.credit === address)
+      .map(p => {
+        const debit = p.debit === address
+        running += BigInt(p.amount) * (debit === (a.normal === 'debit') ? 1n : -1n)
+        const ms = postedTime(p)
+        const ref = p.transferId ?? ''
+        const link = queue.items.some(x => x.id === ref) ? ref : ''
+        return row(
+          link,
+          [
+            ref || 'Funding',
+            stamp(ms).slice(0, 16),
+            debit ? p.credit : p.debit,
+            debit ? cash(p.amount) : '—',
+            debit ? '—' : cash(p.amount),
+            signedCash(running),
+          ],
+          iso(ms),
+          '',
+          p.settlementId,
+        )
+      })
+      .reverse()
+    const statement = grid(
+      'Statement',
+      'transfer',
+      ['Transfer', 'Posted (UTC)', 'Other account', 'Debits', 'Credits', 'Running balance'],
+      rows,
+      true,
+    )
+    mount(add(body, 'div', ''), {
+      ...presentation(),
+      grids: [statement],
+      standalone: true,
+      start: 'Statement',
+    })
+  })
+  tab('Evidence', () => {
+    fact(body, 'Revision', snapshot.revision)
+    fact(body, 'Reconciled', stamp(snapshot.asOf))
+    copy(body, 'snapshot digest', snapshot.evidence)
+  })
+  tabs.firstChild.click()
+  if (user.role === 'maker' && queue.enabled && a.normal === 'credit')
+    action(
+      'New transfer →',
+      () => compose('payment', '', address === 'escrow' ? 'beneficiary' : address),
+      true,
+    )
+}
+function postingList(parent, lines) {
+  const table = add(parent, 'table', '')
+  const head = add(add(table, 'thead', ''), 'tr', '')
+  for (const label of ['Debit', 'Credit', 'Amount']) add(head, 'th', label)
+  const body = add(table, 'tbody', '')
+  for (const p of lines) {
+    const tr = add(body, 'tr', '')
+    for (const value of [p.debit, p.credit, cash(p.amount)]) add(tr, 'td', value)
+  }
+}
+function inspect(id, evidence = false) {
+  const x = queue.items.find(item => item.id === id)
+  if (!x) return message('No visible transfer with this reference.', true)
+  const posted = snapshot?.history.find(h => h.operation === id)
+  openDrawer(x.plan?.reference ?? id)
+  const version = edition
+  const cols = add(content, 'div', '')
+  cols.className = 'columns'
+  const left = add(cols, 'div', ''),
+    right = add(cols, 'div', '')
+  add(left, 'h2', cash(x.amount))
+  fact(left, 'Status', describe(x))
+  fact(left, 'Transfer ID', id)
+  fact(left, 'Template', x.plan?.template ?? 'Quick payment')
+  if (!x.plan) fact(left, 'Payee reference', x.payee)
+  if (x.plan?.original)
+    button(left, 'Original · ' + x.plan.original, () => inspect(x.plan.original))
+  for (const [key, value] of Object.entries(x.plan?.metadata ?? {})) fact(left, key, value)
+  add(left, 'h3', 'Approval history')
+  const list = add(left, 'ol', '')
+  list.className = 'timeline'
+  add(list, 'li', 'Requested by ' + displayName(x.maker) + ' · ' + stamp(x.created))
+  for (const voter of x.votes) add(list, 'li', 'Approved by ' + displayName(voter))
+  if (posted) add(list, 'li', 'Settled · ' + stamp(postedTime(posted)))
+  fact(left, 'Approvals', x.votes.length + ' of ' + x.required)
+  if (x.status === 'open') fact(left, 'Review by', stamp(x.expires))
+  add(right, 'h3', 'Postings')
+  postingList(
+    right,
+    x.plan?.postings ?? [{ debit: 'escrow', credit: 'beneficiary', amount: x.amount }],
+  )
+  const records = add(right, 'details', '')
+  add(records, 'summary', 'Ledger records')
+  for (const p of posted?.postings ?? []) {
+    fact(records, p.debit + ' → ' + p.credit, p.amount + ' units')
+    copy(records, 'reservation', p.reservationId)
+    copy(records, 'settlement', p.settlementId)
+    fact(records, 'Ledger / code', p.ledger + ' / ' + p.code)
+    fact(records, 'Debit ID', p.debitId)
+    fact(records, 'Credit ID', p.creditId)
+    fact(records, 'Reservation flags', p.reservationFlags)
+    fact(records, 'Settlement flags', p.settlementFlags)
+    fact(records, 'Timestamp', p.timestamp)
+  }
+  if (!posted) add(records, 'p', 'Settlement unconfirmed.')
+  const proof = add(right, 'details', '')
+  add(proof, 'summary', 'Transfer evidence')
+  copy(proof, 'instruction seal', x.seal)
+  const result = add(proof, 'div', '')
+  proof.ontoggle = async () => {
+    if (!proof.open) return
+    result.textContent = 'Checking…'
+    try {
+      const e = await api('transfers/' + id + '/evidence')
+      if (
+        version !== edition ||
+        e.seal !== x.seal ||
+        e.transfer.revision !== queue.revision ||
+        e.transfer.evidence !== snapshot.evidence
+      )
+        throw Error()
+      result.replaceChildren()
+      fact(result, 'Observation', e.observation)
+      fact(result, 'Delivery', e.delivery?.provider ?? 'Unavailable')
+      copy(result, 'snapshot digest', e.transfer.evidence)
+      for (const receipt of e.delivery?.receipts ?? []) {
+        copy(result, 'reservation receipt', receipt.reservation)
+        copy(result, 'settlement receipt', receipt.settlement)
+      }
+    } catch {
+      result.textContent = 'Evidence unavailable for this revision. Refresh to check again.'
+    }
+  }
+  proof.open = evidence
+  if (x.status === 'open' && !queue.admin && !x.votes.includes(user.id)) {
+    for (const name of x.maker === user.id
       ? ['cancel']
       : user.role === 'reviewer'
-        ? ['approve', 'reject']
-        : [])
-      button(row, action[0].toUpperCase() + action.slice(1), () =>
-        act({ action, id: x.id, seal: x.seal }),
+        ? ['reject', 'approve']
+        : []) {
+      const b = action(
+        name === 'cancel' ? 'Cancel transfer' : name === 'reject' ? 'Reject' : 'Approve',
+        () => act({ action: name, id, seal: x.seal }),
+        name === 'approve',
       )
+      b.dataset.decision = name
+    }
   }
-  if (!s.items.length)
-    add(
-      el('items'),
-      'p',
-      user.role === 'maker'
-        ? 'Submit a request above to track its approval and settlement.'
-        : 'No payments yet. Requests appear here after a payment operator submits them.',
+  if (posted && user.role === 'maker' && x.plan && !x.plan.original) {
+    action('Refund', () => compose('refund', id, x.plan.postings[0].credit))
+    action('Reverse', () => compose('reversal', id))
+  }
+}
+async function loadChecks() {
+  const guard = binding
+  try {
+    const history = await api('reconciliation')
+    if (guard === binding && queue && history.scope === queue.scope) {
+      checks = history.checks
+      draw()
+    }
+  } catch {
+    if (guard === binding) message('Reconciliation history unavailable.', true)
+  }
+}
+function dispatch(cmd, key) {
+  if (!queue || acting) return
+  switch (cmd) {
+    case 'navigate':
+      window.scrollTo(0, 0)
+      if (key === 'Reconciliation') loadChecks()
+      break
+    case 'new':
+      compose()
+      break
+    case 'simulate':
+      simulate()
+      break
+    case 'admin':
+      admin()
+      break
+    case 'chart':
+      chart()
+      break
+    case 'transfer':
+      inspect(key)
+      break
+    case 'evidence':
+      inspect(key, true)
+      break
+    case 'account':
+      account(key)
+      break
+    case 'check':
+      refresh(false, true)
+      break
+    case 'checkDetail': {
+      const check = checks.find(x => x.id === key)
+      if (!check) return
+      openDrawer('Reconciliation check')
+      fact(content, 'Observed', stamp(check.time))
+      fact(content, 'Revision', check.revision)
+      fact(content, 'Status', check.status)
+      if (check.digest) {
+        fact(content, 'Snapshot', stamp(check.asOf))
+        fact(content, 'Accounts', check.accounts)
+        fact(content, 'Posted entries', check.entries)
+        fact(
+          content,
+          'CDC receipts',
+          check.provider ? check.receipts + ' · ' + check.provider : 'Unavailable',
+        )
+        fact(content, 'Posted debits', cash(check.amount))
+        fact(content, 'Posted credits', cash(check.amount))
+        copy(content, 'snapshot digest', check.digest)
+      }
+      break
+    }
+    case 'pair': {
+      openDrawer('Pair read-only viewer')
+      add(
+        content,
+        'p',
+        'Enter this one-use code in your terminal or offline viewer within 30 seconds.',
+      )
+      const code = add(content, 'output', '')
+      code.id = 'code'
+      const version = edition
+      api('pair', {})
+        .then(r => {
+          if (edition === version) {
+            code.textContent = r.code
+            setTimeout(() => (code.textContent = 'Expired'), 30000)
+          }
+        })
+        .catch(() => {
+          if (edition === version) message('Pairing unavailable.', true)
+        })
+      break
+    }
+    case 'inbox': {
+      openDrawer('Inbox')
+      if (queue.work) button(content, 'Test Work sign-in for draft', () => connect(true))
+      if (!queue.notices.length) add(content, 'p', 'No notifications yet.')
+      for (const n of queue.notices) {
+        const line = add(content, 'div', '')
+        line.className = 'spread'
+        button(line, n.id, () => inspect(n.id))
+        if (!n.read) button(line, 'Mark read', () => act({ action: 'read', id: n.id }))
+        else add(line, 'span', 'Read')
+      }
+      break
+    }
+  }
+}
+function field(parent, label, id, options) {
+  const line = add(parent, 'label', label)
+  const input = add(line, options ? 'select' : 'input', '')
+  if (id) input.id = id
+  for (const item of options ?? []) input.add(new Option(item, item))
+  return input
+}
+function chart() {
+  if (!queue.admin) return
+  openDrawer('Register an account')
+  add(
+    content,
+    'p',
+    'Prepare a chart entry for the operator. Add it under accounts in this workspace’s config.yml and restart. No opening balance is assigned.',
+  )
+  const name = field(content, 'Account address', 'address')
+  const kind = field(content, 'Account type', 'kind', [
+    'asset',
+    'liability',
+    'equity',
+    'revenue',
+    'expense',
+  ])
+  const result = add(content, 'div', '')
+  function show() {
+    result.replaceChildren()
+    if (
+      !/^[a-z][a-z0-9-]{0,23}(:[a-z0-9-]{1,24}){1,4}$/.test(name.value) ||
+      name.value.length > 64 ||
+      snapshot?.accounts.some(a => a.address === name.value)
     )
-  if (s.enabled && s.connected) await showLedger(s, request)
+      return add(result, 'p', 'Use a new address such as liabilities:customers:rom.')
+    copy(result, 'chart entry', JSON.stringify(name.value) + ': ' + kind.value)
+  }
+  name.oninput = kind.onchange = show
+  show()
+}
+function units(input) {
+  const [major, minor = ''] = input.split('.')
+  if (!/^(0|[1-9][0-9]{0,2})(?:[.][0-9]{1,7})?$/.test(input) || minor.length > active.scale)
+    throw Error('Enter an amount with up to ' + active.scale + ' decimal places.')
+  const n = BigInt(major + minor.padEnd(active.scale, '0'))
+  if (n <= 0n || n > BigInt(queue.limit))
+    throw Error('Enter a positive amount within the rolling limit.')
+  return n.toString()
+}
+function simulate() {
+  openDrawer('Simulate transfer', true)
+  const cols = add(content, 'div', '')
+  cols.className = 'columns'
+  const form = add(cols, 'div', ''),
+    out = add(cols, 'div', '')
+  add(form, 'h3', 'Active policy')
+  const member = field(
+    form,
+    'Operator',
+    'operator',
+    active.members
+      .filter(
+        m => m.role === 'maker' && (queue.admin || user.role === 'reviewer' || m.id === user.id),
+      )
+      .map(m => m.id),
+  )
+  for (const opt of member.options) opt.textContent = displayName(opt.value)
+  const amount = field(form, 'Amount · ' + active.currency, 'simulation-amount')
+  const destination = field(form, 'Credit account', 'simulation-target', destinations())
+  add(out, 'h3', 'Decision')
+  const result = add(out, 'p', 'No financial instruction will be submitted.')
+  form.oninput = () => {
+    edition++
+    result.textContent = 'Run again to check these values.'
+  }
+  action(
+    'Run simulation',
+    async () => {
+      const version = ++edition
+      try {
+        const response = await api('simulate', {
+          operator: member.value,
+          amount: units(amount.value),
+          credit: destination.value,
+        })
+        if (version === edition)
+          result.textContent =
+            response.required + ' independent approval(s) required. No funds have moved.'
+      } catch (e) {
+        if (version === edition) result.textContent = e.message
+      }
+    },
+    true,
+  )
+}
+const destinations = () =>
+  snapshot?.accounts
+    .filter(a => a.normal === 'credit' && a.address !== 'escrow')
+    .map(a => a.address) ?? ['beneficiary']
+function invalidate() {
+  edition++
+  if (el('composer').hidden) return
+  el('review').textContent =
+    'Preview to verify the exact postings and approval requirement. No funds have moved.'
+  const confirm = el('confirm')
+  if (confirm) {
+    confirm.disabled = true
+    confirm.onclick = null
+  }
+}
+function addLeg(account) {
+  const line = add(el('legs'), 'div', '')
+  line.className = 'leg'
+  const refund = val('template') === 'refund'
+  const select = field(line, refund ? 'Debit account' : 'Credit account', '', destinations())
+  if (account && destinations().includes(account)) select.value = account
+  if (select.options.length > 4 && val('template') !== 'quick') {
+    const picker = field(line, 'Find account', '')
+    picker.type = 'search'
+    picker.placeholder = 'Name or address'
+    line.prepend(picker.parentElement)
+    picker.oninput = () => {
+      const query = picker.value.trim().toLowerCase()
+      for (const opt of select.options) opt.hidden = !opt.value.includes(query)
+      if (select.selectedOptions[0]?.hidden) select.selectedIndex = -1
+      const matches = Array.from(select.options).filter(opt => !opt.hidden)
+      if (matches.length === 1) select.value = matches[0].value
+    }
+  }
+  const input = field(line, 'Amount · ' + active.currency, '')
+  input.inputMode = 'decimal'
+  input.placeholder = '0.00'
+  if (val('template') === 'quick') select.disabled = true
+  if (el('legs').children.length > 1)
+    button(line, 'Remove', () => {
+      line.remove()
+      invalidate()
+      dirty = true
+      el('append').disabled = false
+    })
+  el('append').disabled = el('legs').children.length >= 16
+}
+function setup(account) {
+  invalidate()
+  const t = val('template')
+  const quick = t === 'quick',
+    back = t === 'refund' || t === 'reversal'
+  el('legs').replaceChildren()
+  el('origin-field').hidden = !back
+  el('ref-field').hidden = quick
+  el('payee-field').hidden = !quick
+  el('metadata').hidden = quick
+  el('append').hidden = t !== 'split' && t !== 'refund'
+  el('direction').textContent = back
+    ? 'Credit escrow from the original posting accounts.'
+    : 'Debit account · Escrow'
+  if (t !== 'reversal') addLeg(account)
+  if (t === 'split') addLeg(destinations().find(a => a !== valOrFirst()))
+  el('preview').hidden = quick
+  el('submit').hidden = !quick
+  el('confirm').hidden = quick
+  el('review').hidden = quick
+}
+function valOrFirst() {
+  return el('legs').querySelector('select').value
+}
+function compose(template = 'payment', original = '', account = 'beneficiary') {
+  if (!queue.enabled || user.role !== 'maker') return
+  openDrawer('New transfer', template === 'split')
+  el('composer').hidden = false
+  el('key').value = crypto.randomUUID().replaceAll('-', '')
+  el('original').value = original
+  el('payee').value = el('reference').value = ''
+  el('tags').replaceChildren()
+  el('metadata').open = false
+  for (const opt of el('template').options)
+    opt.disabled = active.scale !== 7 && opt.value !== 'quick'
+  el('template').value = active.scale === 7 ? template : 'quick'
+  action('Cancel', dismiss)
+  action('Preview transfer', previewTransfer).id = 'preview'
+  action('Submit for approval →', null, true).id = 'confirm'
+  action(
+    'Submit with passkey',
+    () => {
+      try {
+        const amount = units(el('legs').querySelector('input').value)
+        if (!/^[A-Za-z0-9 -]{1,48}$/.test(val('payee').trim()))
+          throw Error('Enter a payee reference using letters, numbers, spaces and hyphens.')
+        act({ action: 'submit', id: val('key'), payee: val('payee').trim(), amount })
+      } catch (e) {
+        message(e.message, true)
+      }
+    },
+    true,
+  ).id = 'submit'
+  setup(account)
+  el('template').focus()
+}
+el('composer').oninput = invalidate
+el('template').onchange = () => setup()
+el('append').onclick = () => {
+  if (el('legs').children.length < 16) addLeg()
+  dirty = true
+  invalidate()
+}
+el('tag').onclick = () => {
+  if (el('tags').children.length >= 8) return message('Up to eight fields are available.', true)
+  const line = add(el('tags'), 'div', '')
+  line.className = 'leg'
+  field(line, 'Key', '').maxLength = 64
+  field(line, 'Value', '').maxLength = 64
+  button(line, 'Remove', () => {
+    line.remove()
+    dirty = true
+    invalidate()
+  })
+  dirty = true
+  invalidate()
+}
+async function previewTransfer() {
+  invalidate()
+  const version = edition
+  message('')
+  try {
+    const template = val('template')
+    const request = { template, reference: val('reference') }
+    if (!/^[a-z0-9-]{1,32}$/.test(val('key')))
+      throw Error('Use lowercase letters, numbers and hyphens for the transfer ID.')
+    if (!request.reference) throw Error('Enter a unique reference.')
+    if (['refund', 'reversal'].includes(template)) request.original = val('original')
+    if (template !== 'reversal')
+      request.postings = Array.from(el('legs').children, line => {
+        const account = line.querySelector('select').value,
+          amount = units(line.querySelector('input[inputmode=decimal]').value)
+        return template === 'refund'
+          ? { debit: account, credit: 'escrow', amount }
+          : { debit: 'escrow', credit: account, amount }
+      })
+    const fields = Array.from(el('tags').children, line =>
+      Array.from(line.querySelectorAll('input'), x => x.value),
+    )
+    if (fields.length) {
+      request.metadata = Object.fromEntries(fields)
+      if (Object.keys(request.metadata).length !== fields.length)
+        throw Error('Use distinct metadata keys.')
+    }
+    const command = { transferId: val('key'), request }
+    const p = await api('transfers/preview', command)
+    if (version !== edition || p.plan.scope !== queue.scope) return
+    const box = el('review')
+    drawer.classList.add('expanded')
+    syncSize()
+    requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest' }))
+    box.replaceChildren()
+    fact(box, 'Reference', p.plan.reference)
+    postingList(box, p.plan.postings)
+    fact(box, 'Total', cash(p.plan.amount))
+    if (snapshot) {
+      add(box, 'h3', 'Estimated balances after settlement')
+      for (const account of p.plan.accounts) {
+        const current = snapshot.accounts.find(x => x.id === account.id)
+        let total = accountTotal(current)
+        for (const leg of p.plan.postings) {
+          if (leg.credit === account.address) total += BigInt(leg.amount)
+          if (leg.debit === account.address) total -= BigInt(leg.amount)
+        }
+        fact(box, account.address, signedCash(total))
+      }
+    }
+    fact(box, 'Required approvals', p.required)
+    add(box, 'p', presentation().used)
+    add(box, 'p', 'No funds have moved.')
+    const confirm = el('confirm')
+    confirm.disabled = false
+    confirm.onclick = () => {
+      if (version === edition)
+        act({ action: 'submit', programme: { ...command, previewDigest: p.digest } })
+    }
+  } catch (e) {
+    if (version === edition) message(e.message, true)
+  }
+}
+el('workspace').onclick = () => {
+  openDrawer('Switch workspace')
+  add(content, 'p', 'Switching signs you out. Authenticate again to access the selected ledger.')
+  for (const w of workspaces)
+    button(content, w.name + ' · ' + w.currency, async () => {
+      await api('logout', {})
+      signOut()
+      el('tenant').value = w.identity
+      selectWorkspace()
+      el('person').focus()
+    })
+}
+el('user').onclick = () => {
+  openDrawer(user.name)
+  fact(content, 'Role', titles[user.role])
+  fact(content, 'Workspace', active.name)
+  fact(content, 'Currency', active.currency)
+  fact(content, 'Precision', active.scale)
+  if (queue?.admin) action('Manage access', admin)
+}
+el('alerts').onclick = () => dispatch('inbox')
+el('refresh').onclick = () => refresh()
+el('logout').onclick = async () => {
+  try {
+    await api('logout', {})
+  } finally {
+    signOut()
+    location.reload()
+  }
 }
 for (const action of ['login', 'register'])
   el(action).onclick = () =>
     act({ action, tenant: val('tenant'), person: val('person'), token: val('token') })
-el('logout').onclick = async () => {
-  await api('logout', {})
-  location.reload()
-}
-el('refresh').onclick = refresh
-el('submit').onclick = () => {
-  const input = val('amount')
-  const [major, minor = ''] = input.split('.')
-  if (!/^(0|[1-9][0-9]{0,2})(?:[.][0-9]{1,7})?$/.test(input) || minor.length > active.scale)
-    return message('Enter an amount with up to ' + active.scale + ' decimal places.', true)
-  const amount = BigInt(major + minor.padEnd(active.scale, '0'))
-  const limit = 100n * 10n ** BigInt(active.scale)
-  if (amount < 1n || amount > limit)
-    return message(
-      'Enter ' + cash(1) + ' to ' + cash(limit) + ' within your remaining limit.',
-      true,
-    )
-  if (!/^[a-z0-9-]{1,32}$/.test(val('key')))
-    return message('Use lowercase letters, numbers and hyphens for the transfer ID.', true)
-  if (!/^[A-Za-z0-9 -]{1,48}$/.test(val('payee').trim()))
-    return message('Enter a payee reference using letters, numbers, spaces and hyphens.', true)
-  act({ action: 'submit', id: val('key'), payee: val('payee').trim(), amount: amount.toString() })
-}
 el('draft').onclick = () =>
   act({
     action: 'draft',
@@ -444,8 +1196,8 @@ function preview() {
         ['makers', 'reviewers'].every(k => /^[a-zA-Z0-9._:@-]{1,80}$/.test(val(k)))
       : val('makers') === groups[0] && val('reviewers') === groups[1]
   el('draft').disabled = !ok
-  el('preview').textContent = ok
-    ? el('preview').dataset.team || ''
+  el('mapping').textContent = ok
+    ? el('mapping').dataset.team || ''
     : 'No valid pairing under these ledger grants.'
 }
 el('provider').onchange = () => {
@@ -500,62 +1252,8 @@ async function start() {
     message('Cannot load the workspace. Check the sandbox and reload.', true)
   }
 }
+document.addEventListener('click', e => {
+  if (e.target.matches('td') && !window.getSelection()?.toString())
+    e.target.closest('tr')?.querySelector('.row-link')?.click()
+})
 start()
-
-let previewVersion = 0
-function invalidate() {
-  previewVersion++
-  el('review').replaceChildren()
-  el('confirm').disabled = true
-  el('confirm').onclick = null
-  const t = val('template')
-  el('source').hidden = !['refund', 'reversal'].includes(t)
-  el('primary-leg').hidden = t === 'reversal'
-  el('direction').textContent = t === 'refund' ? 'Debit account' : 'Credit account'
-  el('second-leg').hidden = t !== 'split'
-}
-el('programme').oninput = invalidate
-el('programme').onchange = invalidate
-el('preview').onclick = async () => {
-  invalidate()
-  const version = previewVersion
-  try {
-    const template = val('template')
-    const request = { template, reference: val('reference') }
-    const leg = (account, field) => {
-      const input = val(field)
-      if (!/^(0|[1-9][0-9]{0,2})(?:[.][0-9]{1,7})?$/.test(input)) throw Error()
-      const [major, fraction = ''] = input.split('.')
-      const amount = BigInt(major + fraction.padEnd(7, '0')).toString()
-      return template === 'refund'
-        ? { debit: val(account), credit: 'escrow', amount }
-        : { debit: 'escrow', credit: val(account), amount }
-    }
-    if (['refund', 'reversal'].includes(template)) request.original = val('original')
-    if (template !== 'reversal') request.postings = [leg('target', 'units')]
-    if (template === 'split') request.postings.push(leg('second', 'extra'))
-    const command = { transferId: val('plan-id'), request }
-    const p = await api('transfers/preview', command)
-    if (version !== previewVersion) return
-    add(
-      el('review'),
-      'strong',
-      p.transferId +
-        ' · ' +
-        p.plan.reference +
-        ' · ' +
-        cash(p.plan.amount) +
-        ' · Required approvals ' +
-        p.required,
-    )
-    for (const row of p.plan.postings)
-      add(el('review'), 'p', row.debit + ' → ' + row.credit + ' · ' + cash(row.amount))
-    el('confirm').disabled = false
-    el('confirm').onclick = () =>
-      act({ action: 'submit', programme: { ...command, previewDigest: p.digest } })
-  } catch {
-    if (version === previewVersion)
-      el('review').textContent =
-        'Preview unavailable. Check the ID, unique reference, accounts, precision and remaining limit.'
-  }
-}
