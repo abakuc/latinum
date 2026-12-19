@@ -18,4 +18,10 @@ Run the [synthetic Cedar comparisons](conformance/authority/README.md) to exerci
 
 The lab also includes an offline [provider mapping preview](local/README.md#preview-the-mapping). The disposable stack exercises two Dex instances, Cedar and a durable release before posting.
 
-[Start the approval desk](enterprise/README.md) for tenant-managed provider activation, passkey review, persistent notifications and rolling GBP limits.
+[Run the approval comparison](comparison/README.md) for tenant-managed provider activation, passkey review, persistent notifications and rolling GBP limits.
+
+## Runtime boundaries
+
+The [Go approval package](approval) owns the bounded queue, provider activation and conditional updates. Its service accepts the identity host’s native passkey methods. The host supplies current membership and a transactional store. The shared Cedar policy checks maker and reviewer permissions. [Rust](core/src/approval.rs) computes rolling exposure, quorum and release through Wasm. No web, desktop or terminal dependency is required.
+
+[cmd/demo](cmd/demo) is a disposable integration runner for a fixed synthetic transfer, process recovery and RabbitMQ CDC. It is not an API server. The browser, SQLite and OIDC fixtures under comparison exercise the Go and Wasm implementation with synthetic identities. They are excluded from the headless package.

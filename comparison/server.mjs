@@ -235,7 +235,7 @@ async function complete(sid, packet, res) {
     connection(a, s)
     if (['test', 'activate'].includes(cmd.action) && s.draft?.provider === 'work')
       check(s.draft.anchor === anchor(s.scope))
-    const proof = cmd.action === 'test' ? attest(s, cmd) : { anchor: anchor(s.scope) }
+    const proof = cmd.action === 'test' ? { ...attest(s, cmd), anchor: anchor(s.scope) } : { anchor: anchor(s.scope) }
     const after = change(s, a, cmd, now, proof)
     if (after !== s)
       run('INSERT INTO events VALUES(?,?,?)', s.scope, after.revision, JSON.stringify(after))

@@ -1,6 +1,7 @@
 //! Pure decision boundary. Bits 0..2 hold evidence, bits 3..5 the stage.
 //! Results retain the state in the low byte and signal acceptance with bit 8.
 //! An invalid encoding returns -1. A refusal preserves the entire state.
+mod approval;
 const ACCEPT: i32 = 256;
 
 fn dimensions(model: u32, event: u32) -> Option<(u32, u32)> {

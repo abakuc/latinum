@@ -11,4 +11,4 @@ USER node
 COPY authority/ /app/conformance/authority/
 COPY login.mjs approval.mjs broker.test.mjs directory.json broker.yaml upstream.yaml /app/local/
 RUN node --test local/broker.test.mjs
-COPY enterprise/ /app/enterprise/
+COPY comparison/ /app/comparison/

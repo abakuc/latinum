@@ -17,8 +17,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp local/{compose.yaml,store.ts,object.mjs,package.json,package-lock.json,.dockerignore,Dockerfile} "$work/"
 mkdir "$work/authority"
-mkdir "$work/enterprise"
-cp enterprise/{domain,providers}.mjs "$work/enterprise/"
+mkdir "$work/comparison"
+cp comparison/{domain,providers}.mjs "$work/comparison/"
+go build -trimpath -o "$work/comparison/check" ./comparison/runner
 cp conformance/authority/{fixture.mjs,schema.cedarschema,transfer.cedar} "$work/authority/"
 cp local/{broker.test.mjs,broker.yaml,upstream.yaml,login.mjs,approval.mjs,directory.json} "$work/"
 export COMPOSE_PROJECT_NAME="latinum-${PROFILE}-$(basename "$work" | tr "[:upper:]" "[:lower:]" | tr -dc "a-z0-9")"
@@ -43,6 +44,7 @@ unzip -p "$work/tb.zip" tigerbeetle > "$work/tigerbeetle"
 chmod 755 "$work/tigerbeetle"
 cargo +1.85.1 build --manifest-path core/Cargo.toml --locked --release --target wasm32-unknown-unknown
 cp core/target/wasm32-unknown-unknown/release/latinum_decisions.wasm "$work/decisions.wasm"
+cp "$work/decisions.wasm" "$work/comparison/decisions.wasm"
 LATINUM_WASM="$work/decisions.wasm" go test -count=1 ./cmd/demo
 go build -trimpath -o "$work/demo" ./cmd/demo
 sha256sum "$work"/{demo,tigerbeetle,decisions.wasm}
