@@ -349,6 +349,28 @@ async function run() {
   assert.equal(reversed.postings[0].code, 3)
   await maker.locator('[data-grid=Accounts] .row-link').filter({ hasText: 'escrow' }).click()
   await maker.getByRole('button', { name: 'Statement', exact: true }).click()
+  async function checkIslands(count) {
+    assert.deepEqual(await maker.evaluate(() => {
+      const broker = window.GoHTMXElmBroker
+      broker.mountAll(document)
+      broker.mountAll(document)
+      return [
+        broker.apps.size,
+        document.querySelectorAll('.elm-island').length,
+        document.querySelectorAll('.elm-island[data-props]').length,
+        [...broker.apps.values()].every(x => x.node.isConnected),
+        Object.keys(broker.state).length,
+        broker.lastSSE.size,
+      ]
+    }), [count, count, 0, true, 0, 0])
+  }
+  for (let i = 0; i < 3; i++) {
+    await checkIslands(2)
+    await maker.getByRole('button', { name: 'Details', exact: true }).click()
+    await checkIslands(1)
+    await maker.getByRole('button', { name: 'Statement', exact: true }).click()
+  }
+  await checkIslands(2)
   await maker.click('#expand')
   const grid = maker.locator('[data-grid=Statement]')
   await grid.getByText('Page 1 of 2').waitFor()
@@ -378,6 +400,7 @@ async function run() {
   if (process.env.LATINUM_SHOTS)
     await maker.screenshot({ path: join(process.env.LATINUM_SHOTS, 'statement.png') })
   await maker.keyboard.press('Escape')
+  await checkIslands(1)
   await maker.click('[data-nav=Policies]')
   await maker.getByRole('button', { name: 'Simulate transfer' }).click()
   await maker.fill('#simulation-amount', '1')
@@ -409,6 +432,10 @@ async function run() {
     await new Promise(resolve => setTimeout(resolve, 250))
   }
   assert.equal((await call('/trial-balance')).body.evidence, report.evidence)
+  await maker.click('#workspace')
+  await maker.locator('#drawer').getByRole('button', { name: 'Studio · EUR' }).click()
+  await maker.locator('#person').waitFor()
+  await checkIslands(0)
   await ledger.stop()
   await barrier('closed')
   fs.writeFileSync(

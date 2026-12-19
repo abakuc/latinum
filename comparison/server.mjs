@@ -307,6 +307,7 @@ const assets = new Map([
   ['/', 'index.html'],
   ['/app.js', 'app.js'],
   ['/workspace.js', 'workspace.js'],
+  ['/gohtmxelm-broker.js', 'vendor/gohtmxelm-broker.js'],
   ['/workspace.css', 'workspace.css'],
   ['/style.css', 'style.css'],
   ['/webauthn.js', 'node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js'],

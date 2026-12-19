@@ -54,6 +54,7 @@ function signOut() {
   queue = snapshot = workspaceApp = user = binding = active = null
   checks = []
 
+  unmountWithin(el('desk'))
   el('desk').replaceChildren(document.createElement('div'))
   el('desk').firstChild.id = 'mount'
   el('identity').textContent = el('user').textContent = el('status').textContent = ''
@@ -316,13 +317,48 @@ function presentation() {
     standalone: false,
   }
 }
+// Keep the broker host outside Elm's virtual DOM. Snapshot flags never go
+// through data-props, the shared broker store or its replay mechanism.
+const islands = new Map()
+let islandSerial = 0
+Elm.Latinum = {
+  init({ node }) {
+    const record = islands.get(node)
+    if (!record?.flags) throw Error('Unknown island')
+    const child = add(node, 'div', '')
+    record.app = Elm.Workspace.init({ node: child, flags: record.flags })
+    delete record.flags
+    return record.app
+  },
+}
+function unmountWithin(root) {
+  for (const [node, record] of islands) {
+    if (!root.contains(node)) continue
+    record.app.ports.command.unsubscribe(record.command)
+    window.GoHTMXElmBroker.unmount(node)
+    islands.delete(node)
+  }
+}
 function mount(node, flags) {
-  const app = Elm.Workspace.init({ node, flags })
   const context = binding
-  app.ports.command.subscribe(([action, key]) => {
-    if (context === binding) dispatch(action, key)
-  })
-  return app
+  const record = {
+    flags,
+    command([action, key]) {
+      if (context === binding && node.isConnected && islands.get(node) === record)
+        dispatch(action, key)
+    },
+  }
+  node.classList.add('elm-island')
+  node.dataset.elmModule = 'Latinum'
+  node.dataset.islandId = 'ledger-' + ++islandSerial
+  islands.set(node, record)
+  window.GoHTMXElmBroker.mount(node)
+  if (!record.app) {
+    islands.delete(node)
+    throw Error('Workspace unavailable')
+  }
+  record.app.ports.command.subscribe(record.command)
+  return record.app
 }
 function draw() {
   const flags = presentation()
@@ -363,6 +399,7 @@ async function refresh(background = false, record = false) {
     closeDrawer()
     queue = snapshot = workspaceApp = null
     checks = []
+    unmountWithin(el('desk'))
     el('desk').replaceChildren()
     button(el('desk'), 'Sign in with Work', () => connect(false))
     return
@@ -498,6 +535,7 @@ function closeDrawer() {
   edition++
   dirty = false
   drawer.close()
+  unmountWithin(content)
   content.replaceChildren()
   actions.replaceChildren()
   for (const id of ['key', 'reference', 'original', 'payee']) el(id).value = ''
@@ -523,6 +561,7 @@ function openDrawer(title, wide = false) {
   el('heading').textContent = title
   el('context').textContent = active.name + ' / ' + active.currency
   drawer.className = wide ? 'expanded' : ''
+  unmountWithin(content)
   content.replaceChildren()
   actions.replaceChildren()
   drawer.showModal()
@@ -599,6 +638,7 @@ function account(address) {
     const b = add(tabs, 'button', name)
     b.onclick = () => {
       for (const t of tabs.children) t.setAttribute('aria-pressed', String(t === b))
+      unmountWithin(body)
       body.replaceChildren()
       render()
     }
