@@ -1,6 +1,6 @@
 # Shared browser and desktop components
 
-Latinum consumes the [Abakuc Design System 0.3.0 candidate](https://github.com/abakuc/design-system/tree/824599683d767aed2e6ee5f09d4f273e5d341132/components) through comparison/vendor/design-system. Both windows use the same native dialog controls, Elm grid, date filters, pager, host lifecycle and request guards. The shared surface, Katagami fonts, exact decimal parser and account picker are local. Latinum owns permissions, limits and row actions. No private assets, CDN or package registry credentials are required.
+Latinum consumes the [Abakuc Design System 0.3.0 release](https://github.com/abakuc/design-system/tree/b8dc1ecef4ce13583080815a033d80999a9f4581/components) through comparison/vendor/design-system. Both windows use the same native dialog controls, Elm grid, date filters, pager, host lifecycle and request guards. The shared surface, Katagami fonts, exact decimal parser and account picker are local. Latinum owns permissions, limits and row actions. No private assets, CDN or package registry credentials are required.
 
 The [public broker](https://github.com/nkhine/gohtmxelm/tree/b450b7104017ca36c6768f3e290d9f2c01f37477) owns a stable host around each Elm view. Flags travel in memory. The application keeps financial commands and snapshots out of DOM props, shared broker state and event replay. A closing tab unsubscribes and unregisters its instance. A workspace switch signs out before mounting another ledger.
 
