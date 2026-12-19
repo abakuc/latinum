@@ -46,6 +46,14 @@ func ParseDirectory(data []byte) (Directory, error) {
 	if decoder.Decode(new(any)) != io.EOF {
 		return Directory{}, fmt.Errorf("expected one YAML document")
 	}
+	// Keep existing policy, wire and stored role identifiers stable.
+	for _, w := range d.Workspaces {
+		for i, m := range w.Members {
+			if m.Role == "operations" {
+				w.Members[i].Role = "maker"
+			}
+		}
+	}
 	return d, d.validate()
 }
 func label(s string) bool {
@@ -68,7 +76,7 @@ func (d Directory) validate() error {
 			counts[m.Role]++
 		}
 		if counts["admin"] < 2 || counts["maker"] < 1 || counts["reviewer"] < 2 || len(w.Members) > 64 {
-			return fmt.Errorf("%s needs two admins, one maker and two reviewers, maximum 64 people", w.Scope)
+			return fmt.Errorf("%s needs two admins, one payment operator and two reviewers, maximum 64 people", w.Scope)
 		}
 	}
 	if len(seen) == 0 {
