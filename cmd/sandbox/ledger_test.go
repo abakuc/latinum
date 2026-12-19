@@ -83,7 +83,7 @@ func TestSnapshotGuard(t *testing.T) {
 	}
 	h := ledgerAPI(db)
 	read := func(scope string, want int) {
-		r := httptest.NewRequest("GET", "/v1/ledger", nil)
+		r := httptest.NewRequest("GET", "/ledger", nil)
 		r.Header.Set("X-Revision", "1")
 		r.Header.Set("X-Scope", scope)
 		w := httptest.NewRecorder()

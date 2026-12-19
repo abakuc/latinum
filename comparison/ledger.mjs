@@ -34,7 +34,7 @@ export function gateway(home, session, load, connection) {
         {
           agent: false,
           socketPath: join(home, 'ledger.sock'),
-          path: '/v1/ledger',
+          path: '/ledger',
           headers: { 'X-Scope': actor.scope, 'X-Revision': revision },
           signal: AbortSignal.timeout(3000),
         },

@@ -37,7 +37,7 @@ async function inspect(page, tenant) {
   let snapshot
   for (let i = 0; i < 40; i++) {
     const reply = await page.evaluate(async () => {
-      const response = await fetch('/v1/ledger')
+      const response = await fetch('/ledger')
       return { status: response.status, body: await response.json() }
     })
     if (reply.status === 200) {
@@ -50,6 +50,24 @@ async function inspect(page, tenant) {
   assert(snapshot)
   assert.equal(snapshot.scope, tenant === 'north' ? 'north/gbp7' : 'south/usd7')
   assert.equal(snapshot.history.length, 1)
+  const id = snapshot.history[0].operation
+  const lookup = await page.evaluate(async id => {
+    const list = await (await fetch('/transfers')).json()
+    const transfer = await (await fetch('/transfers/' + id)).json()
+    const missing = (await fetch('/transfers/missing')).status
+    const scoped = (await fetch('/transfers?scope=south')).status
+    return { list, transfer, missing, scoped }
+  }, id)
+  assert.equal(lookup.missing, 404)
+  assert.equal(lookup.scoped, 403)
+  assert.deepEqual(lookup.list.transfers.find(t => t.transferId === id), {
+    ...lookup.transfer, asOf: lookup.list.transfers[0].asOf,
+  })
+  assert.equal(lookup.transfer.scope, snapshot.scope)
+  assert.equal(lookup.transfer.transferId, id)
+  assert.equal(lookup.transfer.status, 'settled')
+  assert.equal(lookup.transfer.settlementId, snapshot.history[0].settlement)
+  assert.equal(lookup.transfer.amount, snapshot.received)
   assert.match(await page.locator('#identity').innerText(), tenant === 'north' ? /Ferenginar Treasury · GBP/ : /Tower of Commerce · USD/)
   assert.equal(snapshot.scale, 7)
   assert.equal(snapshot.currency, tenant === 'north' ? 'GBP' : 'USD')
@@ -86,7 +104,7 @@ async function inspect(page, tenant) {
   assert(first.stdout.includes(snapshot.organisation))
   assert(first.stdout.includes(tenant === 'north' ? 'GBP 60.0000000' : 'USD 0.0000001'))
   assert.notEqual(run().status, 0)
-  assert.equal(await page.evaluate(async () => (await fetch('/v1/ledger?scope=south')).status), 403)
+  assert.equal(await page.evaluate(async () => (await fetch('/ledger?scope=south')).status), 403)
   return snapshot
 }
 async function challenge(dir, act) {
@@ -96,13 +114,15 @@ async function challenge(dir, act) {
   const other = await inspect(south, 'south')
   assert.notEqual(initial.history[0].settlement, other.history[0].settlement)
   await stop()
-  assert.equal(await north.evaluate(async () => (await fetch('/v1/ledger')).status), 503)
+  assert.equal(await north.evaluate(async () => (await fetch('/ledger')).status), 503)
+  assert.equal(await north.evaluate(async () => (await fetch('/transfers')).status), 503)
   await start(dir)
   const recovered = await inspect(north, 'north')
   assert.equal(recovered.evidence, initial.evidence)
   await north.locator('#logout').click()
   await north.locator('#login').waitFor()
-  assert.equal(await north.evaluate(async () => (await fetch('/v1/ledger')).status), 403)
+  assert.equal(await north.evaluate(async () => (await fetch('/ledger')).status), 403)
+  assert.equal(await north.evaluate(async () => (await fetch('/transfers/one')).status), 403)
   console.log(
     'Verified two scoped reservations, settlements, reconciliation, restart and one-use pairing',
   )

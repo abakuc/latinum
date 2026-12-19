@@ -115,7 +115,7 @@ async function run() {
   await maker.click('#refresh')
   await maker.locator('#history article').waitFor()
   assert.match(await maker.locator('#history').innerText(), /EUR 60.0001 · settled/)
-  const snapshot = await maker.evaluate(async () => (await fetch('/v1/ledger')).json())
+  const snapshot = await maker.evaluate(async () => (await fetch('/ledger')).json())
   assert.equal(snapshot.scale, 7)
   assert.equal(snapshot.currency, 'EUR')
   assert.equal(snapshot.history[0].amount, '600001000')

@@ -15,7 +15,7 @@ import (
 // Never bind this handler to TCP. The private directory is the trust boundary.
 func ledgerAPI(db *sql.DB) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/ledger", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /ledger", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		scope := r.Header.Get("X-Scope")
 		version, err := strconv.ParseInt(r.Header.Get("X-Revision"), 10, 64)

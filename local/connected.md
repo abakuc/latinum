@@ -30,6 +30,12 @@ Set IDs and roles in config.yml before first launch. Display names can change on
 
 The first launch saves this directory in SQLite. Existing pre-seed databases retain their original assignments. A changed seed cannot silently reassign anyone’s credentials, votes or payments. To try another team without touching the existing sandbox, run `LATINUM_CONFIG=other.yml ./latinum ~/.latinum-other`.
 
+## Transfer API
+
+The [HTTP contract](../contracts/openapi/sandbox.yaml) uses versionless paths. Update older sandbox clients to use GET `/workspaces`, POST `/pair` and GET `/ledger`. Restart the launcher to rebuild the terminal. Existing transfer IDs remain valid.
+
+With an active browser session, GET `/transfers` lists the transfers you can see. GET `/transfers/one` retrieves the transfer entered as `one` in the walkthrough. A transfer ID is unique within its ledger. The reservation and settlement IDs identify the underlying TigerBeetle records. A 503 means the outcome is unknown. Retry the lookup using the same ID. A 404 means the transfer is absent from your authorised view. Neither response authorises resubmission.
+
 ## From invitation to settlement
 
 1. Follow [the local passkey or Work setup](../comparison/README.md) in separate browser profiles. Invitations are in the new private directory. Use Ferenginar Treasury · GBP for all five default people. Open First visit and enter the invitation matching each selected ID before signing in. Select the local passkey directory unless the operator installed a Work configuration. Zek drafts and tests the mapping. Ishka activates it. Sign in again.
