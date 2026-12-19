@@ -52,7 +52,7 @@ func TestRetryDecision(t *testing.T) {
 	decision := &checkedDecision{}
 	var flow session
 	flow.ctx = ctx
-	flow.decide = decision
+	flow.decide = &decisionHandle{fn: decision}
 	if path := os.Getenv("LATINUM_WASM"); path != "" {
 		rt := wazero.NewRuntime(ctx)
 		defer rt.Close(ctx)

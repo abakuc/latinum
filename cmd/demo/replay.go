@@ -107,8 +107,8 @@ func (r receipts) quarantine(d amqp.Delivery, reason string) string {
 // A refused delivery must preserve the entire Wasm state including evidence bits.
 func (s *session) refused(event uint64) {
 	previous := s.state[1]
-	result := must(s.decide.Call(s.ctx, 1, previous, event, 0))
-	require(len(result) == 1 && result[0] == previous, "expected unchanged delivery refusal")
+	result := s.decide.call(s.ctx, 1, previous, event, 0)
+	require(result == previous, "expected unchanged delivery refusal")
 }
 
 func handleReplay(flow *session, d amqp.Delivery, original event, body, seed []byte) (string, string) {

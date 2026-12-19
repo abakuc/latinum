@@ -87,8 +87,8 @@ func readiness(flow *session, ch *amqp.Channel) {
 		panic("missing binding was not detected")
 	}
 	state := flow.state[2]
-	refused := must(flow.decide.Call(ctx, 2, state, 1, 0))
-	require(len(refused) == 1 && refused[0] == state, "unhealthy launch advanced isolation state")
+	refused := flow.decide.call(ctx, 2, state, 1, 0)
+	require(refused == state, "unhealthy launch advanced isolation state")
 	log.Print("readiness: confirmed unroutable probe, launch refused")
 	check(ch.QueueBind(queue, "", exchange, false, nil))
 	publish()

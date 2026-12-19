@@ -96,7 +96,7 @@ func main() {
 	rt := wazero.NewRuntime(ctx)
 	defer rt.Close(ctx)
 	wasm := must(rt.Instantiate(ctx, must(os.ReadFile("/app/decisions.wasm"))))
-	flow := session{ctx: ctx, decide: wasm.ExportedFunction("decide")}
+	flow := session{ctx: ctx, decide: &decisionHandle{fn: wasm.ExportedFunction("decide")}}
 	require(loopbackOnly(), "refusing non-isolated network")
 	flow.advance(2, 0, 3)
 	id := tb.ToUint128
