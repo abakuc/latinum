@@ -1,0 +1,13 @@
+.{
+    .fingerprint = 0xca97c07f1a25ad00,
+    .name = .latinum_workstation,
+    .version = "0.0.0",
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .gooey = .{
+            .url = "git+https://github.com/duanebester/gooey#53f4815875598bf25d062d93fe0906e42ec1b947",
+            .hash = "gooey-0.7.2-uPBZ7qb6bwBCENalL3xEDar7OE78XGF4hASPmywjLLuU",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src" },
+}
