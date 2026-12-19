@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Latinum synthetic ledger
-  version: 0.1.0
-  description: Local profile. POST requests from the browser require the exact origin and JSON. All transfers use integer GBP pence.
+  version: 0.2.0
+  description: Local profile. POST requests from the browser require the exact origin and JSON. Amounts count integer units. The new ledgers use scale 7. Historical GBP scopes retain scale 2. Never infer scale from a currency alone.
 servers:
   - url: http://localhost:8791
 paths:
@@ -62,7 +62,7 @@ paths:
                         read,
                       ],
                   }
-                tenant: { enum: [north, south] }
+                tenant: { enum: [north, south, north/gbp7, north/eur7, north/usd7, south/gbp7, south/eur7, south/usd7] }
                 person: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
                 provider: { enum: [passkey, work] }
                 makers: { type: string }
@@ -70,7 +70,7 @@ paths:
                 token: { type: string, writeOnly: true }
                 draft: { type: string }
                 id: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
-                amount: { type: string, pattern: '^[1-9][0-9]{0,4}$' }
+                amount: { type: string, pattern: '^([1-9][0-9]{0,8}|1000000000)$' }
                 payee: { type: string, maxLength: 48 }
                 seal: { type: string }
       responses:
@@ -127,9 +127,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [scope, revision, asOf, available, received, evidence, history]
+                required: [scope, currency, scale, funding, fundingId, revision, asOf, available, received, evidence, history]
                 properties:
-                  scope: { enum: [north/gbp, south/gbp] }
+                  scope: { enum: [north/gbp, south/gbp, north/gbp7, north/eur7, north/usd7, south/gbp7, south/eur7, south/usd7] }
+                  currency: { enum: [GBP, EUR, USD] }
+                  scale: { enum: [2, 7] }
+                  funding: { $ref: '#/components/schemas/Decimal' }
+                  fundingId: { $ref: '#/components/schemas/Decimal' }
                   revision: { type: integer }
                   asOf: { type: integer, description: UTC milliseconds }
                   available: { $ref: '#/components/schemas/Decimal' }
@@ -139,11 +143,11 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [operation, payee, pence, reservation, settlement, timestamp]
+                      required: [operation, payee, amount, reservation, settlement, timestamp]
                       properties:
                         operation: { type: string }
                         payee: { type: string }
-                        pence: { $ref: '#/components/schemas/Decimal' }
+                        amount: { $ref: '#/components/schemas/Decimal' }
                         reservation: { $ref: '#/components/schemas/Decimal' }
                         settlement: { $ref: '#/components/schemas/Decimal' }
                         timestamp: { $ref: '#/components/schemas/Decimal' }

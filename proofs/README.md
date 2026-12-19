@@ -21,3 +21,5 @@ See the [exercise map](../specs/tigerlings/README.md), [lesson manifest](tigerli
 ## Reference projections
 
 The component manifest also includes the [reference models](../specs/reference/README.md). Its first three entries are the original required profile. Each extra entry has separate initial values and guard removals. Run the pinned portable proof gate against the full manifest and the protected minimum. Check Reference.lean using Lean 4.34.0 with warnings treated as errors. The hosted arithmetic job also rejects a false return bound.
+
+The LedgerUnits section of Reference.lean checks recovery of whole and fractional components after exact scale-seven encoding, conservation for matched funding and beneficiary transfers, and the bounded approval threshold. Inputs assume a valid padded fraction and matching account entries. Browser parsing, account mappings and engine outcomes need separate implementation comparisons.

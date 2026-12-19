@@ -10,10 +10,12 @@ const { once } = require('node:events')
 const { createInterface } = require('node:readline')
 const address = 'http://localhost:8791'
 const dir = fs.mkdtempSync(join(tmpdir(), 'latinum-test-'))
+const scope = t => connected ? (t === 'north' ? 'north/gbp7' : 'south/usd7') : t + '/gbp'
 let server, browser, issuer
 async function start() {
   server = spawn(process.execPath, ['server.mjs', dir, ...(connected ? ['--connected'] : [])], {
     cwd: __dirname,
+    env: { ...process.env, LATINUM_CONFIG: join(__dirname, connected ? '../config.yml' : '../approval/testdata/original.yml') },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const [ready] = await once(server.stdout, 'data')
@@ -50,7 +52,7 @@ async function connect(actor, person, draft) {
 }
 async function run() {
   if (process.argv.includes('--federated'))
-    issuer = await (await import('./issuer.test-support.mjs')).startIssuer(dir)
+    issuer = await (await import('./issuer.test-support.mjs')).startIssuer(dir, [scope('north'), scope('south')])
   await start()
   await connected?.start(dir)
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
@@ -79,7 +81,7 @@ async function run() {
         },
       })
       await p.goto(address)
-      const who = { tenant, person }
+      const who = { tenant: connected ? scope(tenant) : tenant, person }
       const command = async (body, flags = {}) =>
         p.evaluate(
           async ({ body, flags }) => {
@@ -106,7 +108,7 @@ async function run() {
           { body, flags },
         )
       const key = tenant + '/' + person
-      const token = invites[key]
+      const token = invites[who.tenant + '/' + person]
       assert(token)
       assert(await command({ ...who, action: 'register', token }))
       assert.equal(await command({ ...who, action: 'register', token }), null)
@@ -139,7 +141,7 @@ async function run() {
     const one = {
       action: 'submit',
       id: 'one',
-      amount: t === 'north' ? '6000' : '2500',
+      amount: connected ? (t === 'north' ? '600000000' : '1') : (t === 'north' ? '6000' : '2500'),
       payee: 'supplier',
     }
     assert.equal(await maker.command(one), null)
@@ -168,7 +170,7 @@ async function run() {
     await bob.p.locator('#items strong').filter({ hasText: 'supplier' }).first().waitFor()
     const list = await bob.p.evaluate(async () => (await fetch('/queue')).json())
     assert.equal(list.notices.length, t === 'north' ? 2 : 1)
-    assert.equal(list.scope, t + '/gbp')
+    assert.equal(list.scope, scope(t))
     const cmds = list.items.map(({ id, seal }) => ({ id, seal, action: 'approve' }))
     assert(await bob.command({ action: 'read', id: 'one' }))
     assert.equal(await bob.command({ ...cmds[0], seal: 'changed' }), null)

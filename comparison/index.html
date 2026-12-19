@@ -20,7 +20,7 @@
       <p id="status" role="status"></p>
       <div id="entry" hidden>
         <div class="journey">
-          <div class="eyebrow">Payments &nbsp; / &nbsp; GBP</div>
+          <div class="eyebrow">Payments &nbsp; / &nbsp; <span id="exampleCode"></span></div>
           <h1>Make a payment.<br />Verify it on the ledger.</h1>
           <p class="intro">
             Move test funds from escrow to a supplier. Follow the same payment from the first request to
@@ -29,7 +29,7 @@
           <section class="example">
             <div class="line">
               <h2>Example payment</h2>
-              <strong class="number">£60.00</strong>
+              <strong class="number" id="exampleValue"></strong>
             </div>
             <div class="route">
               <span>Escrow</span><span class="arrow" aria-hidden="true"></span><span>Beneficiary</span>
@@ -77,7 +77,7 @@
                 <label>Payment ID<input id="key" placeholder="invoice-1042" maxlength="32" /></label>
                 <label>Payee reference<input id="payee" placeholder="Supplier" maxlength="48" /></label>
                 <label
-                  >Amount (GBP)<input id="amount" placeholder="60.00" inputmode="decimal" maxlength="6"
+                  >Amount (<span id="currency"></span>)<input id="amount" placeholder="60.00" inputmode="decimal"
                 /></label>
               </div>
               <button class="primary" id="submit">Submit with passkey</button>
@@ -122,6 +122,7 @@
                 >Filter accounts<input id="filter" type="search" placeholder="Search by name"
               /></label>
               <div id="accounts"></div>
+              <p id="funding"></p>
               <p role="status" id="result"></p>
               <details id="proof" hidden>
                 <summary>Reconciliation digest</summary>
@@ -134,13 +135,13 @@
               <h2>Rolling limit</h2>
               <p id="limit"></p>
               <progress aria-label="Rolling spending limit" id="meter" max="10000"></progress>
-              <p>One reviewer below £50 of cumulative spend. Two at £50 or more.</p>
+              <p><span id="threshold"></span></p>
             </section>
           </aside>
         </div>
       </div>
       <footer>
-        <span>ABAKUC &nbsp; / &nbsp; LATINUM</span><span>Synthetic GBP only · No external payments</span>
+        <span>ABAKUC &nbsp; / &nbsp; LATINUM</span><span>Synthetic funds only · No external payments</span>
       </footer>
     </main>
     <script src="/webauthn.js"></script>

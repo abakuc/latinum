@@ -1,11 +1,15 @@
 package approval
 
-import "context"
+import (
+	"context"
+
+	"github.com/abakuc/latinum/internal/asset"
+)
 
 // Released verifies the immutable release records, including the historical
 // exposure at each vote. A later generation cannot undo a committed release.
 func (e *Engine) Released(ctx context.Context, s State) ([]Item, error) {
-	if !validScope(s.Scope) || len(s.Outbox) != len(s.Charges) || s.Limit != 10000 {
+	if !validScope(s.Scope) || len(s.Outbox) != len(s.Charges) || s.Limit != asset.Limit(s.Scope) {
 		return nil, ErrRefused
 	}
 	rows := map[string]Item{}
@@ -31,7 +35,7 @@ func (e *Engine) Released(ctx context.Context, s State) ([]Item, error) {
 		}
 		prior := s
 		prior.Charges = s.Charges[:i]
-		if e.decision(ctx, "quorum", uint64(e.spent(ctx, prior, c.At)), uint64(x.Amount), uint64(x.Required), uint64(len(x.Votes))) != 1 {
+		if e.decision(ctx, s.Scope, "quorum", uint64(e.spent(ctx, prior, c.At)), uint64(x.Amount), uint64(x.Required), uint64(len(x.Votes))) != 1 {
 			return nil, ErrRefused
 		}
 		out = append(out, x)

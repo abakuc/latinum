@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 if [[ $# -gt 0 ]]; then set -- "$(realpath -m "$1")"; fi
 cd "$(dirname "$0")/.."
-home=${1:-"$HOME/.latinum-sandbox"}
+home=${1:-"$HOME/.latinum-scale7"}
 mkdir -p "$home"
 home=$(realpath "$home")
 [[ $(stat -c %u:%a "$home") == "$(id -u):700" ]] || { echo 'Use a private directory with mode 0700' >&2; exit 2; }

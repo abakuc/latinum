@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { once } from 'node:events'
 import { origin } from './provider.mjs'
 const workforce = ['alice', 'bob', 'carol']
-export async function startIssuer(dir) {
+export async function startIssuer(dir, scopes) {
   const { privateKey, publicKey } = await generateKeyPair('RS256')
   const issuer = 'http://127.0.0.1:5556'
   const token = () => randomBytes(32).toString('hex')
@@ -19,7 +19,7 @@ export async function startIssuer(dir) {
     connector: 'work',
     people: Object.fromEntries(workforce.map(p => [p, { sub: token(), upstream: token() }])),
   }
-  writeFileSync(join(dir, 'work.json'), JSON.stringify({ 'north/gbp': cfg, 'south/gbp': cfg }), {
+  writeFileSync(join(dir, 'work.json'), JSON.stringify(Object.fromEntries(scopes.map(scope => [scope, cfg]))), {
     mode: 0o600,
   })
   let actor

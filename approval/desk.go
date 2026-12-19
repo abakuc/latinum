@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/abakuc/latinum/internal/asset"
 )
 
 var ErrRefused = errors.New("refused")
@@ -99,17 +101,17 @@ type State struct {
 	Event      *Event      `json:"event,omitempty"`
 }
 
-func validScope(scope string) bool { return scope == "north/gbp" || scope == "south/gbp" }
+func validScope(scope string) bool { return asset.For(scope).ID != 0 }
 func Initial(scope string) (State, error) {
 	if !validScope(scope) {
 		return State{}, ErrRefused
 	}
-	return State{Scope: scope, Limit: 10000, Items: []Item{}, Notices: []Notice{}, Charges: []Charge{}, Outbox: []Intent{}}, nil
+	return State{Scope: scope, Limit: asset.Limit(scope), Items: []Item{}, Notices: []Notice{}, Charges: []Charge{}, Outbox: []Intent{}}, nil
 }
 func (s State) current(d Directory, a Actor, now int64) bool {
 	return validScope(s.Scope) && s.Scope == a.Scope && s.Generation == a.Generation && s.Generation >= 0 &&
 		d.role(s.Scope, a.Person) != "" && s.Clock >= 0 && now >= s.Clock && now <= 9007199254740991-900000 &&
-		s.Limit == 10000 && s.Enabled == (s.Active != nil) && (!s.Enabled || s.Active.valid() && s.Active.Tested)
+		s.Limit == asset.Limit(s.Scope) && s.Enabled == (s.Active != nil) && (!s.Enabled || s.Active.valid() && s.Active.Tested)
 }
 func (e *Engine) View(ctx context.Context, s State, a Actor, now int64) (map[string]any, error) {
 	if !s.current(e.directory, a, now) {
@@ -146,7 +148,7 @@ func (e *Engine) View(ctx context.Context, s State, a Actor, now int64) (map[str
 var group = regexp.MustCompile("^[a-zA-Z0-9._:@-]{1,80}$")
 var identifier = regexp.MustCompile("^[a-z0-9-]{1,32}$")
 var payee = regexp.MustCompile("^[A-Za-z0-9 -]{1,48}$")
-var amount = regexp.MustCompile("^[1-9][0-9]{0,4}$")
+var amount = regexp.MustCompile("^[1-9][0-9]{0,9}$")
 
 func (c Config) valid() bool {
 	switch c.Provider {
@@ -280,7 +282,7 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 			}
 			return before, nil
 		}
-		required := e.decision(ctx, "quorum", uint64(e.spent(ctx, s, now)), uint64(n), 0, 0)
+		required := e.decision(ctx, s.Scope, "quorum", uint64(e.spent(ctx, s, now)), uint64(n), 0, 0)
 		if required != 1 && required != 2 {
 			return State{}, ErrRefused
 		}
@@ -317,7 +319,7 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 				return State{}, ErrRefused
 			}
 		}
-		switch e.decision(ctx, "quorum", uint64(e.spent(ctx, s, now)), uint64(item.Amount), uint64(item.Required), uint64(len(item.Votes))) {
+		switch e.decision(ctx, s.Scope, "quorum", uint64(e.spent(ctx, s, now)), uint64(item.Amount), uint64(item.Required), uint64(len(item.Votes))) {
 		case 0:
 		case 1:
 			item.Status = "released"

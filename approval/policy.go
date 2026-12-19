@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/abakuc/latinum/conformance/authority"
+	"github.com/abakuc/latinum/internal/asset"
 	cedar "github.com/cedar-policy/cedar-go"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
@@ -39,7 +40,7 @@ func NewWithDirectory(ctx context.Context, wasm []byte, d Directory) (*Engine, e
 		r.Close(ctx)
 		return nil, err
 	}
-	if m.ExportedFunction("quorum") == nil || m.ExportedFunction("exposure") == nil {
+	if m.ExportedFunction("quorum") == nil || m.ExportedFunction("exposure") == nil || m.ExportedFunction("quorum7") == nil || m.ExportedFunction("exposure7") == nil {
 		r.Close(ctx)
 		return nil, ErrRefused
 	}
@@ -47,7 +48,14 @@ func NewWithDirectory(ctx context.Context, wasm []byte, d Directory) (*Engine, e
 }
 func (e *Engine) Close(ctx context.Context) error { return e.runtime.Close(ctx) }
 
-func (e *Engine) decision(ctx context.Context, fn string, args ...uint64) int32 {
+func (e *Engine) decision(ctx context.Context, scope, fn string, args ...uint64) int32 {
+	switch asset.For(scope).Scale {
+	case 7:
+		fn += "7"
+	case 2:
+	default:
+		return -1
+	}
 	out, err := e.module.ExportedFunction(fn).Call(ctx, args...)
 	if err != nil || len(out) != 1 {
 		return -1
@@ -58,7 +66,7 @@ func (e *Engine) decision(ctx context.Context, fn string, args ...uint64) int32 
 func (e *Engine) spent(ctx context.Context, s State, now int64) int32 {
 	var total int32
 	for _, c := range s.Charges {
-		total = e.decision(ctx, "exposure", uint64(total), uint64(c.Amount), uint64(c.At), uint64(now))
+		total = e.decision(ctx, s.Scope, "exposure", uint64(total), uint64(c.Amount), uint64(c.At), uint64(now))
 		if total < 0 {
 			return -1
 		}

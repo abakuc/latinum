@@ -48,6 +48,8 @@ function atomic(fn) {
 const directory = seed(
   process.env.LATINUM_CONFIG || fileURLToPath(new URL('../config.yml', import.meta.url)),
 )
+// Legacy invitation keys carried only the tenant. New keys bind the full ledger.
+const identityScope = scope => scope.replace(/\/gbp$/, '')
 const scopes = directory.workspaces.map(w => w.scope)
 const members = scope => directory.workspaces.find(w => w.scope === scope)?.members ?? []
 const member = a => members(a.scope).find(m => m.id === a.person)
@@ -78,7 +80,7 @@ atomic(() => {
   else if (pinned !== encoded) run('UPDATE directory SET body=? WHERE id=1', encoded)
   if (populated || existing) {
     const expected = directory.workspaces
-      .flatMap(w => w.members.map(m => w.scope.split('/')[0] + '/' + m.id))
+      .flatMap(w => w.members.map(m => identityScope(w.scope) + '/' + m.id))
       .sort()
     const stored = database
       .prepare('SELECT name FROM users ORDER BY name')
@@ -90,7 +92,7 @@ atomic(() => {
   const invitations = {}
   for (const scope of scopes)
     for (const { id: person } of members(scope)) {
-      const name = scope.split('/')[0] + '/' + person,
+      const name = identityScope(scope) + '/' + person,
         token = random()
       invitations[name] = token
       run(
@@ -111,7 +113,7 @@ const pending = new Map(),
   sessions = new Map(),
   flows = new Map(),
   tested = new Map()
-const nameOf = a => a.scope.split('/')[0] + '/' + a.person
+const nameOf = a => identityScope(a.scope) + '/' + a.person
 function user(a) {
   return get('SELECT * FROM users WHERE name=?', nameOf(a))
 }
@@ -161,7 +163,7 @@ async function options(sid, cmd) {
   let a
   if (auth) {
     check(typeof cmd.tenant === 'string' && typeof cmd.person === 'string')
-    const scope = cmd.tenant + '/gbp'
+    const scope = scopes.find(value => identityScope(value) === cmd.tenant)
     check(scopes.includes(scope) && members(scope).some(m => m.id === cmd.person))
     a = { scope, person: cmd.person, generation: load(scope).generation }
   } else {
@@ -322,7 +324,7 @@ createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json')
     const send = x => res.end(JSON.stringify(x))
     if (req.method === 'GET' && path === '/v1/workspaces')
-      return send({ workspaces: directory.workspaces.map(w => ({ ...w, work: !!config[w.scope] })) })
+      return send({ workspaces: directory.workspaces.map(w => ({ ...w, identity: identityScope(w.scope), currency: w.scope.split('/')[1].slice(0,3).toUpperCase(), scale: w.scope.endsWith('7') ? 7 : 2, work: !!config[w.scope] })) })
     if (path === '/v1/ledger' && req.method === 'GET') {
       check(!url.search)
       const snapshot = await ledger.read(sid, req.headers.authorization)
