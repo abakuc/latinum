@@ -6,7 +6,7 @@ ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY store.ts object.mjs demo decisions.wasm tigerbeetle ./
+COPY store.ts object.mjs demo sandbox decisions.wasm tigerbeetle ./
 USER node
 COPY authority/ /app/conformance/authority/
 COPY login.mjs approval.mjs broker.test.mjs directory.json broker.yaml upstream.yaml /app/local/

@@ -42,7 +42,9 @@ func main() {
 		Now       int64
 		Proof     approval.Evidence
 	}
-	if json.NewDecoder(os.Stdin).Decode(&in) != nil {
+	decoder := json.NewDecoder(os.Stdin)
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&in) != nil {
 		os.Exit(2)
 	}
 	ctx := context.Background()
@@ -64,6 +66,8 @@ func main() {
 	switch in.Op {
 	case "initial":
 		result, err = approval.Initial(in.Scope)
+	case "preview":
+		result, err = engine.Preview(ctx, in.State, in.Actor, in.Command, in.Now)
 	case "view":
 		result, err = engine.View(ctx, in.State, in.Actor, in.Now)
 	case "change":

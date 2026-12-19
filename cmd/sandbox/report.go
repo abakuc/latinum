@@ -1,0 +1,148 @@
+package main
+
+import (
+	"context"
+	"strconv"
+	"time"
+
+	"github.com/abakuc/latinum/approval"
+	"github.com/abakuc/latinum/internal/asset"
+	"github.com/abakuc/latinum/internal/book"
+	"github.com/abakuc/latinum/internal/settle"
+	tb "github.com/tigerbeetle/tigerbeetle-go"
+)
+
+type balance struct {
+	book.Account
+	Debits  string `json:"debits"`
+	Credits string `json:"credits"`
+}
+type entry struct {
+	book.Posting
+	TransferID  string `json:"transferId,omitempty"`
+	Reservation string `json:"reservationId,omitempty"`
+	Settlement  string `json:"settlementId"`
+	Timestamp   string `json:"timestamp"`
+}
+
+func chart(scope string, extra book.Chart) ([]book.Account, []tb.Account, error) {
+	names, err := book.Accounts(scope, extra)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows := accounts(ledger(scope))
+	for _, a := range names[3:] {
+		n, _ := strconv.ParseUint(a.ID, 10, 64)
+		rows = append(rows, tb.Account{ID: id(n), Ledger: ledger(scope), Code: 1, Flags: tb.AccountFlags{DebitsMustNotExceedCredits: a.Normal == "credit", CreditsMustNotExceedDebits: a.Normal == "debit"}.ToUint16()})
+	}
+	return names, rows, nil
+}
+
+func decimal(v uint64) string { return strconv.FormatUint(v, 10) }
+
+func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, error) {
+	result := snapshot{Scope: s.Scope, Revision: s.Revision, History: []record{}}
+	released, err := w.engine.Released(ctx, s)
+	if err != nil {
+		return result, err
+	}
+	names, a, err := chart(s.Scope, w.directory.Chart(s.Scope))
+	if err != nil {
+		return result, err
+	}
+	unit := asset.For(s.Scope)
+	result.Currency, result.Scale = unit.Currency, unit.Scale
+	funding := uint64(unit.Units) * 10000
+	seed := tb.Transfer{ID: key(s.Scope, "opening", "seed"), DebitAccountID: a[0].ID, CreditAccountID: a[1].ID, Amount: id(funding), Ledger: unit.ID, Code: 1}
+	seed, err = w.ensure(seed)
+	if err != nil {
+		return result, err
+	}
+	result.FundingID = seed.ID.BigInt().String()
+	result.Entries = []entry{{Posting: book.Posting{Debit: "funding", Credit: "escrow", Amount: decimal(funding)}, Settlement: result.FundingID, Timestamp: decimal(seed.Timestamp)}}
+	for _, x := range released {
+		if err = ctx.Err(); err != nil {
+			return result, err
+		}
+		hold, post := fields(s.Scope, x)
+		holds, posts := []tb.Transfer{hold}, []tb.Transfer{post}
+		amount := strconv.Itoa(int(x.Amount))
+		legs := []book.Posting{{Debit: "escrow", Credit: "beneficiary", Amount: amount}}
+		if x.Plan != nil {
+			holds, posts = settle.Batches(*x.Plan, x.ID, x.Seal)
+			legs = x.Plan.Postings
+		}
+		if _, err = w.batch(holds); err != nil {
+			return result, err
+		}
+		settled, err := w.batch(posts)
+		if err != nil {
+			return result, err
+		}
+		lines := make([]entry, len(legs))
+		for i, p := range legs {
+			lines[i] = entry{p, x.ID, holds[i].ID.BigInt().String(), settled[i].ID.BigInt().String(), decimal(settled[i].Timestamp)}
+		}
+		result.Entries = append(result.Entries, lines...)
+		result.History = append(result.History, record{Operation: x.ID, Payee: x.Payee, Amount: amount, Reservation: lines[0].Reservation, Settlement: lines[0].Settlement, Timestamp: lines[len(lines)-1].Timestamp, Legs: lines})
+	}
+	debits, credits := map[string]uint64{}, map[string]uint64{}
+	for _, p := range result.Entries {
+		n := uint64(book.Number(p.Amount))
+		if p.TransferID == "" {
+			n = funding
+		}
+		if n == 0 || ^uint64(0)-debits[p.Debit] < n || ^uint64(0)-credits[p.Credit] < n {
+			return result, mismatch
+		}
+		debits[p.Debit] += n
+		credits[p.Credit] += n
+	}
+	ids := make([]tb.Uint128, len(a))
+	for i, v := range a {
+		ids[i] = v.ID
+	}
+	got, err := w.client.LookupAccounts(ids)
+	if err != nil {
+		return result, err
+	}
+	if len(got) != len(a) {
+		return result, mismatch
+	}
+	var d, c uint64
+	for i, row := range got {
+		name := names[i].Address
+		a[i].Timestamp = row.Timestamp
+		a[i].DebitsPosted = id(debits[name])
+		a[i].CreditsPosted = id(credits[name])
+		if row.Timestamp == 0 || a[i] != row || ^uint64(0)-d < debits[name] || ^uint64(0)-c < credits[name] {
+			return result, mismatch
+		}
+		d += debits[name]
+		c += credits[name]
+		result.Accounts = append(result.Accounts, balance{names[i], decimal(debits[name]), decimal(credits[name])})
+	}
+	if d != c {
+		return result, mismatch
+	}
+	result.Debits, result.Credits = decimal(d), decimal(c)
+	result.Funding = got[0].DebitsPosted.BigInt().String()
+	available := got[1].CreditsPosted.BigInt()
+	result.Available = available.Sub(available, got[1].DebitsPosted.BigInt()).String()
+	received := got[2].CreditsPosted.BigInt()
+	result.Received = received.Sub(received, got[2].DebitsPosted.BigInt()).String()
+	if w.stream != nil {
+		result.Provider = w.stream.Profile
+		result.Receipts = map[string]string{}
+		for _, x := range result.Entries {
+			for _, id := range []string{x.Reservation, x.Settlement} {
+				if id != "" {
+					result.Receipts[id] = w.stream.Receipt(id)
+				}
+			}
+		}
+	}
+	result.Evidence = result.digest()
+	result.AsOf = time.Now().UnixMilli()
+	return result, nil
+}

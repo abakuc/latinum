@@ -1,0 +1,38 @@
+# Sourced inside run.sh, under its endpoint checks and cleanup trap.
+services=(store)
+if [[ "$PROFILE" != cloudflare ]]; then services+=("$PROFILE"); fi
+compose up -d --no-build --pull missing "${services[@]}"
+export LATINUM_BROKER
+LATINUM_BROKER=$(compose ps -q broker)
+for i in {1..100}; do
+  if compose exec -T store node -e 'fetch("http://127.0.0.1:8888/ready").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'; then break; fi
+  sleep 1
+done
+compose exec -T store node -e 'fetch("http://127.0.0.1:8888/ready").then(r=>process.exit(r.ok?0:1))'
+npm ci --prefix comparison --ignore-scripts --no-audit --no-fund
+cp "$work/decisions.wasm" comparison/
+cp "$work/comparison/check" comparison/
+export LATINUM_TOOLS="$work/tools"
+mkdir -m 700 "$LATINUM_TOOLS"
+cp local/profile-worker.sh "$LATINUM_TOOLS/sandbox"
+go build -trimpath -o "$LATINUM_TOOLS/terminal" ./cmd/terminal
+if [[ "$2" == --compare ]]; then
+  node comparison/team.cjs
+else
+  # A fresh replica, scoped invitation directory and fresh stores share one lifetime.
+  home="$work/lab"
+  mkdir -m 700 "$home"
+  node comparison/server.mjs "$home" --connected &
+  gateway=$!
+  for i in {1..100}; do
+    kill -0 "$gateway"
+    if [[ -f "$home/invitations.json" ]] && curl --noproxy '*' -fsS -H 'Host: localhost:8791' http://127.0.0.1:8791/workspaces >/dev/null 2>&1; then break; fi
+    sleep .1
+  done
+  kill -0 "$gateway"
+  echo "Disposable $PROFILE sandbox at http://localhost:8791"
+  echo "Invitations $home/invitations.json"
+  echo "Viewer $LATINUM_TOOLS/terminal"
+  "$LATINUM_TOOLS/sandbox" "$home" &
+  wait -n
+fi

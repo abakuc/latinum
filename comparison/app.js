@@ -145,8 +145,11 @@ async function showLedger(s, request, retries = 6) {
       'article',
       row.operation + ' · ' + row.payee + ' · ' + cash(row.amount) + ' · settled',
     )
-    add(box, 'p', 'Reservation ' + row.reservation)
-    add(box, 'p', 'Settlement ' + row.settlement)
+    for (const p of row.postings) {
+      add(box, 'p', p.debit + ' → ' + p.credit + ' · ' + cash(p.amount))
+      add(box, 'p', 'Reservation ' + p.reservationId)
+      add(box, 'p', 'Settlement ' + p.settlementId)
+    }
   }
   el('pair').disabled = false
 }
@@ -296,6 +299,11 @@ async function refresh() {
         ' approvals · Requested by ' +
         displayName(x.maker),
     )
+    if (x.plan) {
+      add(row, 'p', x.plan.template + ' · ' + x.plan.reference + (x.plan.original ? ' · original ' + x.plan.original : ''))
+      for (const p of x.plan.postings) add(row, 'p', p.debit + ' → ' + p.credit + ' · ' + cash(p.amount))
+      for (const [key, value] of Object.entries(x.plan.metadata ?? {})) add(row, 'p', key + ' · ' + value)
+    }
     if (x.status === 'open') add(row, 'p', 'Review by ' + new Date(x.expires).toLocaleString('en-GB'))
     const details = add(row, 'details', '')
     add(details, 'summary', 'Instruction seal')

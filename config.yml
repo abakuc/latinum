@@ -7,6 +7,10 @@
 # Use a separate members list per ledger to assign a different team.
 workspaces:
   - scope: north/gbp7
+    accounts: &chart
+      liabilities:customers:rom: liability
+      liabilities:customers:nog: liability
+      revenue:fees: revenue
     name: Ferenginar Treasury
     members: &team
       - { id: owner,  name: Zek,    role: admin }
@@ -15,17 +19,22 @@ workspaces:
       - { id: bob,    name: Rom,    role: reviewer }
       - { id: carol,  name: Nog,    role: reviewer }
   - scope: south/gbp7
+    accounts: *chart
     name: Tower of Commerce
     members: *team
   - scope: north/eur7
+    accounts: *chart
     name: Ferenginar Treasury
     members: *team
   - scope: north/usd7
+    accounts: *chart
     name: Ferenginar Treasury
     members: *team
   - scope: south/eur7
+    accounts: *chart
     name: Tower of Commerce
     members: *team
   - scope: south/usd7
+    accounts: *chart
     name: Tower of Commerce
     members: *team

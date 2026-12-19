@@ -12,11 +12,15 @@ export function transfers(view, snapshot) {
     const row = posted.get(transferId)
     if ((status === 'released') !== !!row) return null
     const transfer = { transferId, scope, currency, scale, amount, payee, status, revision, asOf, evidence }
+    if (item.plan) transfer.plan = item.plan
     if (row) {
       if (row.payee !== payee || row.amount !== amount) return null
       transfer.status = 'settled'
-      transfer.reservationId = row.reservation
-      transfer.settlementId = row.settlement
+      if (row.postings) transfer.postings = row.postings
+      if (!row.postings || row.postings.length === 1) {
+        transfer.reservationId = row.reservation
+        transfer.settlementId = row.settlement
+      }
     }
     result.push(transfer)
   }

@@ -9,10 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"time"
 
 	"github.com/abakuc/latinum/approval"
 	"github.com/abakuc/latinum/internal/asset"
+	"github.com/abakuc/latinum/internal/cdc"
+	"github.com/abakuc/latinum/internal/settle"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
 
@@ -20,37 +21,45 @@ var mismatch = errors.New("ledger discrepancy")
 var id = tb.ToUint128
 
 type worker struct {
+	stream    *cdc.Stream
+	directory approval.Directory
 	db        *sql.DB
 	client    tb.Client
 	engine    *approval.Engine
 	afterSend func(tb.Transfer) error
 }
 type record struct {
-	Operation   string `json:"operation"`
-	Payee       string `json:"payee"`
-	Amount      string `json:"amount"`
-	Reservation string `json:"reservation"`
-	Settlement  string `json:"settlement"`
-	Timestamp   string `json:"timestamp"`
+	Legs        []entry `json:"postings"`
+	Operation   string  `json:"operation"`
+	Payee       string  `json:"payee"`
+	Amount      string  `json:"amount"`
+	Reservation string  `json:"reservation"`
+	Settlement  string  `json:"settlement"`
+	Timestamp   string  `json:"timestamp"`
 }
 type snapshot struct {
-	Currency  string   `json:"currency"`
-	Scale     uint8    `json:"scale"`
-	Funding   string   `json:"funding"`
-	FundingID string   `json:"fundingId"`
-	Scope     string   `json:"scope"`
-	Revision  int64    `json:"revision"`
-	AsOf      int64    `json:"asOf"`
-	Available string   `json:"available"`
-	Received  string   `json:"received"`
-	History   []record `json:"history"`
-	Evidence  string   `json:"evidence"`
+	Provider  string            `json:"provider,omitempty"`
+	Receipts  map[string]string `json:"receipts,omitempty"`
+	Accounts  []balance         `json:"accounts"`
+	Entries   []entry           `json:"entries"`
+	Debits    string            `json:"debits"`
+	Credits   string            `json:"credits"`
+	Currency  string            `json:"currency"`
+	Scale     uint8             `json:"scale"`
+	Funding   string            `json:"funding"`
+	FundingID string            `json:"fundingId"`
+	Scope     string            `json:"scope"`
+	Revision  int64             `json:"revision"`
+	AsOf      int64             `json:"asOf"`
+	Available string            `json:"available"`
+	Received  string            `json:"received"`
+	History   []record          `json:"history"`
+	Evidence  string            `json:"evidence"`
 }
 
 // This persistent ID namespace is independent of HTTP routes. Changing it would break recovery.
 func key(scope, operation, leg string) tb.Uint128 {
-	h := sha256.Sum256([]byte("latinum/v1/" + scope + "/" + operation + "/" + leg))
-	return tb.BytesToUint128([16]byte(h[:16]))
+	return settle.ID(scope, operation, leg)
 }
 func ledger(scope string) uint32 {
 	return asset.For(scope).ID
@@ -76,121 +85,58 @@ func fields(scope string, x approval.Item) (tb.Transfer, tb.Transfer) {
 // Record uncertainty before network I/O. A positive create response alone
 // never closes an operation. Only an exact lookup can do that.
 func (w *worker) ensure(t tb.Transfer) (tb.Transfer, error) {
-	token := t.ID.BigInt().String()
-	hasher := sha256.New()
-	for _, v := range []tb.Uint128{t.ID, t.DebitAccountID, t.CreditAccountID, t.Amount, t.PendingID, t.UserData128} {
-		raw := v.Bytes()
-		hasher.Write(raw[:])
+	rows, err := w.batch([]tb.Transfer{t})
+	if err != nil {
+		return t, err
 	}
-	for _, v := range []uint64{t.UserData64, uint64(t.UserData32), uint64(t.Timeout), uint64(t.Ledger), uint64(t.Code), uint64(t.Flags)} {
-		hasher.Write(binary.LittleEndian.AppendUint64(nil, v))
+	return rows[0], nil
+}
+func (w *worker) batch(batch []tb.Transfer) ([]tb.Transfer, error) {
+	token := batch[0].ID.BigInt().String()
+	hasher := sha256.New()
+	for _, t := range batch {
+		for _, v := range []tb.Uint128{t.ID, t.DebitAccountID, t.CreditAccountID, t.Amount, t.PendingID, t.UserData128} {
+			raw := v.Bytes()
+			hasher.Write(raw[:])
+		}
+		for _, v := range []uint64{t.UserData64, uint64(t.UserData32), uint64(t.Timeout), uint64(t.Ledger), uint64(t.Code), uint64(t.Flags)} {
+			hasher.Write(binary.LittleEndian.AppendUint64(nil, v))
+		}
 	}
 	payload := fmt.Sprintf("%x", hasher.Sum(nil))
 	_, err := w.db.Exec("INSERT OR IGNORE INTO sends(id,payload,phase) VALUES(?,?,'unknown')", token, payload)
 	if err != nil {
-		return t, err
+		return nil, err
 	}
 	var phase string
 	err = w.db.QueryRow("SELECT phase FROM sends WHERE id=? AND payload=?", token, payload).Scan(&phase)
 	if err != nil {
-		return t, err
+		return nil, err
 	}
-	rows, err := w.client.LookupTransfers([]tb.Uint128{t.ID})
+	if phase != "unknown" && phase != "confirmed" {
+		return nil, mismatch
+	}
+	if w.stream != nil && phase == "unknown" {
+		if err = w.stream.Put("batch-"+token, payload, "outbox-"); err != nil {
+			return nil, err
+		}
+	}
+	rows, err := settle.Ensure(w.client, batch, phase == "confirmed", w.afterSend)
 	if err != nil {
-		return t, err
+		return nil, err
 	}
-	if len(rows) == 0 {
-		if phase != "unknown" {
-			return t, mismatch
-		}
-		if _, err = w.client.CreateTransfers([]tb.Transfer{t}); err != nil {
-			return t, err
-		}
-		if w.afterSend != nil {
-			if err = w.afterSend(t); err != nil {
-				return t, err
+	if w.stream != nil {
+		for _, row := range rows {
+			if err = w.stream.Verify(row); err != nil {
+				return nil, err
 			}
 		}
-		rows, err = w.client.LookupTransfers([]tb.Uint128{t.ID})
-		if err != nil {
-			return t, err
-		}
-	}
-	if len(rows) != 1 || rows[0].Timestamp == 0 {
-		return t, mismatch
-	}
-	t.Timestamp = rows[0].Timestamp
-	if t != rows[0] {
-		return t, mismatch
 	}
 	if phase == "unknown" {
 		_, err = w.db.Exec("UPDATE sends SET phase='confirmed' WHERE id=? AND payload=?", token, payload)
 	}
-	return t, err
+	return rows, err
 }
-
-func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, error) {
-	result := snapshot{Scope: s.Scope, Revision: s.Revision, History: []record{}}
-	released, err := w.engine.Released(ctx, s)
-	if err != nil {
-		return result, err
-	}
-	l := ledger(s.Scope)
-	a := accounts(l)
-	unit := asset.For(s.Scope)
-	result.Currency, result.Scale = unit.Currency, unit.Scale
-	funding := uint64(unit.Units) * 10000
-	// Preserve the historical transfer key across sender restarts.
-	seed := tb.Transfer{ID: key(s.Scope, "opening", "seed"), DebitAccountID: a[0].ID, CreditAccountID: a[1].ID, Amount: id(funding), Ledger: l, Code: 1}
-	if _, err = w.ensure(seed); err != nil {
-		return result, err
-	}
-	var total uint64
-	for _, x := range released {
-		if err = ctx.Err(); err != nil {
-			return result, err
-		}
-		hold, post := fields(s.Scope, x)
-		if _, err = w.ensure(hold); err != nil {
-			return result, err
-		}
-		settled, err := w.ensure(post)
-		if err != nil {
-			return result, err
-		}
-		total += uint64(x.Amount)
-		result.History = append(result.History, record{x.ID, x.Payee, strconv.Itoa(int(x.Amount)), hold.ID.BigInt().String(), post.ID.BigInt().String(), strconv.FormatUint(settled.Timestamp, 10)})
-	}
-	if total > funding {
-		return result, mismatch
-	}
-	got, err := w.client.LookupAccounts([]tb.Uint128{a[0].ID, a[1].ID, a[2].ID})
-	if err != nil {
-		return result, err
-	}
-	a[0].DebitsPosted = id(funding)
-	a[1].CreditsPosted = id(funding)
-	a[1].DebitsPosted = id(total)
-	a[2].CreditsPosted = id(total)
-	if len(got) != len(a) {
-		return result, mismatch
-	}
-	for i, row := range got {
-		a[i].Timestamp = row.Timestamp
-		if row.Timestamp == 0 || a[i] != row {
-			return result, mismatch
-		}
-	}
-	result.FundingID = seed.ID.BigInt().String()
-	result.Funding = got[0].DebitsPosted.BigInt().String()
-	credits := got[1].CreditsPosted.BigInt()
-	result.Available = credits.Sub(credits, got[1].DebitsPosted.BigInt()).String()
-	result.Received = got[2].CreditsPosted.BigInt().String()
-	result.Evidence = result.digest()
-	result.AsOf = time.Now().UnixMilli()
-	return result, nil
-}
-
 func (w *worker) sync(ctx context.Context, scope string) error {
 	var body string
 	var version int64
@@ -204,6 +150,14 @@ func (w *worker) sync(ctx context.Context, scope string) error {
 	var s approval.State
 	if json.Unmarshal([]byte(body), &s) != nil || s.Scope != scope || s.Revision != version {
 		return mismatch
+	}
+	if w.stream != nil && len(s.Outbox) > 0 {
+		for _, intent := range s.Outbox {
+			key := "release-" + strconv.FormatUint(uint64(ledger(scope)), 10) + "-" + intent.ID
+			if err = w.stream.Put(key, intent.Seal, "outbox-"); err != nil {
+				return err
+			}
+		}
 	}
 	result, err := w.reconcile(ctx, s)
 	if err != nil {

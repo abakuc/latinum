@@ -1,0 +1,44 @@
+name: Connected provider comparisons
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  connected:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [aws, cloudflare, gcp]
+    env:
+      GOFLAGS: -p=2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.23.3'
+      - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+      - name: Exercise plan, settlement, provider inbox and process replacement
+        env:
+          PROVIDER: ${{ matrix.provider }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/ui" --no-audit --no-fund --ignore-scripts playwright-core@1.52.0
+          mkdir observations
+          export NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)"
+          export PROFILE_EVIDENCE="$PWD/observations/$PROVIDER.json"
+          bash local/run.sh "$PROVIDER" --compare
+          git rev-parse HEAD > observations/commit
+          cd observations
+          sha256sum *.json commit > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: connected-${{ matrix.provider }}
+          path: observations/
+          if-no-files-found: error
