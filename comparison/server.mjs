@@ -305,8 +305,8 @@ async function complete(sid, packet, res) {
 }
 const ledger = gateway(home, session, load, connection)
 const assets = new Map([
-  ['/ui.js', 'vendor/ui/src/ui.js'],
-  ['/grid.css', 'vendor/ui/src/grid.css'],
+  ['/ui.js', 'vendor/design-system/src/ui.js'],
+  ['/grid.css', 'vendor/design-system/src/grid.css'],
   ['/htmx.js', 'node_modules/htmx.org/dist/htmx.min.js'],
   ['/', 'index.html'],
   ['/app.js', 'app.js'],

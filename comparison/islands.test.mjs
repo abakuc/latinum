@@ -13,3 +13,16 @@ test('gohtmxelm broker and MIT notice match the reviewed release', () => {
     assert.equal(createHash('sha256').update(bytes).digest('hex'), digest, file)
   }
 })
+
+test('vendored components match the reviewed design-system distribution', () => {
+  const base = new URL('./vendor/design-system/', import.meta.url)
+  const manifest = JSON.parse(readFileSync(new URL('manifest.json', base)))
+  assert.equal(manifest.name, '@abakuc/design-system')
+  assert.equal(manifest.version, '0.2.0')
+  const entries = Object.entries(manifest.files).filter(([path]) => path.startsWith('components/'))
+  assert.equal(entries.length, 5)
+  for (const [name, digest] of entries) {
+    const bytes = readFileSync(new URL(name.slice('components/'.length), base))
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), digest, name)
+  }
+})
