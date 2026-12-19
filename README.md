@@ -22,7 +22,7 @@ The [ledger exercise companion](specs/tigerlings/README.md) maps the Tigerlings 
 
 The [reference index](specs/reference/index.md) and [proof scope](specs/reference/README.md) cover ledger flags, request results, FX, returns and the other coding recipes.
 
-See the proposed [identity and transfer approval contract](specs/authority/README.md) for provider onboarding, Cedar permissions and optional maker-checker routes.
+See the proposed [identity and transfer approval contract](specs/authority/README.md) for provider onboarding, Cedar permissions and optional independent reviews.
 
 Run the [synthetic Cedar comparisons](conformance/authority/README.md) to exercise provider aliases, thresholds, approval, rejection and revocation without connecting an identity provider.
 
@@ -32,6 +32,6 @@ The lab also includes an offline [provider mapping preview](local/README.md#prev
 
 ## Runtime boundaries
 
-The [Go approval package](approval) owns the bounded queue, provider activation and conditional updates. Its service accepts the identity host’s native passkey methods. The host supplies current membership and a transactional store. The shared Cedar policy checks maker and reviewer permissions. [Rust](core/src/approval.rs) computes rolling exposure, quorum and release through Wasm. No web, desktop or terminal dependency is required.
+The [Go approval package](approval) owns the bounded queue, provider activation and conditional updates. Its service accepts the identity host’s native passkey methods. The host supplies current membership and a transactional store. The shared Cedar policy checks payment operator and reviewer permissions. [Rust](core/src/approval.rs) computes rolling exposure, quorum and release through Wasm. No web, desktop or terminal dependency is required.
 
 [cmd/demo](cmd/demo) is a disposable integration runner for a fixed synthetic transfer, process recovery and RabbitMQ CDC. It is not an API server. The browser, SQLite and OIDC fixtures under comparison exercise the Go and Wasm implementation with synthetic identities. They are excluded from the headless package.

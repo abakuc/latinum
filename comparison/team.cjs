@@ -16,7 +16,7 @@ const seed = `workspaces:
     members:
       - {id: mina, name: Mina, role: admin}
       - {id: rui, name: Rui, role: admin}
-      - {id: sam, name: Sam, role: maker}
+      - {id: sam, name: Sam, role: operations}
       - {id: dana, name: Dana, role: reviewer}
       - {id: jo, name: Jo, role: reviewer}
 `
@@ -76,6 +76,7 @@ async function run() {
     })
     await p.goto('http://localhost:8791')
     await p.selectOption('#person', person)
+    if (person === 'sam') assert.equal(await p.locator('#role b').innerText(), 'Payment operator')
     assert.equal(await p.locator('#tenant option').count(), 1)
     assert.equal(await p.locator('#person option').count(), people.length)
     await p.locator('#enrol summary').click()
@@ -111,9 +112,12 @@ async function run() {
   assert.match(await maker.locator('#history').innerText(), /£60.00 · settled/)
   await ledger.accessibility(maker)
   await ledger.stop()
+  fs.writeFileSync(file, seed.replace('name: Sam', 'name: Max'))
   await stop()
   await start()
   assert.deepEqual(JSON.parse(fs.readFileSync(tokenFile)), invites)
+  await maker.goto('http://localhost:8791')
+  assert.equal(await maker.locator('#person option[value=sam]').innerText(), 'Max · Payment operator')
   await stop()
   fs.writeFileSync(file, seed.replace('sam', 'different'))
   const changed = spawnSync(process.execPath, args, { ...options, timeout: 3000, encoding: 'utf8' })

@@ -194,6 +194,7 @@ async function refresh() {
     button(el('notices'), 'Sign in with Work', () => connect(false))
     return
   }
+  const displayName = id => workspace.members.find(m => m.id === id)?.name ?? id
   const names = role =>
     workspace.members
       .filter(m => m.role === role)
@@ -206,7 +207,7 @@ async function refresh() {
         reviewer:
           'Check each payment ID, payee and amount. Confirm your decision with your own passkey.',
         admin:
-          'You manage sign-in and access. Only makers can request payments and only reviewers can approve them.',
+          'You manage sign-in and access. Only payment operators can request payments and only reviewers can approve them.',
       }[user.role]
     : s.admin
       ? 'Activate your team before the first payment. One administrator saves and tests the connection. A different administrator activates it.'
@@ -215,7 +216,7 @@ async function refresh() {
     el('settings').open = !s.draft && !s.enabled
     el('provider').options[1].disabled = !workspace.work
     el('settings').hidden = !!s.draft && s.draft.by !== s.person
-    el('preview').dataset.team = 'Makers · ' + names('maker') + '   /   Reviewers · ' + names('reviewer')
+    el('preview').dataset.team = 'Payment operators · ' + names('maker') + '   /   Reviewers · ' + names('reviewer')
     preview()
   }
   el('live').textContent = s.enabled
@@ -227,7 +228,7 @@ async function refresh() {
     add(
       box,
       'p',
-      d.provider + ' · ' + d.makers + ' → maker · ' + d.reviewers + ' → reviewer · proposed by ' + d.by,
+      d.provider + ' · ' + d.makers + ' → payment operator · ' + d.reviewers + ' → reviewer · proposed by ' + displayName(d.by),
     )
     const identity = add(box, 'details', '')
     add(identity, 'summary', 'Connection ID')
@@ -279,7 +280,7 @@ async function refresh() {
         ' of ' +
         x.required +
         ' approvals · Requested by ' +
-        (workspace.members.find(m => m.id === x.maker)?.name ?? x.maker),
+        displayName(x.maker),
     )
     if (x.status === 'open') add(row, 'p', 'Review by ' + new Date(x.expires).toLocaleString('en-GB'))
     const details = add(row, 'details', '')
@@ -301,7 +302,7 @@ async function refresh() {
       'p',
       user.role === 'maker'
         ? 'Submit a request above to track its approval and settlement.'
-        : 'No payments yet. Requests appear here after a maker submits them.',
+        : 'No payments yet. Requests appear here after a payment operator submits them.',
     )
   if (s.enabled && s.connected) await showLedger(s, request)
 }
@@ -354,7 +355,7 @@ el('provider').onchange = () => {
 }
 el('makers').oninput = el('reviewers').oninput = preview
 
-const titles = { admin: 'Administrator', maker: 'Maker', reviewer: 'Reviewer' }
+const titles = { admin: 'Administrator', maker: 'Payment operator', reviewer: 'Reviewer' }
 const descriptions = {
   admin:
     'Configure sign-in. A second administrator must activate it. Administrators cannot send or approve payments.',

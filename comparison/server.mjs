@@ -60,15 +60,22 @@ for (const [scope, entry] of Object.entries(config)) {
   validate(entry, workforce(scope))
 }
 const encoded = JSON.stringify(directory)
+// Only member display names may change across restarts.
+function assignments(body) {
+  const saved = JSON.parse(body)
+  for (const w of saved.workspaces) for (const m of w.members) delete m.name
+  return JSON.stringify(saved)
+}
 atomic(() => {
   const existing = get('SELECT body FROM directory WHERE id=1')
   const populated = !!get('SELECT 1 FROM users LIMIT 1')
   const pinned = existing?.body ?? (populated ? JSON.stringify(seed('--original')) : encoded)
-  if (pinned !== encoded)
+  if (assignments(pinned) !== assignments(encoded))
     throw Error(
       'Team differs from the initial config.yml. Restore the original configuration or run ./latinum with a fresh directory.',
     )
   if (!existing) run('INSERT INTO directory VALUES(1,?)', encoded)
+  else if (pinned !== encoded) run('UPDATE directory SET body=? WHERE id=1', encoded)
   if (populated || existing) {
     const expected = directory.workspaces
       .flatMap(w => w.members.map(m => w.scope.split('/')[0] + '/' + m.id))
