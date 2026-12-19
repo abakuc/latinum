@@ -4,6 +4,8 @@ A specification-first project for a self-hosted double-entry ledger using TigerB
 
 **[Open the Abakuc ledger lab](showcase/README.md)** to explore 34 lessons, a reusable Unimatrix proof and an offline OCAF recovery assessment.
 
+[Preview the optional native workstation](apps/workstation/README.md) to explore a lost reservation reply with offline synthetic data.
+
 The [first milestone](https://github.com/abakuc/latinum/issues/1) is a synthetic transfer that survives a lost reply and duplicate event delivery across three local cloud profiles. There is no deployable release yet.
 
 Review the [behavioural contract](specs/contract.md), [proof scope](proofs/README.md) and [fault schedule](conformance/rig.md). Each trace starts at its model's initial valuation. A step lists the event, arguments in surface order, expected acceptance and resulting stage.
