@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"sync"
 
 	"github.com/tetratelabs/wazero/api"
 )
@@ -12,7 +13,7 @@ import (
 // transition never advances the workflow.
 type session struct {
 	ctx    context.Context
-	decide api.Function
+	decide *decisionHandle
 	state  [3]uint64
 }
 
@@ -21,11 +22,11 @@ func (s *session) advance(model, event, facts uint64) {
 		panic("unknown model")
 	}
 	previous := s.state[model]
-	result := must(s.decide.Call(s.ctx, model, previous, event, facts))
-	if len(result) != 1 || result[0]>>8 != 1 {
+	result := s.decide.call(s.ctx, model, previous, event, facts)
+	if result>>8 != 1 {
 		panic(fmt.Sprintf("transition refused model=%d state=%d event=%d", model, previous, event))
 	}
-	s.state[model] = result[0] & 255
+	s.state[model] = result & 255
 }
 func loopbackOnly() bool {
 	interfaces, err := net.Interfaces()
@@ -38,4 +39,21 @@ func loopbackOnly() bool {
 		}
 	}
 	return true
+}
+
+// Session copies share the function and its lock, but own their stage arrays.
+type decisionHandle struct {
+	mu sync.Mutex
+	fn api.Function
+}
+
+func (d *decisionHandle) call(ctx context.Context, model, previous, event, facts uint64) uint64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	result := must(d.fn.Call(ctx, model, previous, event, facts))
+	if len(result) != 1 {
+		panic("expected one decision result")
+	}
+	// Keep the runtime's result slice inside the critical section.
+	return result[0]
 }
