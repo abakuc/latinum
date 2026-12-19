@@ -271,7 +271,10 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 		if !identifier.MatchString(c.ID) || !payee.MatchString(c.Payee) || strings.TrimSpace(c.Payee) != c.Payee || !amount.MatchString(c.Amount) {
 			return State{}, ErrRefused
 		}
-		n, _ := strconv.Atoi(c.Amount)
+		n, err := strconv.ParseInt(c.Amount, 10, 32)
+		if err != nil {
+			return State{}, ErrRefused
+		}
 		if item != nil {
 			if !e.permit(s.Scope, a.Person, "propose", *item) || item.Amount != int32(n) || item.Payee != c.Payee || item.Generation != s.Generation {
 				return State{}, ErrRefused
