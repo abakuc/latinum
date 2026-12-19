@@ -1,0 +1,29 @@
+{
+  "files": {
+    "abakuc.css": "1f48e5a3839e548d22a90ed1b728480af0b1a4b36fdef8db391d287b8d942fd4",
+    "components/LICENSE": "37ee36bbf99d001fa1371b08d56a4595c9fdfd78fccf11bf298b9c5f2e9b9422",
+    "components/SHA256SUMS": "fddb92f1bd8989ea3463278b55f0de6f7ac1af49048c23cad62f10301e3d8c18",
+    "components/src/Abakuc/Grid.elm": "2eafce7a0665589f763965e3cc07fb6de9cf048dbe2f0cc25bbff6f8a45f96d9",
+    "components/src/grid.css": "4c7899cd83a1e61752e82622cc5db9c0f3e07d13fed910817cff408bf80f289a",
+    "components/src/ui.js": "0e1ea1d60963706f9e0f660b471c6fa264a322e2eed8b55ea23c79ed19b7c4cd",
+    "fonts.lock.json": "df06705c401e1a5ad5891feb42e65f181b3ce8b9181cb216f741ae1ab5de0ef5",
+    "fonts/KatagamiMono-Italic.7f7dc106ae37b1e7be9de14494d472f5aded2571fbf571e62121010111a65da8.woff2": "7f7dc106ae37b1e7be9de14494d472f5aded2571fbf571e62121010111a65da8",
+    "fonts/KatagamiMono-common.f9cff8929868b1e66ce8a27e9a843bb53e73da70ec12d851af4e1154e9f0aff5.woff2": "f9cff8929868b1e66ce8a27e9a843bb53e73da70ec12d851af4e1154e9f0aff5",
+    "fonts/KatagamiMono-extended.e8b4ae5f75c97212cccdd85f8c9c2ef42d4dca7f00d7640574ead52f592b4d08.woff2": "e8b4ae5f75c97212cccdd85f8c9c2ef42d4dca7f00d7640574ead52f592b4d08",
+    "fonts/KatagamiSans-Italic.d81c4a695dd2384f64552de0d7dce5cc36f62c36ea02231d2edb0c1cd579dae8.woff2": "d81c4a695dd2384f64552de0d7dce5cc36f62c36ea02231d2edb0c1cd579dae8",
+    "fonts/KatagamiSans-common.55b81f596c95fc76a1aaff676b387b237ea668ff5f7113ee2fa1e0def9e7316d.woff2": "55b81f596c95fc76a1aaff676b387b237ea668ff5f7113ee2fa1e0def9e7316d",
+    "fonts/KatagamiSans-extended.884e74bfe304b1ade689e522d4d11e6db953f24a28873a1cf0c03d72ae25039b.woff2": "884e74bfe304b1ade689e522d4d11e6db953f24a28873a1cf0c03d72ae25039b",
+    "fonts/KatagamiText-Italic.d6c4e52cf9f5c9676755c88cabc8479f985fa46da93124d495fff433f481c684.woff2": "d6c4e52cf9f5c9676755c88cabc8479f985fa46da93124d495fff433f481c684",
+    "fonts/KatagamiText.97f6787dd33cfb1bce5bbc0589748e200c49f02fee708eafc2b1e30d797cb39e.woff2": "97f6787dd33cfb1bce5bbc0589748e200c49f02fee708eafc2b1e30d797cb39e",
+    "licences/ABAKUC.txt": "30136c8e22b5d7217d26e6c91887e5cb7cbd4f242d72c2499c7f4b9117c3b426",
+    "licences/OFL.txt": "ffc25f56f08b1c0246a62c7609ada6ac0a069824ab4bcd0fdf2d6b9fffb9e586",
+    "tokens.css": "d60b5b19e4b4224bb0e93ad88516f10e4271d62984d1685a038f84f023cf0c66",
+    "tokens.json": "3492b9544417d7692893f5e0b6c7d30245f84ef348cf0ce9001542d4bc595e5a",
+    "typography.css": "1f48e5a3839e548d22a90ed1b728480af0b1a4b36fdef8db391d287b8d942fd4"
+  },
+  "font_commit": "2cfb37fcabd101faa0f35519007baa2cfa19e023",
+  "font_release": "v1.8",
+  "name": "@abakuc/design-system",
+  "schema_version": 1,
+  "version": "0.2.0"
+}
