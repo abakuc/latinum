@@ -1,5 +1,7 @@
 # Approval desk comparison
 
+The [connected sandbox](../local/connected.md) uses this browser gateway with the separate Go ledger sender. The standalone comparison below only records dispatch intents.
+
 The Go [approval package](../approval) orchestrates decisions with the shared Cedar policy and Rust Wasm. Install Go 1.27.4 and Rust 1.85.1 with wasm32-unknown-unknown. This directory contains a disposable browser and identity fixture. Only differential tests import legacy.mjs. Never expose the comparison runner as an API.
 
 Run a local, synthetic two-tenant application with a private SQLite database. Use Node 22.23.3 and a WebAuthn-capable browser. No cloud account, Docker or external message delivery is needed for the local passkey directory.

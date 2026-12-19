@@ -1,0 +1,150 @@
+openapi: 3.1.0
+info:
+  title: Latinum synthetic ledger
+  version: 0.1.0
+  description: Local profile. POST requests from the browser require the exact origin and JSON. All transfers use integer GBP pence.
+servers:
+  - url: http://localhost:8791
+paths:
+  /connect:
+    post:
+      summary: Start the pinned Work OIDC flow for a draft or active connection
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                draft: { type: boolean }
+      responses:
+        '200': { description: Broker login URL bound to this session }
+        '403': { description: Refused }
+  /queue:
+    get:
+      summary: Read the current actor's queue and notices
+      security: [{ session: [] }]
+      responses:
+        '200': { description: Current view or request for a Work login }
+        '403': { description: Invalid session }
+  /begin:
+    post:
+      summary: Start an invitation, login or command-bound passkey ceremony
+      description: Only register and login accept tenant and person. Every payment action requires an active session. The server retains the exact command.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  {
+                    enum:
+                      [
+                        register,
+                        login,
+                        draft,
+                        test,
+                        activate,
+                        disable,
+                        submit,
+                        approve,
+                        reject,
+                        cancel,
+                        read,
+                      ],
+                  }
+                tenant: { enum: [north, south] }
+                person: { enum: [owner, deputy, alice, bob, carol] }
+                provider: { enum: [passkey, work] }
+                makers: { type: string }
+                reviewers: { type: string }
+                token: { type: string, writeOnly: true }
+                draft: { type: string }
+                id: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
+                amount: { type: string, pattern: '^[1-9][0-9]{0,4}$' }
+                payee: { type: string, maxLength: 48 }
+                seal: { type: string }
+      responses:
+        '200': { description: One-use ticket and browser WebAuthn options }
+        '403': { description: Refused }
+  /finish:
+    post:
+      summary: Verify the one-use challenge and commit the original command
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ticket, credential]
+              properties:
+                ticket: { type: string }
+                credential: { type: object }
+      responses:
+        '200': { description: Session or command result. Release does not confirm settlement. }
+        '403': { description: Refused }
+  /v1/pair:
+    post:
+      summary: Generate a single-use read code valid for up to 30 seconds
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, maxProperties: 0 }
+      responses:
+        '200':
+          description: Secret code for a local viewer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code: { type: string, minLength: 43, maxLength: 43 }
+        '403': { description: Refused }
+  /v1/ledger:
+    get:
+      summary: Read the latest reconciled account pair and history
+      description: No account selectors. The current session determines the entire scope. A viewer code is consumed even on failure.
+      security: [{ session: [] }, { viewer: [] }]
+      responses:
+        '403': { description: Refused }
+        '503': { description: Outcome unknown. Recheck by original reference. }
+        '200':
+          description: Comparison against the current queue revision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scope, revision, asOf, available, received, evidence, history]
+                properties:
+                  scope: { enum: [north/gbp, south/gbp] }
+                  revision: { type: integer }
+                  asOf: { type: integer, description: UTC milliseconds }
+                  available: { $ref: '#/components/schemas/Decimal' }
+                  received: { $ref: '#/components/schemas/Decimal' }
+                  evidence: { type: string, pattern: '^[a-f0-9]{64}$' }
+                  history:
+                    type: array
+                    items:
+                      type: object
+                      required: [operation, payee, pence, reservation, settlement, timestamp]
+                      properties:
+                        operation: { type: string }
+                        payee: { type: string }
+                        pence: { $ref: '#/components/schemas/Decimal' }
+                        reservation: { $ref: '#/components/schemas/Decimal' }
+                        settlement: { $ref: '#/components/schemas/Decimal' }
+                        timestamp: { $ref: '#/components/schemas/Decimal' }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: lab }
+    viewer: { type: http, scheme: bearer }
+  schemas:
+    Decimal: { type: string, pattern: '^(0|[1-9][0-9]{0,38})$' }

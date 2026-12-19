@@ -1,0 +1,59 @@
+// Loopback identity adapter. No account or scope is taken from the caller.
+import { get } from 'node:http'
+import { join } from 'node:path'
+import { random } from './provider.mjs'
+
+export function gateway(home, session, load, connection) {
+  const codes = new Map()
+  function grant(sid) {
+    const actor = session(sid)
+    const state = load(actor.scope)
+    connection(actor, state)
+    if (!state.enabled) throw Error('inactive')
+    return { actor, revision: state.revision }
+  }
+  function pair(sid) {
+    grant(sid)
+    for (const [key, entry] of codes) if (entry.until <= Date.now()) codes.delete(key)
+    if (codes.size >= 64) throw Error('busy')
+    const code = random()
+    codes.set(code, { sid, until: Date.now() + 30000 })
+    return { code }
+  }
+  async function read(sid, authorization) {
+    if (authorization !== undefined) {
+      const code = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization)?.[1]
+      const entry = codes.get(code)
+      codes.delete(code)
+      if (!entry || sid || entry.until <= Date.now()) throw Error('denied')
+      sid = entry.sid
+    }
+    const { actor, revision } = grant(sid)
+    const result = await new Promise(resolve => {
+      const request = get(
+        {
+          agent: false,
+          socketPath: join(home, 'ledger.sock'),
+          path: '/v1/ledger',
+          headers: { 'X-Scope': actor.scope, 'X-Revision': revision },
+          signal: AbortSignal.timeout(3000),
+        },
+        response => {
+          let body = ''
+          response.setEncoding('utf8')
+          response.on('data', chunk => {
+            body += chunk
+            if (body.length > 1048576) response.destroy(Error('incomplete'))
+          })
+          response.on('error', () => resolve(null))
+          response.on('end', () => resolve(response.statusCode === 200 ? body : null))
+        },
+      )
+      request.on('error', () => resolve(null))
+    })
+    const current = grant(sid)
+    if (current.actor !== actor || current.revision !== revision) throw Error('stale')
+    return result ? JSON.parse(result) : null
+  }
+  return { pair, read }
+}

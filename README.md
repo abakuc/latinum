@@ -2,6 +2,10 @@
 
 A specification-first project for a self-hosted double-entry ledger using TigerBeetle and RabbitMQ.
 
+**[Run the connected sandbox](local/connected.md)** with passkey review, TigerBeetle reservation and settlement, reconciliation and read-only terminal and native viewers.
+
+    bash local/connected.sh
+
 **[Open the Abakuc ledger lab](showcase/README.md)** to explore 34 lessons, a reusable Unimatrix proof and an offline OCAF recovery assessment.
 
 [Preview the optional native workstation](apps/workstation/README.md) to explore a lost reservation reply with offline synthetic data.

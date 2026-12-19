@@ -1,0 +1,119 @@
+// Disposable process challenge. Only receives the browser test's private directory.
+const { spawn, spawnSync } = require('node:child_process')
+const { once } = require('node:events')
+const { join } = require('node:path')
+const assert = require('node:assert/strict')
+let worker
+async function start(dir) {
+  const root = process.env.LATINUM_TOOLS
+  worker = spawn(
+    join(root, 'sandbox'),
+    [dir, join(root, 'tigerbeetle'), join(__dirname, 'decisions.wasm')],
+    {
+      stdio: ['ignore', 'pipe', 'inherit'],
+    },
+  )
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error('sandbox timeout')), 35000)
+    worker.once('exit', () => {
+      clearTimeout(timer)
+      reject(Error('sandbox stopped'))
+    })
+    worker.stdout.once('data', line => {
+      clearTimeout(timer)
+      if (line.toString().includes('sandbox ready')) resolve()
+      else reject(Error('unexpected readiness'))
+    })
+  })
+}
+async function stop() {
+  if (worker && worker.exitCode === null && !worker.signalCode) {
+    const done = once(worker, 'exit')
+    worker.kill('SIGTERM')
+    await done
+  }
+}
+async function inspect(page, tenant) {
+  let snapshot
+  for (let i = 0; i < 40; i++) {
+    const reply = await page.evaluate(async () => {
+      const response = await fetch('/v1/ledger')
+      return { status: response.status, body: await response.json() }
+    })
+    if (reply.status === 200) {
+      snapshot = reply.body
+      break
+    }
+    assert.equal(reply.status, 503)
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  assert(snapshot)
+  assert.equal(snapshot.scope, tenant + '/gbp')
+  assert.equal(snapshot.history.length, 1)
+  assert.equal(snapshot.received, tenant === 'north' ? '6000' : '2500')
+  assert.equal(BigInt(snapshot.available) + BigInt(snapshot.received), 1000000n)
+  assert.equal(snapshot.history[0].pence, snapshot.received)
+  assert.notEqual(snapshot.history[0].reservation, snapshot.history[0].settlement)
+  assert.match(snapshot.evidence, /^[a-f0-9]{64}$/)
+  await page.reload()
+  await page.locator('#history article').waitFor()
+  await accessibility(page)
+  assert(
+    await page
+      .locator('#history')
+      .getByText(/settled/)
+      .count(),
+  )
+  await page.locator('#filter').fill('escrow')
+  assert.equal(await page.locator('#accounts p:visible').count(), 1)
+  await page.locator('#pair').focus()
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.querySelector('#code').textContent.length === 43)
+  const code = await page.locator('#code').textContent()
+  const run = () =>
+    spawnSync(join(process.env.LATINUM_TOOLS, 'terminal'), [], {
+      input: code + '\n',
+      encoding: 'utf8',
+      timeout: 5000,
+    })
+  const first = run()
+  assert.equal(first.status, 0, first.stderr)
+  assert(first.stdout.includes(snapshot.evidence))
+  assert.notEqual(run().status, 0)
+  assert.equal(await page.evaluate(async () => (await fetch('/v1/ledger?scope=south')).status), 403)
+  return snapshot
+}
+async function challenge(dir, act) {
+  const north = act('north', 'bob').p
+  const south = act('south', 'bob').p
+  const initial = await inspect(north, 'north')
+  const other = await inspect(south, 'south')
+  assert.notEqual(initial.history[0].settlement, other.history[0].settlement)
+  await stop()
+  assert.equal(await north.evaluate(async () => (await fetch('/v1/ledger')).status), 503)
+  await start(dir)
+  const recovered = await inspect(north, 'north')
+  assert.equal(recovered.evidence, initial.evidence)
+  await north.locator('#logout').click()
+  await north.locator('#login').waitFor()
+  assert.equal(await north.evaluate(async () => (await fetch('/v1/ledger')).status), 403)
+  console.log(
+    'Verified two scoped reservations, settlements, reconciliation, restart and one-use pairing',
+  )
+}
+module.exports = { start, stop, challenge }
+
+async function accessibility(page) {
+  await page.evaluate(require('axe-core').source)
+  const result = await page.evaluate(async () => {
+    const report = await axe.run(document, {
+      runOnly: {
+        type: 'tag',
+        values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+      },
+    })
+    return report.violations.map(v => [v.id, v.nodes.map(n => n.target)])
+  })
+  assert.deepEqual(result, [])
+}
+module.exports.accessibility = accessibility

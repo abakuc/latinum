@@ -1,6 +1,6 @@
 # Transfer recovery across clients
 
-Proposed interaction contract for web, desktop and terminal. The API is the only authority. A client never opens a TigerBeetle connection, accepts a role from a form, evaluates Cedar to grant permission, or treats a local action as a settled transfer.
+Interaction contract for web, desktop and terminal. The API is the only authority. A client never opens a TigerBeetle connection, accepts a role from a form, evaluates Cedar to grant permission, or treats a local action as a settled transfer.
 
 ## Operator journey
 
@@ -28,3 +28,5 @@ The connected design requires OIDC through the identity host, scoped account que
 Select TX-1842, a £60.00 outgoing reservation from GB-0042. The reply was lost. The offline example returns Reserved on lookup. The operator must still see that settlement has not occurred and reconciliation is unchecked. Calling lookup twice must produce the same state. An expectation of Settled must fail.
 
 This example covers a single response path. Each client needs its own implementation evidence for every scenario, including keyboard, assistive technology and constrained resources. A simulation does not demonstrate server idempotency, identity verification, a real posting or recovery after a distributed failure.
+
+The [connected sandbox](../../local/connected.md) adds an authenticated read-only snapshot shared by all three surfaces. The browser hosts all mutations. Reservation and settlement occur after the approved release. A paired viewer cannot approve or retry an instruction.

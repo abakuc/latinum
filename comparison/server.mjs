@@ -1,3 +1,4 @@
+import { gateway } from './ledger.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
 import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync } from 'node:fs'
@@ -24,6 +25,7 @@ for (const [scope, entry] of Object.entries(config)) {
 const anchor = scope => (config[scope] ? digest(JSON.stringify(config[scope])) : null)
 const database = new DatabaseSync(join(home, 'queue.db'))
 database.exec(`
+ PRAGMA busy_timeout=5000;
  PRAGMA journal_mode=WAL;
  PRAGMA synchronous=FULL;
  CREATE TABLE IF NOT EXISTS events(scope TEXT,version INTEGER,body TEXT NOT NULL,PRIMARY KEY(scope,version));
@@ -235,7 +237,10 @@ async function complete(sid, packet, res) {
     connection(a, s)
     if (['test', 'activate'].includes(cmd.action) && s.draft?.provider === 'work')
       check(s.draft.anchor === anchor(s.scope))
-    const proof = cmd.action === 'test' ? { ...attest(s, cmd), anchor: anchor(s.scope) } : { anchor: anchor(s.scope) }
+    const proof =
+      cmd.action === 'test'
+        ? { ...attest(s, cmd), anchor: anchor(s.scope) }
+        : { anchor: anchor(s.scope) }
     const after = change(s, a, cmd, now, proof)
     if (after !== s)
       run('INSERT INTO events VALUES(?,?,?)', s.scope, after.revision, JSON.stringify(after))
@@ -243,6 +248,7 @@ async function complete(sid, packet, res) {
     return view(after, a, now)
   })
 }
+const ledger = gateway(home, session, load, connection)
 const assets = new Map([
   ['/', 'index.html'],
   ['/app.js', 'app.js'],
@@ -276,6 +282,12 @@ createServer(async (req, res) => {
     }
     res.setHeader('Content-Type', 'application/json')
     const send = x => res.end(JSON.stringify(x))
+    if (path === '/v1/ledger' && req.method === 'GET') {
+      check(!url.search)
+      const snapshot = await ledger.read(sid, req.headers.authorization)
+      if (!snapshot) return res.writeHead(503).end('{}')
+      return send(snapshot)
+    }
     for (const map of [sessions, pending, flows])
       for (const [k, x] of map) if (x.until <= Date.now()) map.delete(k)
     if (req.method === 'GET' && path === '/callback') {
@@ -323,7 +335,12 @@ createServer(async (req, res) => {
         !(a.work === s.active.id && a.workUntil > Date.now())
       )
         return send({ needsLogin: true, work })
-      return send({ ...current(a), work })
+      return send({
+        ...current(a),
+        work,
+        revision: s.revision,
+        connected: process.argv.includes('--connected'),
+      })
     }
     check(
       req.method === 'POST' &&
@@ -336,6 +353,10 @@ createServer(async (req, res) => {
       check(body.length <= 32768)
     }
     const data = JSON.parse(body)
+    if (path === '/v1/pair') {
+      check(JSON.stringify(data) === '{}')
+      return send(ledger.pair(sid))
+    }
     if (path === '/logout') {
       sessions.delete(sid)
       return send({})
