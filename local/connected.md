@@ -55,3 +55,15 @@ The browser gateway uses local synthetic identity fixtures and SQLite. Only the 
 The worker looks up deterministic reservation and settlement IDs, checks every immutable field and compares all configured accounts including pending balances. It scans the complete scope on each poll. This is deliberately bounded lab behaviour. A missing replica with a populated send journal fails closed. A failed comparison or unavailable replica must be investigated before reuse.
 
 The connected browser test exercises a synthetic signed OIDC issuer and virtual authenticators, two real TigerBeetle account sets, process replacement, denied cross-scope lookup, keyboard pairing, code replay and automated accessibility checks. Go tests inject lost replies for both legs and corrupt release records. The separate three-provider rig covers Dex, emulated storage and RabbitMQ CDC. The connected sender does not use those stores or a live Alcove deployment. Do not expose this loopback lab to untrusted local users or networks.
+
+## Shutdown during a transfer
+
+On a normal stop, the sender stops starting new scope scans. It keeps the
+private replica running through the active lookup and closes the client
+before reaping the replica. A confirmed send still requires an exact lookup.
+An abrupt stop may leave an unknown outcome. Retry with the same identity
+and reconcile before claiming settlement.
+
+The connected test cancels after a real synthetic create and before its lookup.
+It requires one send and one verified record. This covers an orderly stop
+with an available replica. It gives no deadline for an unavailable engine.
