@@ -44,6 +44,7 @@ pub const State = struct {
         const env = options.environ;
         const scope = env.get("LATINUM_SCOPE") orelse return;
         self.paired = Snapshot.parse(scope, env.get("LATINUM_AVAILABLE") orelse "", env.get("LATINUM_RECEIVED") orelse "", env.get("LATINUM_EVIDENCE") orelse "", env.get("LATINUM_ASOF") orelse "", env.get("LATINUM_HISTORY") orelse "") catch Snapshot{};
+        self.paired.?.organisation = env.get("LATINUM_ORGANISATION") orelse scope;
     }
     fn status(s: *const State, i: usize) Status {
         return if (i == 0 and s.recovered) .reserved else entries[i].status;
@@ -244,7 +245,7 @@ pub fn render(cx: *Cx) void {
     }, .style = .{ .width = .fill, .height = .fill, .background = .{ .rgba = hex(bg) } } }, .{
         ui.row(.{ .width = .fill, .height = .{ .fixed = 56 }, .padding = .symmetric(24, 0), .gap = 19, .alignment = .center_cross, .background = .{ .rgba = hex(panel) } }, .{
             ui.paint(State, s, logo, .{ .width = .{ .fixed = 26 }, .height = .{ .fixed = 24 } }), text("L A T I N U M", 17, white),
-            mono(" / ", 14, muted),                                                               text("North Treasury", 14, white),
+            mono(" / ", 14, muted),                                                               text("Ferenginar Treasury", 14, white),
             mono("SANDBOX", 12, amber),                                                           gap,
             mono("OFFLINE   /   SYNTHETIC DATA", 12, muted),                                      Button{ .label = "Reset scenario", .variant = .outline, .size = .small, .on_click = cx.on(State.reset, .{}) },
         }),
@@ -362,6 +363,7 @@ test "scale seven and legacy scope" {
 
 const Snapshot = struct {
     const LineItem = struct { operation: []const u8, payee: []const u8, amount: u128, reservation: []const u8, settlement: []const u8 };
+    organisation: []const u8 = "",
     scope: []const u8 = "",
     evidence: []const u8 = "",
     as_of: []const u8 = "",
@@ -407,7 +409,7 @@ const Snapshot = struct {
             .{ .action = ui.action(Next), .handler = cx.on(State.next, .{}) },
             .{ .action = ui.action(Previous), .handler = cx.on(State.previous, .{}) },
         }, .style = .{ .width = .fill, .height = .fill, .padding = .all(32), .gap = 20, .background = .{ .rgba = hex(bg) } } }, .{
-            ui.row(row, .{ ui.paint(State, s, logo, .{ .width = .{ .fixed = 26 }, .height = .{ .fixed = 24 } }), text("L A T I N U M", 17, white), mono("SANDBOX    /    READ ONLY", 13, amber), gap, mono(self.scope, 16, mint) }),
+            ui.row(row, .{ ui.paint(State, s, logo, .{ .width = .{ .fixed = 26 }, .height = .{ .fixed = 24 } }), text("L A T I N U M", 17, white), mono("SANDBOX    /    READ ONLY", 13, amber), gap, mono(self.organisation, 16, mint) }),
             rule,
             ui.row(row, .{ text("Escrow", 16, muted), mono(cx.fmt("{s}", .{scopedMoney(&a, self.scope, self.balance)}), 26, white), gap, text("Beneficiary", 16, muted), mono(cx.fmt("{s}", .{scopedMoney(&b, self.scope, self.received)}), 26, white) }),
             ui.row(row, .{

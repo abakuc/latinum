@@ -62,10 +62,13 @@ for (const [scope, entry] of Object.entries(config)) {
   validate(entry, workforce(scope))
 }
 const encoded = JSON.stringify(directory)
-// Only member display names may change across restarts.
+// Only organisation and member display names may change across restarts.
 function assignments(body) {
   const saved = JSON.parse(body)
-  for (const w of saved.workspaces) for (const m of w.members) delete m.name
+  for (const w of saved.workspaces) {
+    delete w.name
+    for (const m of w.members) delete m.name
+  }
   return JSON.stringify(saved)
 }
 atomic(() => {
@@ -329,7 +332,8 @@ createServer(async (req, res) => {
       check(!url.search)
       const snapshot = await ledger.read(sid, req.headers.authorization)
       if (!snapshot) return res.writeHead(503).end('{}')
-      return send(snapshot)
+      const organisation = directory.workspaces.find(w => w.scope === snapshot.scope).name
+      return send({ ...snapshot, organisation })
     }
     for (const map of [sessions, pending, flows])
       for (const [k, x] of map) if (x.until <= Date.now()) map.delete(k)
