@@ -127,9 +127,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [scope, currency, scale, funding, fundingId, revision, asOf, available, received, evidence, history]
+                required: [scope, organisation, currency, scale, funding, fundingId, revision, asOf, available, received, evidence, history]
                 properties:
                   scope: { enum: [north/gbp, south/gbp, north/gbp7, north/eur7, north/usd7, south/gbp7, south/eur7, south/usd7] }
+                  organisation: { type: string, description: Display name outside the reconciliation digest }
                   currency: { enum: [GBP, EUR, USD] }
                   scale: { enum: [2, 7] }
                   funding: { $ref: '#/components/schemas/Decimal' }

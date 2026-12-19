@@ -8,7 +8,7 @@ The launcher builds the Go sender, terminal and approval comparison, verifies th
 
 ## Currency ledgers and upgrades
 
-Each tenant has separate GBP, EUR and USD ledgers. Select one currency for all five participants. Each ledger has its own invitations, votes, rolling limit and history. An example invitation key is `north/eur7/alice`. No FX conversion occurs.
+Ferenginar Treasury and Tower of Commerce are two fictional customer organisations. They demonstrate how Latinum keeps customers separate. A reviewer at one organisation cannot see or approve payments at the other. The keys `north` and `south` identify these organisations in existing invitations and storage. They have no geographic meaning. Each organisation has separate GBP, EUR and USD ledgers. Select one currency for all five participants. Each ledger has its own invitations, votes, rolling limit and history. An example invitation key is `north/eur7/alice`. No FX conversion occurs.
 
 [Ledger IDs and scales](../internal/asset/registry.go) are immutable. A new account has zero posted and pending totals. The sender posts one synthetic funding transfer for 10,000 major units on first use. This debits funding and credits escrow. Subsequent payments debit escrow and credit the beneficiary. Reconciliation checks all three accounts against the transfers.
 
@@ -32,7 +32,7 @@ The first launch saves this directory in SQLite. Existing pre-seed databases ret
 
 ## From invitation to settlement
 
-1. Follow [the local passkey or Work setup](../comparison/README.md) in separate browser profiles. Invitations are in the new private directory. Use North Treasury GBP for all five default people. Open First visit and enter the invitation matching each selected ID before signing in. Select the local passkey directory unless the operator installed a Work configuration. Zek drafts and tests the mapping. Ishka activates it. Sign in again.
+1. Follow [the local passkey or Work setup](../comparison/README.md) in separate browser profiles. Invitations are in the new private directory. Use Ferenginar Treasury · GBP for all five default people. Open First visit and enter the invitation matching each selected ID before signing in. Select the local passkey directory unless the operator installed a Work configuration. Zek drafts and tests the mapping. Ishka activates it. Sign in again.
 2. Quark submits operation `one` for `60.00` GBP with payee reference `supplier`. Every label refers to the same fixed beneficiary. Inspect the £10,000 funding transfer under Ledger balances. Rom and Nog independently review the same seal and approve with their own passkeys.
 3. The final vote releases the instruction. The sender checks the committed votes, charge, seal and rolling limit. It reserves £60 and posts the matched reservation. Refresh to see £9,940 in escrow and £60 received. A release alone cannot confirm settlement. When a snapshot is unavailable, refresh using the same operation ID. Never create a replacement ID to resolve an unknown outcome.
 4. Select **Pair read-only viewer**. Run one of the following and enter the one-use code within 30 seconds. Use a new code for each snapshot. The desktop needs the [separate Zig build](../apps/workstation/README.md).

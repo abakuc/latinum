@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/abakuc/latinum/internal/asset"
 	"golang.org/x/term"
@@ -21,7 +22,7 @@ import (
 
 type row struct{ Operation, Payee, Amount, Reservation, Settlement, Timestamp string }
 type snapshot struct {
-	Currency                             string
+	Organisation, Currency               string
 	Scale                                uint8
 	Scope, Available, Received, Evidence string
 	AsOf, Revision                       int64
@@ -54,6 +55,9 @@ func read(code string) (snapshot, error) {
 	age := time.Now().UnixMilli() - s.AsOf
 	decimal := regexp.MustCompile("^(0|[1-9][0-9]{0,38})$")
 	unit := asset.For(s.Scope)
+	if s.Organisation == "" || len(s.Organisation) > 64 || strings.IndexFunc(s.Organisation, unicode.IsControl) >= 0 {
+		return s, invalid
+	}
 	if age < 0 || age > 6000 || s.Revision < 1 || unit.ID == 0 || unit.Scale != s.Scale || unit.Currency != s.Currency || !regexp.MustCompile("^[a-f0-9]{64}$").MatchString(s.Evidence) || !decimal.MatchString(s.Available) || !decimal.MatchString(s.Received) || s.History == nil {
 		return s, invalid
 	}
@@ -93,7 +97,7 @@ func run() error {
 		cmd := exec.Command(os.Args[2])
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
-		cmd.Env = append(os.Environ(), "LATINUM_SCOPE="+s.Scope, "LATINUM_AVAILABLE="+s.Available, "LATINUM_RECEIVED="+s.Received, "LATINUM_EVIDENCE="+s.Evidence, "LATINUM_ASOF="+time.UnixMilli(s.AsOf).UTC().Format(time.RFC3339))
+		cmd.Env = append(os.Environ(), "LATINUM_ORGANISATION="+s.Organisation, "LATINUM_SCOPE="+s.Scope, "LATINUM_AVAILABLE="+s.Available, "LATINUM_RECEIVED="+s.Received, "LATINUM_EVIDENCE="+s.Evidence, "LATINUM_ASOF="+time.UnixMilli(s.AsOf).UTC().Format(time.RFC3339))
 		var lines []string
 		for _, r := range s.History {
 			lines = append(lines, strings.Join([]string{r.Operation, r.Payee, r.Amount, r.Reservation, r.Settlement}, "|"))
@@ -114,7 +118,7 @@ func run() error {
 	}
 	filter := ""
 	for {
-		fmt.Printf("%s  revision %d  %s\nEscrow %s  Beneficiary %s\n", s.Scope, s.Revision, time.UnixMilli(s.AsOf).UTC(), money(s.Available), money(s.Received))
+		fmt.Printf("%s  revision %d  %s\nEscrow %s  Beneficiary %s\n", s.Organisation, s.Revision, time.UnixMilli(s.AsOf).UTC(), money(s.Available), money(s.Received))
 		count := 0
 		for _, r := range s.History {
 			if !strings.Contains(strings.ToLower(r.Operation+" "+r.Payee), filter) {
