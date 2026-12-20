@@ -1904,5 +1904,64 @@
     ],
     "source_sha256": "sha256:a39fb9546c6c68f5341ef5edf62cb0178b31b3403be153979dfdb8ae97ed3d6b",
     "initial_sha256": "sha256:61dfb9f867ad41a2040e9b397f1d11b1de7452ee7b2644b9c5b286b20bf7f776"
+  },
+  {
+    "name": "latinum-directory",
+    "repo": "latinum",
+    "source": "specs/registration/directory.allium",
+    "initial": "specs/registration/directory.initial.json",
+    "required_yes": {
+      "Reserve": [
+        "eligible"
+      ],
+      "Create": [
+        "current"
+      ],
+      "Recover": [
+        "current"
+      ],
+      "Confirm": [
+        "matched"
+      ]
+    },
+    "required_state": {
+      "Reserve": {
+        "stage": "fresh"
+      },
+      "Create": {
+        "stage": "reserved"
+      },
+      "Recover": {
+        "stage": "uncertain"
+      },
+      "Confirm": {
+        "stage": "uncertain"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Reserve",
+        "remove": "    requires: eligible = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Create",
+        "remove": "    requires: current = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Recover",
+        "remove": "    requires: current = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Confirm",
+        "remove": "    requires: matched = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:ff0fae714c1bc6a3ef5557fc6d857a0979a547285822840016a7b215b1dadfd0",
+    "initial_sha256": "sha256:58312769357bf01b61b5d8059ccc4265e7e3abdae97149e369e07f3488fddf5c"
   }
 ]
