@@ -3,6 +3,7 @@ package approval
 import (
 	"context"
 	"strings"
+	"sync"
 
 	"github.com/abakuc/latinum/conformance/authority"
 	"github.com/abakuc/latinum/internal/asset"
@@ -12,10 +13,11 @@ import (
 )
 
 type Engine struct {
-	directory Directory
-	runtime   wazero.Runtime
-	module    api.Module
-	policies  *cedar.PolicySet
+	directoryLock sync.Mutex
+	directory     Directory
+	runtime       wazero.Runtime
+	module        api.Module
+	policies      *cedar.PolicySet
 }
 
 // New creates a single-worker engine. Close it after the last transaction.
@@ -44,7 +46,7 @@ func NewWithDirectory(ctx context.Context, wasm []byte, d Directory) (*Engine, e
 		r.Close(ctx)
 		return nil, ErrRefused
 	}
-	return &Engine{d, r, m, policies}, nil
+	return &Engine{directory: d, runtime: r, module: m, policies: policies}, nil
 }
 func (e *Engine) Close(ctx context.Context) error { return e.runtime.Close(ctx) }
 

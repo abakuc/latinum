@@ -72,6 +72,7 @@ function extendsDirectory(old) {
     const roles = members => members.map(({ id, role }) => [id, role])
     return (
       next &&
+      !!next.registrar === !!w.registrar &&
       JSON.stringify(roles(w.members)) === JSON.stringify(roles(next.members)) &&
       Object.entries(w.accounts ?? {}).every(([name, kind]) => next.accounts?.[name] === kind)
     )
@@ -600,6 +601,14 @@ createServer(async (req, res) => {
       check(body.length <= 32768)
     }
     const data = JSON.parse(body)
+    if (path === '/ledgers' || path === '/accounts') {
+      check(!url.search && req.headers.authorization === undefined)
+      const actor = session(sid)
+      check(current(actor).admin && req.headers['x-latinum-context'])
+      const result = await ledger.register(sid, path, body)
+      if (result?.status === 200) return send(JSON.parse(result.text))
+      return res.writeHead([400, 403, 404, 409].includes(result?.status) ? result.status : 503).end('{}')
+    }
     if (path === '/reconciliation') {
       check(!url.search && req.headers.authorization === undefined && JSON.stringify(data) === '{}')
       const a = session(sid),

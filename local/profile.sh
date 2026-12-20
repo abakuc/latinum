@@ -18,6 +18,13 @@ mkdir -m 700 "$LATINUM_TOOLS"
 cp local/profile-worker.sh "$LATINUM_TOOLS/sandbox"
 go build -trimpath -o "$LATINUM_TOOLS/terminal" ./cmd/terminal
 if [[ "$2" == --compare ]]; then
+  go test -c -o "$work/registration.test" ./cmd/sandbox
+  docker run --rm --pull=never --network "container:$LATINUM_BROKER" \
+    --label "latinum.project=$COMPOSE_PROJECT_NAME" --cap-drop=ALL --security-opt seccomp=unconfined \
+    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
+    --mount "type=bind,src=$work/registration.test,dst=/registration.test,readonly" \
+    -e LATINUM_REGISTRATION_PROFILE=1 -e LATINUM_WASM=/app/decisions.wasm \
+    "$COMPOSE_PROJECT_NAME-fixture" /registration.test -test.run '^TestRegistration$' -test.v -test.timeout=90s
   node comparison/team.cjs
 else
   # A fresh replica, scoped invitation directory and fresh stores share one lifetime.

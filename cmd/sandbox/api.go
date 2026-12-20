@@ -37,7 +37,7 @@ func ledgerAPI(db *sql.DB) http.Handler {
 	})
 	return mux
 }
-func serve(home string, db *sql.DB) (*http.Server, error) {
+func serve(home string, db *sql.DB, worker *worker) (*http.Server, error) {
 	path := filepath.Join(home, "ledger.sock")
 	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSocket != 0 {
 		if err = os.Remove(path); err != nil {
@@ -48,7 +48,13 @@ func serve(home string, db *sql.DB) (*http.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	server := &http.Server{Handler: ledgerAPI(db), ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second}
+	mux := http.NewServeMux()
+	mux.Handle("/", ledgerAPI(db))
+	if worker.stream != nil {
+		mux.HandleFunc("POST /accounts", worker.registrationAPI)
+		mux.HandleFunc("POST /ledgers", worker.registrationAPI)
+	}
+	server := &http.Server{Handler: mux, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second}
 	go server.Serve(l)
 	return server, nil
 }
