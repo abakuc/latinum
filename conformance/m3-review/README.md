@@ -39,3 +39,37 @@ An authorised reviewer outside the implementation team should record both revisi
 Keep review files in maintainer-controlled storage. Verify stored bytes before issuing a receipt. A checksum proves byte agreement with a trusted input digest only. This fixture includes no reviewer identity, financial observations, approval or qualification.
 
 Report the [recovery scope](https://github.com/abakuc/latinum/issues/1) separately from the [programme scope](https://github.com/abakuc/latinum/issues/31). These nine inputs cannot establish all 27 observations in the [M3 profile](../../contracts/m3.md) or qualify the broader programme.
+
+## Compare the retry repair offline
+
+A reviewer with an independently reviewed copy of this tool can prepare the
+original inputs and a separate repair supplement from a full local Git clone.
+From the root with Go 1.27.4 and Git installed, run
+
+```sh
+export GOPROXY=off GOTOOLCHAIN=local
+out=$(go run ./conformance/m3-review export)
+go run ./conformance/m3-review verify "$out"
+printf '%s\n' "$out"
+```
+
+The exporter reads Git blobs without fetching. It never executes either
+workload. Move the directory to a trusted review machine and run the same
+verify command against its new path. Verification needs only the reviewed
+binary and the transferred directory. Keep the directory private and
+unchanged during verification. Use separate trusted copies of both index
+digests. The two files at the root are
+
+| Index | SHA-256 | Scope |
+| --- | --- | --- |
+| inputs.sha256 | `52d00f2dbd66a152acf9bf2c3be37bfe271ce90d2572b47374f4a66d6927f6ce` | Original nine frozen files |
+| repair.sha256 | `7ac9092346916babe321df44ca9b3a8a7095126e9e5b954a0057b9032fa706d8` | Thirteen files for the [retry repair](https://github.com/abakuc/latinum/commit/fb512c94a36064b493fe7c2faa13894c8e2f78eb) |
+
+Compare decision.go, main.go, readiness.go and replay.go under both
+revision directories. Review the added retry_test.go against the
+[M3 profile](../../contracts/m3.md). The repair supplement includes the
+repair revision's schedule, local proof inventory and release and recovery
+contracts. It omits unchanged implementation files and build artifacts.
+Keep findings outside the input directory and bind each finding to its
+revision and index. A match cannot establish a passing test, an independent
+observation, reviewer authority or the broader scoped programme in #31.
