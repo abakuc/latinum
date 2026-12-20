@@ -1,0 +1,68 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | reserved | uncertain | registered }
+entity Session {
+    stage: Stage
+    admitted: Flag
+    exact: Flag
+    observed: Flag
+}
+given { item: Session }
+rule Reserve {
+    when: Reserve(eligible)
+    requires: item.stage = fresh
+    requires: eligible = yes
+    ensures: item.stage = reserved
+    ensures: item.admitted = eligible
+    ensures: item.exact = item.exact
+    ensures: item.observed = item.observed
+}
+rule Create {
+    when: Create(current)
+    requires: item.stage = reserved
+    requires: current = yes
+    ensures: item.stage = uncertain
+    ensures: item.admitted = item.admitted
+    ensures: item.exact = current
+    ensures: item.observed = item.observed
+}
+rule Recover {
+    when: Recover(current)
+    requires: item.stage = uncertain
+    requires: current = yes
+    ensures: item.stage = uncertain
+    ensures: item.admitted = item.admitted
+    ensures: item.exact = current
+    ensures: item.observed = item.observed
+}
+rule Confirm {
+    when: Confirm(matched)
+    requires: item.stage = uncertain
+    requires: matched = yes
+    ensures: item.stage = registered
+    ensures: item.admitted = item.admitted
+    ensures: item.exact = item.exact
+    ensures: item.observed = matched
+}
+invariant AdmissionBeforeWrite {
+    item.stage = fresh or item.admitted = yes
+}
+invariant ExactIdentity {
+    item.stage = fresh or item.stage = reserved or item.exact = yes
+}
+invariant ReadbackBeforeUse {
+    item.stage != registered or item.observed = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.admitted
+        view.exact
+        view.observed
+    provides:
+        Reserve(eligible: Flag)
+        Create(current: Flag)
+        Recover(current: Flag)
+        Confirm(matched: Flag)
+}
