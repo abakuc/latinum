@@ -36,6 +36,7 @@ The lab also includes an offline [provider mapping preview](local/README.md#prev
 See the [versionless transfer API](local/connected.md#transfer-api) for scoped lookup and settlement evidence.
 
 See the [release gates](contracts/release.md) and [M3 recovery profile](contracts/m3.md) for the frozen candidate and evidence requirements.
+Reproduce the [frozen M3 review inputs](conformance/m3-review/README.md) offline.
 
 ## Runtime boundaries
 
