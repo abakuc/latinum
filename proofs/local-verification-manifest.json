@@ -1963,5 +1963,76 @@
     ],
     "source_sha256": "sha256:ff0fae714c1bc6a3ef5557fc6d857a0979a547285822840016a7b215b1dadfd0",
     "initial_sha256": "sha256:58312769357bf01b61b5d8059ccc4265e7e3abdae97149e369e07f3488fddf5c"
+  },
+  {
+    "name": "latinum-template-revision",
+    "repo": "latinum",
+    "source": "specs/templates/revision.allium",
+    "initial": "specs/templates/revision.initial.json",
+    "required_yes": {
+      "Preview": [
+        "published"
+      ],
+      "Submit": [
+        "current",
+        "exact"
+      ],
+      "Release": [
+        "current",
+        "exact"
+      ],
+      "Recover": [
+        "retained"
+      ]
+    },
+    "required_state": {
+      "Preview": {
+        "stage": "fresh"
+      },
+      "Submit": {
+        "stage": "previewed"
+      },
+      "Release": {
+        "stage": "submitted"
+      },
+      "Recover": {
+        "stage": "released"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Preview",
+        "remove": "    requires: published = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Submit",
+        "remove": "    requires: current = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Submit",
+        "remove": "    requires: exact = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Release",
+        "remove": "    requires: current = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Release",
+        "remove": "    requires: exact = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Recover",
+        "remove": "    requires: retained = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:f9b9ab85a6cca5ffa3f07a5ed214c5caf0f7a7965cf7b476b9767a3ddc7d38ff",
+    "initial_sha256": "sha256:b7531f080751fe5f26167ea6397f13af770062345ba5318618c1d41350e6429f"
   }
 ]
