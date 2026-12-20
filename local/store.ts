@@ -53,6 +53,9 @@ async function gcp():Promise<Commit> {
     const receipt=await tx.get(table.doc(key))
     if (!rows.length) return receipt.exists ? receipt.get('payload') : ''
     if (receipt.exists) return classify(receipt.get('payload'),value)
+    if (key.startsWith("reg-intent-")) {
+      for (const id of rows.slice(1)) if ((await tx.get(table.doc(id))).exists) return "conflict"
+    }
     for(const row of rows) tx.create(table.doc(row),{payload:value})
     return 'created'
   })
@@ -111,9 +114,21 @@ createServer(async(req,res)=>{
       body+=part
       if(body.length>16384) throw Error('oversize')
     }
-    const [key,value]=JSON.parse(body)
+    const [key,value,identity,slot]=JSON.parse(body)
     if(typeof key!=='string'||typeof value!=='string'||(!lookup && !value)||!/^[a-z0-9_-]{1,128}$/.test(key)) throw Error('invalid record')
     if (lookup) return res.end(await commit(key,'',[]))
+    if (/^reg-(intent|pending|done)-[a-f0-9]{64}$/.test(key)) {
+      const rows = [key]
+      if (key.startsWith("reg-intent-")) {
+        if (typeof identity !== "string" || !/^reg-id-[a-f0-9]{64}$/.test(identity)) throw Error("identity")
+        rows.push(identity)
+        if (slot) {
+          if (typeof slot !== "string" || !/^reg-slot-[a-f0-9]{64}$/.test(slot)) throw Error("slot")
+          rows.push(slot)
+        }
+      }
+      return res.end(await commit(key,value,rows))
+    }
     if(!/^(reserve|uncertain|posted|batch-[0-9]+|release-[0-9]+-[a-z0-9-]+|fixture-seed|projection-.+|quarantine-.+)$/.test(key))throw Error("reserved record")
     const rows=[key,'audit-'+key]
     if(key==='posted'||key.startsWith('batch-')||key.startsWith('release-')) rows.push('outbox-'+key)

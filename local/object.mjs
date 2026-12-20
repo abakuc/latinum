@@ -10,6 +10,7 @@ export class Ledger {
       const previous = await tx.get(key)
       if (!rows.length) return previous ?? ''
       if (previous !== undefined) return previous === value ? 'duplicate' : 'conflict'
+      for (const row of rows) if ((await tx.get(row)) !== undefined) return "conflict"
       for (const row of rows) await tx.put(row, value)
       return 'created'
     })

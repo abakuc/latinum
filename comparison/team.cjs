@@ -13,6 +13,7 @@ const people = ['mina', 'rui', 'sam', 'dana', 'jo']
 const seed = `workspaces:
   - scope: south/eur7
     name: Studio
+    registrar: true
     accounts: { "revenue:fees": revenue }
     members:
       - {id: mina, name: Mina, role: admin}
@@ -118,6 +119,40 @@ async function run() {
     assert.equal(await p.locator('#new').isVisible(), p === maker)
     assert.equal(await p.locator('[data-nav=Settings]').isVisible(), i < 2)
   }
+  const register = (p, path, data) => p.evaluate(async ({ path, data }) => {
+    const a = await (await fetch('/queue')).json()
+    const r = await fetch(path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Latinum-Context': [a.scope, a.person, a.generation].join('|'),
+      },
+      body: JSON.stringify(data),
+    })
+    return { status: r.status, body: await r.json() }
+  }, { path, data })
+  let registration
+  const create = { requestId: 'new-book', currency: 'JPY' }
+  if (process.env.PROFILE_EVIDENCE) {
+    assert.equal((await register(maker, '/ledgers', create)).status, 403)
+    assert.equal((await register(admin, '/ledgers', { ...create, balance: '1' })).status, 400)
+    const book = await register(admin, '/ledgers', create)
+    assert.equal(book.status, 200)
+    assert.equal(book.body.scope, 'south/jpy7')
+    assert.equal(book.body.scale, 7)
+    assert.equal((await register(admin, '/ledgers', { ...create, currency: 'CAD' })).status, 409)
+    const entry = { ...create, ledger: String(book.body.ledger), address: 'asset:cash', type: 'asset' }
+    const account = await register(admin, '/accounts', entry)
+    assert.equal(account.status, 200)
+    assert.equal(account.body.account.normal, 'debit')
+    assert.deepEqual(await register(second, '/accounts', entry), account)
+    assert.equal((await register(admin, '/accounts', { ...entry, type: 'expense' })).status, 409)
+    assert.equal((await register(admin, '/accounts', { ...entry, ledger: '101' })).status, 400)
+    const race = await Promise.all(['one', 'two'].map(requestId =>
+      register(admin, '/accounts', { ...entry, requestId, address: 'asset:other' })))
+    assert.deepEqual(race.map(r => r.status).sort(), [200, 409])
+    registration = { book, account, entry, race }
+  }
   const simulate = async (p, alwaysDual) =>
     p.evaluate(async alwaysDual => {
       const r = await fetch('/simulate', {
@@ -172,11 +207,19 @@ async function run() {
     .waitFor()
   assert.match(await maker.locator('[data-grid=Transfers]').innerText(), /EUR 60.0001/)
   assert.equal(await first.evaluate(() => window.invalidation), '{}')
+  // The other decision invalidates this reviewer's old drawer. Wait for the
+  // exact revision on screen before inspecting the next instruction.
+  const openReview = async (reviewer, reference) => {
+    const revision = await reviewer.evaluate(async () => (await (await fetch('/queue')).json()).revision)
+    assert(Number.isSafeInteger(revision))
+    await reviewer.click('[data-nav=Overview]')
+    await reviewer.click('#refresh')
+    await reviewer.locator('.stamp').filter({ hasText: new RegExp('^Reconciled · revision ' + revision + ' ') }).waitFor()
+    await reviewer.click('[data-nav=Approvals]')
+    await reviewer.locator('[data-grid=Approvals] .row-link').filter({ hasText: reference }).click()
+  }
   for (const reviewer of [first, last]) {
-    await reviewer
-      .locator('[data-grid=Approvals] .row-link')
-      .filter({ hasText: 'invoice-1042' })
-      .click()
+    await openReview(reviewer, 'invoice-1042')
     await click(reviewer, reviewer.getByRole('button', { name: 'Approve', exact: true }))
   }
   await maker.click('#refresh')
@@ -275,11 +318,7 @@ async function run() {
     } else assert.equal(await submit(command), 200)
     assert.equal(await submit(command), 200)
     for (const reviewer of [first, last]) {
-      await reviewer.click('#refresh')
-      await reviewer
-        .locator('[data-grid=Approvals] .row-link')
-        .filter({ hasText: request.reference })
-        .click()
+      await openReview(reviewer, request.reference)
       const row = reviewer.locator('#drawer')
       await click(reviewer, row.getByRole('button', { name: 'Approve', exact: true }))
     }
@@ -346,6 +385,7 @@ async function run() {
       JSON.stringify(
         {
           profile: process.env.PROFILE,
+          registration,
           report,
           split,
           reversed,
@@ -492,6 +532,9 @@ async function run() {
   await ledger.stop()
   await barrier('closed')
   await ledger.start(home)
+  if (registration) {
+    assert.deepEqual(await register(admin, '/accounts', registration.entry), registration.account)
+  }
   for (let i = 0; i < 40; i++) {
     if ((await call('/trial-balance')).status === 200) break
     await new Promise(resolve => setTimeout(resolve, 250))

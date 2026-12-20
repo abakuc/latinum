@@ -1,5 +1,4 @@
 // Command sandbox owns one private synthetic replica and the release consumer.
-// It accepts no account, address or transfer parameters.
 package main
 
 import (
@@ -140,7 +139,7 @@ func run(ctx context.Context, home, bin, wasm string, afterSend func(tb.Transfer
 		w.stream = stream
 		failed = stream.Failure
 	}
-	server, err := serve(home, db)
+	server, err := serve(home, db, &w)
 	if err != nil {
 		return err
 	}

@@ -1,5 +1,5 @@
 // Loopback identity adapter. No account or scope is taken from the caller.
-import { get } from 'node:http'
+import { get, request } from 'node:http'
 import { join } from 'node:path'
 import { random } from './provider.mjs'
 
@@ -55,5 +55,34 @@ export function gateway(home, session, load, connection) {
     if (current.actor !== actor || current.revision !== revision) throw Error('stale')
     return result ? JSON.parse(result) : null
   }
-  return { pair, read }
+  async function register(sid, path, body) {
+    const { actor, revision } = grant(sid)
+    const result = await new Promise(resolve => {
+      const req = request({
+        method: 'POST',
+        agent: false,
+        socketPath: join(home, 'ledger.sock'),
+        path,
+        headers: {
+          'X-Scope': actor.scope,
+          'X-Revision': revision,
+          'X-Person': actor.person,
+          'X-Until': actor.until,
+        },
+        signal: AbortSignal.timeout(3000),
+      }, response => {
+        let text = ''
+        response.setEncoding('utf8')
+        response.on('data', part => { text += part })
+        response.on('error', () => resolve(null))
+        response.on('end', () => resolve({ status: response.statusCode, text }))
+      })
+      req.on('error', () => resolve(null))
+      req.end(body)
+    })
+    const after = grant(sid)
+    if (after.actor !== actor || after.revision !== revision) throw Error('stale')
+    return result
+  }
+  return { pair, read, register }
 }

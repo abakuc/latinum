@@ -75,6 +75,33 @@ paths:
         '200': { description: Required independent approvals }
         '403': { description: Refused }
   /ledgers:
+    post:
+      summary: Register ledgers in the current tenant's disposable provider
+      security: [{ session: [] }]
+      parameters:
+        - { name: X-Latinum-Context, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId,currency]
+              properties:
+                requestId: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+      responses:
+        '200':
+          description: Exact registration or authorised replay
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Registration' }
+        '400': { description: Invalid registration }
+        '403': { description: No current registration authority }
+        '404': { description: Provider profile required }
+        '409': { description: Conflict or unconfirmed parent }
+        '503': { description: Unknown outcome. Retry the identical request. }
     get:
       summary: Current authorised ledger
       security: [{ session: [] }]
@@ -90,6 +117,36 @@ paths:
         '404': { description: No visible resource }
         '503': { description: Current outcome unavailable }
   /accounts:
+    post:
+      summary: Register accounts in the current tenant's disposable provider
+      security: [{ session: [] }]
+      parameters:
+        - { name: X-Latinum-Context, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId,currency,ledger,address,type]
+              properties:
+                requestId: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                ledger: { type: string, pattern: '^[1-9][0-9]*$' }
+                address: { type: string, maxLength: 64 }
+                type: { enum: [asset, liability, expense, revenue, equity] }
+      responses:
+        '200':
+          description: Exact registration or authorised replay
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Registration' }
+        '400': { description: Invalid registration }
+        '403': { description: No current registration authority }
+        '404': { description: Provider profile required }
+        '409': { description: Conflict or unconfirmed parent }
+        '503': { description: Unknown outcome. Retry the identical request. }
     get:
       summary: Reconciled chart and posted totals
       security: [{ session: [] }]
@@ -387,6 +444,24 @@ components:
     session: { type: apiKey, in: cookie, name: lab }
     viewer: { type: http, scheme: bearer }
   schemas:
+    Registration:
+      type: object
+      additionalProperties: false
+      required: [requestId, scope, currency, scale, ledger]
+      properties:
+        requestId: { type: string }
+        scope: { type: string }
+        currency: { type: string }
+        scale: { const: 7 }
+        ledger: { type: integer }
+        account:
+          type: object
+          required: [id, address, type, normal]
+          properties:
+            id: { type: string }
+            address: { type: string }
+            type: { type: string }
+            normal: { enum: [debit, credit] }
     Decimal: { type: string, pattern: '^(0|[1-9][0-9]{0,38})$' }
     Posting:
       type: object

@@ -19,10 +19,11 @@ type Member struct {
 	Role string `json:"role" yaml:"role"`
 }
 type Workspace struct {
-	Accounts book.Chart `json:"accounts,omitempty" yaml:"accounts,omitempty"`
-	Scope    string     `json:"scope" yaml:"scope"`
-	Name     string     `json:"name" yaml:"name"`
-	Members  []Member   `json:"members" yaml:"members"`
+	Registrar bool       `json:"registrar,omitempty" yaml:"registrar,omitempty"`
+	Accounts  book.Chart `json:"accounts,omitempty" yaml:"accounts,omitempty"`
+	Scope     string     `json:"scope" yaml:"scope"`
+	Name      string     `json:"name" yaml:"name"`
+	Members   []Member   `json:"members" yaml:"members"`
 }
 type Directory struct {
 	Workspaces []Workspace `json:"workspaces" yaml:"workspaces"`
@@ -68,6 +69,13 @@ func (d Directory) validate() error {
 			return fmt.Errorf("invalid or duplicate workspace %q", w.Scope)
 		}
 		seen[w.Scope] = true
+		if w.Registrar {
+			tenant, code, _ := strings.Cut(w.Scope, "/")
+			if len(code) != 4 || seen[tenant] {
+				return fmt.Errorf("expected one scale-seven registrar per tenant")
+			}
+			seen[tenant] = true
+		}
 		if _, err := book.Accounts(w.Scope, w.Accounts); err != nil {
 			return err
 		}
