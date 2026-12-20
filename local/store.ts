@@ -53,6 +53,9 @@ async function gcp():Promise<Commit> {
     const receipt=await tx.get(table.doc(key))
     if (!rows.length) return receipt.exists ? receipt.get('payload') : ''
     if (receipt.exists) return classify(receipt.get('payload'),value)
+    if (key.startsWith("reg-intent-")) {
+      for (const id of rows.slice(1)) if ((await tx.get(table.doc(id))).exists) return "conflict"
+    }
     for(const row of rows) tx.create(table.doc(row),{payload:value})
     return 'created'
   })

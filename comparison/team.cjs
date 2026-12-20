@@ -207,11 +207,19 @@ async function run() {
     .waitFor()
   assert.match(await maker.locator('[data-grid=Transfers]').innerText(), /EUR 60.0001/)
   assert.equal(await first.evaluate(() => window.invalidation), '{}')
+  // The other decision invalidates this reviewer's old drawer. Wait for the
+  // exact revision on screen before inspecting the next instruction.
+  const openReview = async (reviewer, reference) => {
+    const revision = await reviewer.evaluate(async () => (await (await fetch('/queue')).json()).revision)
+    assert(Number.isSafeInteger(revision))
+    await reviewer.click('[data-nav=Overview]')
+    await reviewer.click('#refresh')
+    await reviewer.locator('.stamp').filter({ hasText: new RegExp('^Reconciled · revision ' + revision + ' ') }).waitFor()
+    await reviewer.click('[data-nav=Approvals]')
+    await reviewer.locator('[data-grid=Approvals] .row-link').filter({ hasText: reference }).click()
+  }
   for (const reviewer of [first, last]) {
-    await reviewer
-      .locator('[data-grid=Approvals] .row-link')
-      .filter({ hasText: 'invoice-1042' })
-      .click()
+    await openReview(reviewer, 'invoice-1042')
     await click(reviewer, reviewer.getByRole('button', { name: 'Approve', exact: true }))
   }
   await maker.click('#refresh')
@@ -310,11 +318,7 @@ async function run() {
     } else assert.equal(await submit(command), 200)
     assert.equal(await submit(command), 200)
     for (const reviewer of [first, last]) {
-      await reviewer.click('#refresh')
-      await reviewer
-        .locator('[data-grid=Approvals] .row-link')
-        .filter({ hasText: request.reference })
-        .click()
+      await openReview(reviewer, request.reference)
       const row = reviewer.locator('#drawer')
       await click(reviewer, row.getByRole('button', { name: 'Approve', exact: true }))
     }
