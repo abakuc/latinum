@@ -43,3 +43,7 @@ Reproduce the [frozen M3 review inputs](conformance/m3-review/README.md) offline
 The [Go approval package](approval) owns the bounded queue, provider activation and conditional updates. Its service accepts the identity host’s native passkey methods. The host supplies current membership and a transactional store. The shared Cedar policy checks payment operator and reviewer permissions. [Rust](core/src/approval.rs) computes rolling exposure, quorum and release through Wasm. No web, desktop or terminal dependency is required.
 
 [cmd/demo](cmd/demo) is a disposable integration runner for a fixed synthetic transfer, process recovery and RabbitMQ CDC. It is not an API server. The browser, SQLite and OIDC fixtures under comparison exercise the Go and Wasm implementation with synthetic identities. They are excluded from the headless package.
+
+## Licence
+
+Latinum is released under the [MIT License](LICENSE).
