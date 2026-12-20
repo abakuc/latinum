@@ -12,14 +12,6 @@ type Preview struct {
 	Required   int32     `json:"required"`
 }
 
-func (e *Engine) resolve(scope string, r book.Request, prior map[string]book.Plan) (book.Plan, error) {
-	p, err := book.Resolve(scope, e.directory.Chart(scope), r, prior)
-	if err != nil {
-		return p, ErrRefused
-	}
-	return p, nil
-}
-
 func (e *Engine) validatePlan(scope string, x Item, prior map[string]book.Plan) error {
 	if x.Plan == nil {
 		return nil
@@ -28,21 +20,25 @@ func (e *Engine) validatePlan(scope string, x Item, prior map[string]book.Plan) 
 	if r.Template == "reversal" {
 		r.Postings = nil
 	}
-	p, err := e.resolve(scope, r, prior)
+	p, err := e.resolveRevision(scope, r, x.Plan.Revision, prior)
 	if err != nil || book.Hash(p) != book.Hash(*x.Plan) || book.Number(p.Amount) != int64(x.Amount) {
 		return ErrRefused
 	}
 	return nil
 }
 
-func committed(s State) map[string]book.Plan {
+func (e *Engine) committed(ctx context.Context, s State) (map[string]book.Plan, error) {
+	rows, err := e.Released(ctx, s)
+	if err != nil {
+		return nil, err
+	}
 	plans := map[string]book.Plan{}
-	for _, x := range s.Items {
+	for _, x := range rows {
 		if x.Status == "released" && x.Plan != nil {
 			plans[x.ID] = *x.Plan
 		}
 	}
-	return plans
+	return plans, nil
 }
 
 func (e *Engine) Preview(ctx context.Context, s State, a Actor, c Command, now int64) (Preview, error) {
@@ -54,12 +50,20 @@ func (e *Engine) Preview(ctx context.Context, s State, a Actor, c Command, now i
 			return Preview{}, ErrRefused
 		}
 	}
-	p, err := e.resolve(s.Scope, *c.Request, committed(s))
+	revision := s.revision(c.Request.Template)
+	if !e.knows(s) || (c.TemplateRevision != nil && *c.TemplateRevision != revision) {
+		return Preview{}, ErrRefused
+	}
+	prior, err := e.committed(ctx, s)
+	if err != nil {
+		return Preview{}, err
+	}
+	p, err := e.resolveRevision(s.Scope, *c.Request, revision, prior)
 	if err != nil {
 		return Preview{}, err
 	}
 	required := e.required(ctx, s, now, book.Number(p.Amount))
-	if required != 1 && required != 2 {
+	if (required != 1 && required != 2) || !e.templateStep(ctx, 0, 0, 1, 17) {
 		return Preview{}, ErrRefused
 	}
 	return Preview{c.ID, p, digest("plan", s.Scope, s.Generation, c.ID, a.Person, p, required), required}, nil

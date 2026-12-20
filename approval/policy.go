@@ -13,6 +13,7 @@ import (
 )
 
 type Engine struct {
+	templates     catalogue
 	directoryLock sync.Mutex
 	directory     Directory
 	runtime       wazero.Runtime
@@ -46,7 +47,7 @@ func NewWithDirectory(ctx context.Context, wasm []byte, d Directory) (*Engine, e
 		r.Close(ctx)
 		return nil, ErrRefused
 	}
-	return &Engine{directory: d, runtime: r, module: m, policies: policies}, nil
+	return &Engine{templates: published(), directory: d, runtime: r, module: m, policies: policies}, nil
 }
 func (e *Engine) Close(ctx context.Context) error { return e.runtime.Close(ctx) }
 

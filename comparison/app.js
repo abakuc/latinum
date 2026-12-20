@@ -1201,6 +1201,7 @@ async function previewTransfer() {
         fact(box, account.address, signedCash(total))
       }
     }
+    fact(box, 'Template revision', p.plan.templateRevision)
     fact(box, 'Required approvals', p.required)
     add(box, 'p', presentation().used)
     add(box, 'p', 'No funds have moved.')
@@ -1210,7 +1211,7 @@ async function previewTransfer() {
     confirm.onclick = () => {
       if (!ready()) return
       invalidate()
-      act({ action: 'submit', programme: { ...command, previewDigest: p.digest } })
+      act({ action: 'submit', programme: { ...command, templateRevision: p.plan.templateRevision, previewDigest: p.digest } })
     }
   } catch (e) {
     if (version === edition) message(e.message, true)

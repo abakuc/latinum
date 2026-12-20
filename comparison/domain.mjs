@@ -48,6 +48,7 @@ export function change(s, a, cmd, now, proof) {
     amount,
     seal,
     request,
+    templateRevision,
     previewDigest,
   } = cmd
   const next = run(
@@ -66,6 +67,7 @@ export function change(s, a, cmd, now, proof) {
       amount,
       seal,
       request,
+      templateRevision,
       previewDigest,
     },
     now,

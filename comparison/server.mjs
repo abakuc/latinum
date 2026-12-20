@@ -666,12 +666,16 @@ createServer(async (req, res) => {
         !url.search &&
           typeof data.transferId === 'string' &&
           data.request &&
-          Object.keys(data).every(k => ['transferId', 'request', 'previewDigest'].includes(k)),
+          Object.keys(data).every(k => ['transferId', 'request', 'templateRevision', 'previewDigest'].includes(k)),
       )
       const a = session(sid),
         state = load(a.scope)
       connection(a, state)
       const cmd = { id: data.transferId, request: data.request }
+      if (Object.hasOwn(data, 'templateRevision')) {
+        check(Number.isSafeInteger(data.templateRevision) && data.templateRevision > 0)
+        cmd.templateRevision = data.templateRevision
+      }
       if (path === '/transfers/preview') return send(preview(state, a, cmd, Date.now()))
       check(typeof data.previewDigest === 'string')
       return send(
