@@ -76,6 +76,9 @@ func (s registrar) register(ctx context.Context, tenant string, r registration, 
 		if parent != stored {
 			return 503
 		}
+		if missing, err := s.inspect(accounts(parent.Ledger)); err != nil || len(missing) != 0 {
+			return 503
+		}
 	}
 	intent := regKey("intent", tenant, op, r.Request)
 	pending := regKey("pending", intent)
@@ -97,6 +100,13 @@ func (s registrar) register(ctx context.Context, tenant string, r registration, 
 			slot := ""
 			if r.Account != nil {
 				slot = regKey("slot", r.Scope, strconv.Itoa(i))
+				occupied, err := s.store.read(ctx, slot)
+				if err != nil {
+					return 503
+				}
+				if occupied != "" {
+					continue
+				}
 			}
 			if !s.current() {
 				return 403

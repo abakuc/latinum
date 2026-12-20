@@ -207,6 +207,46 @@ func TestRegistration(t *testing.T) {
 			t.Fatal(status)
 		}
 	}
+	// A role change after writing uncertainty leaves the account recoverable.
+	entry, custom, ok := parseRegistration(strings.NewReader(fmt.Sprintf(`{"requestId":"race","currency":"CHF","ledger":"%d","address":"asset:cash","type":"asset"}`, r.Ledger)), "north", true)
+	if !ok {
+		t.Fatal("account input")
+	}
+	pending := regKey("pending", regKey("intent", "north", "account", entry.Request))
+	revoked := s
+	revoked.current = func() bool { v, err := s.store.read(ctx, pending); return err == nil && v == "" }
+	if status := revoked.register(ctx, "north", entry, custom); status != 403 {
+		t.Fatal(status)
+	}
+	if rows, err := s.accounts.LookupAccounts([]tb.Uint128{custom[0].ID}); err != nil || len(rows) != 0 {
+		t.Fatal("revoked creation", rows, err)
+	}
+	if status := s.register(ctx, "north", entry, custom); status != 200 {
+		t.Fatal(status)
+	}
+	before, err := s.accounts.LookupAccounts([]tb.Uint128{custom[0].ID})
+	if err != nil || len(before) != 1 {
+		t.Fatal(err)
+	}
+	expected := custom[0]
+	expected.Timestamp = before[0].Timestamp
+	if expected != before[0] || expected.Timestamp == 0 {
+		t.Fatal("account mismatch", before)
+	}
+	conflict := entry
+	changed := *entry.Account
+	changed.Kind = "expense"
+	conflict.Account = &changed
+	if s.register(ctx, "north", conflict, custom) != 409 {
+		t.Fatal("type change")
+	}
+	if s.register(ctx, "south", entry, custom) != 403 {
+		t.Fatal("cross tenant")
+	}
+	after, err := s.accounts.LookupAccounts([]tb.Uint128{custom[0].ID})
+	if err != nil || len(after) != 1 || after[0] != before[0] {
+		t.Fatal("refusal changed account")
+	}
 }
 
 func registrationReplica(t *testing.T) tb.Client {

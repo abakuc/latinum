@@ -528,7 +528,9 @@ async function run() {
   await ledger.stop()
   await barrier('closed')
   await ledger.start(home)
-  if (registration) assert.deepEqual(await register(admin, "/accounts", registration.entry), registration.account)
+  if (registration) {
+    assert.deepEqual(await register(admin, '/accounts', registration.entry), registration.account)
+  }
   for (let i = 0; i < 40; i++) {
     if ((await call('/trial-balance')).status === 200) break
     await new Promise(resolve => setTimeout(resolve, 250))

@@ -1,8 +1,8 @@
 # Register a synthetic ledger and account
 
-Start a disposable connected provider with `bash local/run.sh aws --serve` on Linux x86-64. Substitute `cloudflare` or `gcp` for the other local profiles. The directory and replica last for this lab only. The standard standalone viewer has no provider store.
+First uncomment `registrar: true` under the chosen GBP workspace in config.yml. Start a disposable connected provider with `./latinum --profile aws` on Linux x86-64. Substitute `cloudflare` or `gcp` for the other local profiles. The directory and replica last for this lab only. The standard standalone viewer has no provider store.
 
-Use a fresh directory and [activate the team](connected.md#who-does-what). Set `registrar: true` on one scale-seven workspace per tenant in config.yml before launch. The default is the GBP workspace for each organisation. Only current admins of that workspace can register new currency ledgers and their custom accounts. Configured workspaces retain their existing charts. A new registration grants no membership, spending permission, automatic funding or access to the transfer console.
+Use a fresh directory and [activate the team](connected.md#who-does-what). Set `registrar: true` on one scale-seven workspace per tenant in config.yml before launch. The example keeps this permission off until explicitly enabled. Only current admins of that workspace can register new currency ledgers and their custom accounts. Configured workspaces retain their existing charts. A new registration grants no membership, spending permission, automatic funding or access to the transfer console.
 
 From the signed-in registrar workspace, use the same origin, session cookie and JSON headers as the console. Set `X-Latinum-Context` to the scope, person and generation from `GET /queue`, joined with vertical bars. The gateway checks this against the session. It derives the tenant independently. For example, register a ledger using `POST /ledgers`.
 

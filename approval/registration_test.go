@@ -56,3 +56,35 @@ func TestDirectoryDecisionWasm(t *testing.T) {
 		t.Fatalf("read %d rows: %v", count, rows.Err())
 	}
 }
+
+func TestRegistrationPermission(t *testing.T) {
+	d, err := Original()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &d.Workspaces[0]
+	admin := w.Members[0].ID
+	w.Registrar = true
+	if d.validate() == nil {
+		t.Fatal("legacy scope")
+	}
+	w.Scope = "north/gbp7"
+	w.Registrar = false
+	if d.Registrar(w.Scope, admin) {
+		t.Fatal("implicit authority")
+	}
+	w.Registrar = true
+	if d.validate() != nil || !d.Registrar(w.Scope, admin) || d.Registrar(w.Scope, w.Members[2].ID) || d.Registrar(d.Workspaces[1].Scope, admin) {
+		t.Fatal("registrar scope")
+	}
+	w.Members[0].Role = "reviewer"
+	if d.Registrar(w.Scope, admin) {
+		t.Fatal("role change")
+	}
+	w.Members[0].Role = "admin"
+	d.Workspaces[1].Scope = "north/eur7"
+	d.Workspaces[1].Registrar = true
+	if d.validate() == nil {
+		t.Fatal("multiple registrars")
+	}
+}

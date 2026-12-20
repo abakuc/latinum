@@ -7,7 +7,7 @@
 # Use a separate members list per ledger to assign a different team.
 workspaces:
   - scope: north/gbp7
-    registrar: true
+    # registrar: true  # Opt in before starting a fresh provider lab.
     accounts: &chart
       liabilities:customers:rom: liability
       liabilities:customers:nog: liability
@@ -20,7 +20,7 @@ workspaces:
       - { id: bob,    name: Rom,    role: reviewer }
       - { id: carol,  name: Nog,    role: reviewer }
   - scope: south/gbp7
-    registrar: true
+    # registrar: true  # Opt in before starting a fresh provider lab.
     accounts: *chart
     name: Tower of Commerce
     members: *team
