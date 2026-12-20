@@ -46,6 +46,9 @@ func (e *Engine) Released(ctx context.Context, s State) ([]Item, error) {
 		if err := e.validatePlan(s.Scope, x, priorPlans); err != nil {
 			return nil, err
 		}
+		if x.Plan != nil && !e.templateStep(ctx, 55, 3, 1, 79) {
+			return nil, ErrRefused
+		}
 		if x.Plan != nil {
 			priorPlans[x.ID] = *x.Plan
 		}

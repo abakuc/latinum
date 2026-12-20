@@ -222,6 +222,7 @@ paths:
               required: [transferId, request]
               properties:
                 transferId: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
+                templateRevision: { type: integer, minimum: 1, maximum: 9007199254740991 }
                 request: { $ref: '#/components/schemas/Request' }
       responses:
         '200':
@@ -246,6 +247,7 @@ paths:
               required: [transferId, request, previewDigest]
               properties:
                 transferId: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
+                templateRevision: { type: integer, minimum: 1, maximum: 9007199254740991 }
                 request: { $ref: '#/components/schemas/Request' }
                 previewDigest: { type: string, pattern: '^[0-9a-f]{64}$' }
       responses:

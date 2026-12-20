@@ -258,8 +258,13 @@ async function run() {
   const post = (debit, credit, amount) => ({ debit, credit, amount })
   const transfer = async (transferId, request) => {
     const command = { transferId, request }
+    for (const templateRevision of [0, 2, null, '1']) {
+      assert.equal((await call('/transfers/preview', { ...command, templateRevision })).status, 403)
+    }
+    command.templateRevision = 1
     const preview = await call('/transfers/preview', command)
     assert.equal(preview.status, 200, JSON.stringify(preview))
+    assert.equal(preview.body.plan.templateRevision, 1)
     command.previewDigest = preview.body.digest
     assert.equal(preview.body.required, 2)
     const submit = async payload =>
@@ -276,6 +281,7 @@ async function run() {
         })
         return (await post('/finish', { ticket: start.ticket, credential })).status
       }, payload)
+    assert.equal(await submit({ ...command, templateRevision: 2 }), 403)
     assert.equal(await submit({ ...command, request: { ...request, reference: 'changed' } }), 403)
     if (transferId === 'purchase') {
       await maker.click('#new')

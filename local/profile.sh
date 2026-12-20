@@ -18,6 +18,7 @@ mkdir -m 700 "$LATINUM_TOOLS"
 cp local/profile-worker.sh "$LATINUM_TOOLS/sandbox"
 go build -trimpath -o "$LATINUM_TOOLS/terminal" ./cmd/terminal
 if [[ "$2" == --compare ]]; then
+  LATINUM_WASM="$work/decisions.wasm" go test -count=1 -run "^TestTemplate" -v ./approval
   go test -c -o "$work/registration.test" ./cmd/sandbox
   docker run --rm --pull=never --network "container:$LATINUM_BROKER" \
     --label "latinum.project=$COMPOSE_PROJECT_NAME" --cap-drop=ALL --security-opt seccomp=unconfined \

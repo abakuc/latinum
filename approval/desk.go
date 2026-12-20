@@ -25,18 +25,19 @@ type Actor struct {
 	Generation int64
 }
 type Command struct {
-	AlwaysDual    bool          `json:"alwaysDual,omitempty"`
-	Request       *book.Request `json:"request,omitempty"`
-	PreviewDigest string        `json:"previewDigest,omitempty"`
-	Action        string
-	ID            string
-	Draft         string
-	Provider      string
-	Makers        string
-	Reviewers     string
-	Payee         string
-	Amount        string
-	Seal          string
+	TemplateRevision *int          `json:"templateRevision,omitempty"`
+	AlwaysDual       bool          `json:"alwaysDual,omitempty"`
+	Request          *book.Request `json:"request,omitempty"`
+	PreviewDigest    string        `json:"previewDigest,omitempty"`
+	Action           string
+	ID               string
+	Draft            string
+	Provider         string
+	Makers           string
+	Reviewers        string
+	Payee            string
+	Amount           string
+	Seal             string
 }
 type Evidence struct {
 	Anchor   string
@@ -92,19 +93,20 @@ type Event struct {
 	ID     *string `json:"id"`
 }
 type State struct {
-	Scope      string      `json:"scope"`
-	Generation int64       `json:"generation"`
-	Clock      int64       `json:"clock"`
-	Limit      int32       `json:"limit"`
-	Enabled    bool        `json:"enabled"`
-	Revision   int64       `json:"revision"`
-	Active     *Connection `json:"active"`
-	Draft      *Connection `json:"draft"`
-	Items      []Item      `json:"items"`
-	Notices    []Notice    `json:"notices"`
-	Charges    []Charge    `json:"charges"`
-	Outbox     []Intent    `json:"outbox"`
-	Event      *Event      `json:"event,omitempty"`
+	TemplateRevisions map[string]int `json:"templateRevisions,omitempty"`
+	Scope             string         `json:"scope"`
+	Generation        int64          `json:"generation"`
+	Clock             int64          `json:"clock"`
+	Limit             int32          `json:"limit"`
+	Enabled           bool           `json:"enabled"`
+	Revision          int64          `json:"revision"`
+	Active            *Connection    `json:"active"`
+	Draft             *Connection    `json:"draft"`
+	Items             []Item         `json:"items"`
+	Notices           []Notice       `json:"notices"`
+	Charges           []Charge       `json:"charges"`
+	Outbox            []Intent       `json:"outbox"`
+	Event             *Event         `json:"event,omitempty"`
 }
 
 func validScope(scope string) bool { return asset.For(scope).ID != 0 }
@@ -237,7 +239,7 @@ func (s *State) configure(directory Directory, p string, c Command, now int64, p
 // verify a fresh assertion over this exact command and commit conditionally.
 // Never accept a snapshot, actor, evidence or clock from a browser.
 func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Command, now int64, proof Evidence) (State, error) {
-	if !before.current(e.directory, a, now) {
+	if !before.current(e.directory, a, now) || !e.knows(before) || (c.TemplateRevision != nil && (c.Request == nil || c.Action != "submit")) {
 		return State{}, ErrRefused
 	}
 	s := before
@@ -284,7 +286,7 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 				return State{}, ErrRefused
 			}
 			if item != nil {
-				if item.Plan == nil || a.Person != item.Maker || item.Generation != s.Generation || !e.permit(s.Scope, a.Person, "propose", *item) || c.PreviewDigest != digest("plan", s.Scope, s.Generation, c.ID, a.Person, *item.Plan, item.Required) {
+				if item.Plan == nil || (c.TemplateRevision != nil && *c.TemplateRevision != item.Plan.Revision) || a.Person != item.Maker || item.Generation != s.Generation || !e.permit(s.Scope, a.Person, "propose", *item) || c.PreviewDigest != digest("plan", s.Scope, s.Generation, c.ID, a.Person, *item.Plan, item.Required) {
 					return State{}, ErrRefused
 				}
 				r := item.Plan.Request
@@ -297,7 +299,7 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 				return before, nil
 			}
 			preview, err := e.Preview(ctx, before, a, c, now)
-			if err != nil || preview.Digest != c.PreviewDigest {
+			if err != nil || preview.Digest != c.PreviewDigest || !e.templateStep(ctx, 17, 1, 3, 39) {
 				return State{}, ErrRefused
 			}
 			plan = &preview.Plan
@@ -351,8 +353,14 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 		if s.Active.AlwaysDual && item.Required != 2 {
 			return State{}, ErrRefused
 		}
-		if !e.permit(s.Scope, item.Maker, "propose", *item) || e.validatePlan(s.Scope, *item, committed(s)) != nil {
+		if !e.permit(s.Scope, item.Maker, "propose", *item) {
 			return State{}, ErrRefused
+		}
+		if item.Plan != nil {
+			prior, err := e.committed(ctx, s)
+			if err != nil || item.Plan.Revision != s.revision(item.Plan.Template) || e.validatePlan(s.Scope, *item, prior) != nil {
+				return State{}, ErrRefused
+			}
 		}
 		item.Votes = append(slices.Clone(item.Votes), a.Person)
 		for i, p := range item.Votes {
@@ -363,6 +371,9 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 		switch e.decision(ctx, s.Scope, "quorum", uint64(e.spent(ctx, s, now)), uint64(item.Amount), uint64(item.Required), uint64(len(item.Votes))) {
 		case 0:
 		case 1:
+			if item.Plan != nil && !e.templateStep(ctx, 39, 2, 3, 55) {
+				return State{}, ErrRefused
+			}
 			item.Status = "released"
 			s.Charges = append(s.Charges, Charge{item.ID, item.Amount, now})
 			s.Outbox = append(s.Outbox, Intent{item.ID, item.Seal})

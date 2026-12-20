@@ -58,3 +58,11 @@ On Linux x86-64 with local Docker Compose and the [sandbox prerequisites](connec
 These commands start a fresh local lab, including TigerBeetle and RabbitMQ. Use the invitation path printed at startup. Stopping the lab discards the profile, including passkeys and ledger data. The default persistent launcher does not start RabbitMQ.
 
 The provider stores release and batch records plus CDC projections with conditional audit and inbox or outbox writes. AWS uses Floci DynamoDB, Cloudflare uses Miniflare Durable Objects and GCP uses Floci Firestore. Identity, approvals and the sender journal still use local SQLite. The connected CI matrix uses the same worker with a disposable test directory. These runs do not exercise hosted services, cloud IAM or disaster recovery.
+
+## Pin a transfer definition
+
+Use the versionless `POST /transfers/preview` and `POST /transfers` routes. The optional top-level integer `templateRevision` selects the expected revision. Read `plan.templateRevision` from the preview and return it with the exact request and preview digest. The console does this automatically. Existing clients can omit it and remain bound through the digest. Retry the original instruction with the same transfer ID, contents, revision and digest.
+
+Payment, split, refund and reversal currently publish revision 1. The resolver catalogue is compiled into the service. A client cannot add a definition or change which revision is active. A trusted host must persist a catalogue change conditionally on the same scope revision used for votes. A stale preview requires another preview. An open instruction superseded by a catalogue change needs a new ID and fresh approvals. A committed release always uses its recorded resolver and original posting identities during recovery.
+
+The second resolver in the [supersession comparison](../approval/catalogue_test.go) exists only inside the test process. There is no live activation endpoint. See the [reviewed specification](../specs/templates/README.md).
