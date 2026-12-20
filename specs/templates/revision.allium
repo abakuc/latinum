@@ -1,0 +1,79 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | previewed | submitted | released | recovered }
+entity Session {
+    stage: Stage
+    published: Flag
+    current: Flag
+    exact: Flag
+    retained: Flag
+}
+given { item: Session }
+rule Preview {
+    when: Preview(published)
+    requires: item.stage = fresh
+    requires: published = yes
+    ensures: item.stage = previewed
+    ensures: item.published = published
+    ensures: item.current = item.current
+    ensures: item.exact = item.exact
+    ensures: item.retained = item.retained
+}
+rule Submit {
+    when: Submit(current, exact)
+    requires: item.stage = previewed
+    requires: current = yes
+    requires: exact = yes
+    ensures: item.stage = submitted
+    ensures: item.published = item.published
+    ensures: item.current = current
+    ensures: item.exact = exact
+    ensures: item.retained = item.retained
+}
+rule Release {
+    when: Release(current, exact)
+    requires: item.stage = submitted
+    requires: current = yes
+    requires: exact = yes
+    ensures: item.stage = released
+    ensures: item.published = item.published
+    ensures: item.current = current
+    ensures: item.exact = exact
+    ensures: item.retained = item.retained
+}
+rule Recover {
+    when: Recover(retained)
+    requires: item.stage = released
+    requires: retained = yes
+    ensures: item.stage = recovered
+    ensures: item.published = item.published
+    ensures: item.current = item.current
+    ensures: item.exact = item.exact
+    ensures: item.retained = retained
+}
+invariant PublishedBeforeUse {
+    item.stage = fresh or item.published = yes
+}
+invariant CurrentAtDecision {
+    item.stage = fresh or item.stage = previewed or item.current = yes
+}
+invariant ExactAtDecision {
+    item.stage = fresh or item.stage = previewed or item.exact = yes
+}
+invariant OnlyReleasedRecovery {
+    item.stage != recovered or item.retained = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.published
+        view.current
+        view.exact
+        view.retained
+    provides:
+        Preview(published: Flag)
+        Submit(current: Flag, exact: Flag)
+        Release(current: Flag, exact: Flag)
+        Recover(retained: Flag)
+}
