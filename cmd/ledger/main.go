@@ -105,7 +105,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "/accounts":
 			allowed = g.Register && e.Kind == "account"
 		case "/transfers":
-			allowed = g.Transfer && (e.Kind == "transfer" || e.Kind == "reserve" || e.Kind == "post" || e.Kind == "void")
+			allowed = g.Transfer && (e.Kind == "transfer" || e.Kind == "reserve" || e.Kind == "post" || e.Kind == "partial" || e.Kind == "void")
 		}
 		if !allowed {
 			respond(w, 403, "denied")
@@ -114,6 +114,19 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err := j.apply(ctx, s.engine, e); err != nil {
 			fail(w, err)
 			return
+		}
+		// A partial capture can be committed even when its reply is lost.
+		// Report success only after a stable read of both sides, including
+		// on exact retry. Never invite a replacement instruction.
+		if e.Kind == "partial" {
+			rows, err := j.load(ctx)
+			if err == nil {
+				_, err = j.inspect(ctx, s.engine, e.Ledger, rows)
+			}
+			if err != nil {
+				fail(w, unknown)
+				return
+			}
 		}
 		respond(w, 200, e)
 		return

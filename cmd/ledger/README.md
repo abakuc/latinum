@@ -47,6 +47,25 @@ The connected comparison in [profile.sh](../../local/profile.sh) builds
 from a directory with only the Go module files and cmd/ledger, exercises
 the handler against the provider and an isolated replica, and starts a
 fresh process to read the same records. The tests cover full reservation
-resolution. Atomic groups, partial resolution, expiry, hot configuration
+resolution and one reduced capture. Atomic groups, expiry, hot configuration
 changes, missing storage recovery and independent observation are outside
 this profile. Keep release qualification separate.
+
+### Reduced capture in the synthetic comparison
+
+For a single, still pending reservation use POST /transfers with kind
+partial, a new requestId, the same ledger, pendingId and an amount in whole
+scale-seven units. For example, after reserving 70 units under H, submit
+
+```json
+{"kind":"partial","ledger":80001,"requestId":"P41","pendingId":"H","amount":"41"}
+```
+
+This posts 41 and consumes the entire hold. The remaining 29 are released.
+The amount must be positive and strictly below the hold. Use post for the
+full amount. A second resolution is refused. A missing receipt or failed
+readback can produce 503 after a posting. Check reconciliation and retry
+only the exact original instruction. The connected comparison interrupts
+receipt recording, looks up the engine records directly, retries and reads
+through a new host process. These observations use the test runner's own
+authority and confer no independent qualification.
