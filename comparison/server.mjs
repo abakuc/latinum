@@ -1,3 +1,4 @@
+import { installed } from './installed.mjs'
 import { execFile } from 'node:child_process'
 import { transfers } from './transfers.mjs'
 import { gateway } from './ledger.mjs'
@@ -48,9 +49,8 @@ function atomic(fn) {
     throw error
   }
 }
-const directory = seed(
-  process.env.LATINUM_CONFIG || fileURLToPath(new URL('../config.yml', import.meta.url)),
-)
+const directoryFile = process.env.LATINUM_CONFIG || fileURLToPath(new URL('../config.yml', import.meta.url))
+const directory = seed(directoryFile)
 // Legacy invitation keys carried only the tenant. New keys bind the full ledger.
 const identityScope = scope => scope.replace(/\/gbp$/, '')
 const scopes = directory.workspaces.map(w => w.scope)
@@ -304,7 +304,7 @@ async function complete(sid, packet, res) {
     return view(after, a, now)
   })
 }
-const ledger = gateway(home, session, load, connection)
+const ledger = gateway(home, session, load, connection, installed(process.env.LATINUM_DOMAIN_DIR, directoryFile))
 const assets = new Map([
   ['/abakuc.css', 'vendor/design-system/abakuc.css'],
   ['/surface.css', 'vendor/design-system/components/src/surface.css'],
@@ -531,7 +531,7 @@ createServer(async (req, res) => {
       })
     if (path === '/ledger' && req.method === 'GET') {
       check(!url.search)
-      const snapshot = await ledger.read(sid, req.headers.authorization)
+      const snapshot = await ledger.read(sid, req.headers.authorization, true)
       if (!snapshot) return res.writeHead(503).end('{}')
       const organisation = directory.workspaces.find(w => w.scope === snapshot.scope).name
       return send({ ...snapshot, organisation })

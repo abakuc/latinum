@@ -41,3 +41,6 @@ read_view() {
 read_view application/json | jq -e '.Nodes[0].ID=="sample" and (.Workflows|length)==4' >/dev/null
 read_view text/html | grep -q 'Account proposals'
 read_view text/plain
+if [[ ${CHECK_DOMAIN_CLIENTS:-} == 1 ]]; then
+  LATINUM_DOMAIN_DIR="$dir" node --test comparison/installed.test.mjs
+fi

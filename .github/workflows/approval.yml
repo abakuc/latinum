@@ -35,6 +35,11 @@ jobs:
           tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
           "$RUNNER_TEMP/zig-x86_64-linux-0.17.1/zig" build-exe ../apps/desktop/main.zig -lc -O ReleaseSmall -femit-bin="$RUNNER_TEMP/window"
       - run: node --test *.test.mjs
+      - name: Compare installed views and paired snapshots
+        run: |
+          cd ..
+          go build -o "$RUNNER_TEMP/domain-view" ./cmd/domain-view
+          CHECK_DOMAIN_CLIENTS=1 bash cmd/domain-view/example.sh "$RUNNER_TEMP/domain-view"
       - name: Exercise WebAuthn across process replacement
         run: |
           npm install --prefix "$RUNNER_TEMP/ui" --no-audit --no-fund --ignore-scripts playwright-core@1.52.0

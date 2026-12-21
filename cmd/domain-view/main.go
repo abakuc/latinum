@@ -108,6 +108,21 @@ func (h host) resolve(r *http.Request) (catalogue.Session, error) {
 	c.Session.Grant.Manage = false
 	return c.Session, nil
 }
+
+// Only a successfully resolved principal can label the read-only projection.
+func (h host) viewer(c control) http.Handler {
+	context := catalogue.Digest([]byte(c.DirectoryDigest + "\n" + c.Workspace + "\n" + c.Person))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.archive.Handler(func(req *http.Request) (catalogue.Session, error) {
+			s, err := h.resolve(req)
+			if err == nil {
+				w.Header().Set("X-Latinum-View", context)
+			}
+			return s, err
+		}).ServeHTTP(w, r)
+	})
+}
+
 func (h host) run(op string, input io.Reader, out io.Writer) error {
 	c, err := h.load()
 	if err != nil {
@@ -150,7 +165,7 @@ func (h host) run(op string, input io.Reader, out io.Writer) error {
 			return err
 		}
 		defer listener.Close()
-		return (&http.Server{Handler: h.archive.Handler(h.resolve), ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 4096}).Serve(listener)
+		return (&http.Server{Handler: h.viewer(c), ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 4096}).Serve(listener)
 	}
 	return denied
 }
