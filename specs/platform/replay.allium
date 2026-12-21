@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | decoded | staged | committed }
+entity Session {
+    stage: Stage
+    canonical: Flag
+    consistent: Flag
+    durable: Flag
+}
+given { item: Session }
+rule Decode {
+    when: Decode(canonical)
+    requires: item.stage = fresh
+    requires: canonical = yes
+    ensures: item.stage = decoded
+    ensures: item.canonical = canonical
+    ensures: item.consistent = item.consistent
+    ensures: item.durable = item.durable
+}
+rule Stage {
+    when: Stage(consistent)
+    requires: item.stage = decoded
+    requires: consistent = yes
+    ensures: item.stage = staged
+    ensures: item.canonical = item.canonical
+    ensures: item.consistent = consistent
+    ensures: item.durable = item.durable
+}
+rule Commit {
+    when: Commit(durable)
+    requires: item.stage = staged
+    requires: durable = yes
+    ensures: item.stage = committed
+    ensures: item.canonical = item.canonical
+    ensures: item.consistent = item.consistent
+    ensures: item.durable = durable
+}
+invariant CheckDecode {
+    item.stage = fresh or item.canonical = yes
+}
+invariant CheckStage {
+    item.stage = fresh or item.stage = decoded or item.consistent = yes
+}
+invariant CheckCommit {
+    item.stage = fresh or item.stage = decoded or item.stage = staged or item.durable = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.canonical
+        view.consistent
+        view.durable
+    provides:
+        Decode(canonical: Flag)
+        Stage(consistent: Flag)
+        Commit(durable: Flag)
+}
