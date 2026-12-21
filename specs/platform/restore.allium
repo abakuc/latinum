@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | recovered | authorised | visible }
+entity Session {
+    stage: Stage
+    intact: Flag
+    permitted: Flag
+    scoped: Flag
+}
+given { item: Session }
+rule Recover {
+    when: Recover(intact)
+    requires: item.stage = fresh
+    requires: intact = yes
+    ensures: item.stage = recovered
+    ensures: item.intact = intact
+    ensures: item.permitted = item.permitted
+    ensures: item.scoped = item.scoped
+}
+rule Authorise {
+    when: Authorise(permitted)
+    requires: item.stage = recovered
+    requires: permitted = yes
+    ensures: item.stage = authorised
+    ensures: item.intact = item.intact
+    ensures: item.permitted = permitted
+    ensures: item.scoped = item.scoped
+}
+rule Project {
+    when: Project(scoped)
+    requires: item.stage = authorised
+    requires: scoped = yes
+    ensures: item.stage = visible
+    ensures: item.intact = item.intact
+    ensures: item.permitted = item.permitted
+    ensures: item.scoped = scoped
+}
+invariant CheckRecover {
+    item.stage = fresh or item.intact = yes
+}
+invariant CheckAuthorise {
+    item.stage = fresh or item.stage = recovered or item.permitted = yes
+}
+invariant CheckProject {
+    item.stage = fresh or item.stage = recovered or item.stage = authorised or item.scoped = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.intact
+        view.permitted
+        view.scoped
+    provides:
+        Recover(intact: Flag)
+        Authorise(permitted: Flag)
+        Project(scoped: Flag)
+}
