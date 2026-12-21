@@ -436,11 +436,16 @@ async function refresh(background = false, record = false) {
       closeDrawer()
     }
     invalidate()
-    message('Ledger changed. Check the latest details before acting.', true)
+    if (!el('composer').hidden) {
+      el('ledger-change').hidden = false
+      el('preview').disabled = true
+      el('submit').textContent = 'Check entries'
+    } else message('Ledger changed. Check the latest details before acting.', true)
     for (const control of actions.querySelectorAll('[data-decision]')) control.disabled = true
   }
   queue = s
   snapshot = d
+  if (!el('ledger-change').hidden) el('review-change').disabled = s.connected && !d
   draw()
   if (s.connected && s.enabled) observe()
   else disconnect()
@@ -530,6 +535,7 @@ function closeDrawer() {
   for (const id of ['key', 'reference', 'original', 'payee']) el(id).value = ''
   for (const id of ['legs', 'tags', 'review']) el(id).replaceChildren()
   for (const id of ['admin', 'composer', 'discard']) el(id).hidden = true
+  el('ledger-change').hidden = true
   el('feedback').textContent = ''
   opener?.focus()
   opener = null
@@ -545,6 +551,7 @@ function openDrawer(title, wide = false) {
   if (!drawer.open) opener = document.activeElement
   edition++
   dirty = false
+  el('ledger-change').hidden = true
   el('feedback').textContent = ''
   el('discard').hidden = el('composer').hidden = el('admin').hidden = true
   el('heading').textContent = title
@@ -1120,6 +1127,7 @@ function compose(template = 'payment', original = '', account = 'beneficiary') {
         const amount = units(el('legs').querySelector('input').value)
         if (!/^[A-Za-z0-9 -]{1,48}$/.test(val('payee').trim()))
           throw Error('Enter a payee reference using letters, numbers, spaces and hyphens.')
+        if (!el('ledger-change').hidden) return
         act({ action: 'submit', id: val('key'), payee: val('payee').trim(), amount })
       } catch (e) {
         message(e.message, true)
@@ -1129,6 +1137,17 @@ function compose(template = 'payment', original = '', account = 'beneficiary') {
   ).id = 'submit'
   setup(account)
   el('template').focus()
+}
+el('review-change').onclick = () => {
+  if (el('composer').hidden || (queue.connected && !snapshot)) return
+  invalidate()
+  el('ledger-change').hidden = true
+  el('preview').disabled = false
+  el('submit').textContent = 'Submit with passkey'
+  el('review').hidden = false
+  el('review').textContent = 'Ledger revision ' + queue.revision +
+    (snapshot ? ' · Available ' + cash(snapshot.available) : '') +
+    '. Review your entries before continuing.'
 }
 el('composer').oninput = invalidate
 el('template').onchange = () => setup()
@@ -1152,6 +1171,7 @@ el('tag').onclick = () => {
   invalidate()
 }
 async function previewTransfer() {
+  if (!el('ledger-change').hidden) return
   invalidate()
   const version = edition
   message('')
