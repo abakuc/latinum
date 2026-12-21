@@ -478,5 +478,53 @@
     ],
     "source_sha256": "sha256:2d5604bd3eae5786633f7c9861e9e2edac8faf60e74c6ebf12cc6abcb23d4195",
     "initial_sha256": "sha256:8596996e38d121a9c230626b8f7f293e089d33ecb81431bda7d217e318295002"
+  },
+  {
+    "name": "latinum-settlement",
+    "repo": "latinum",
+    "source": "specs/settlement.allium",
+    "initial": "specs/settlement.initial.json",
+    "required_yes": {
+      "Reserve": [
+        "eligible"
+      ],
+      "Partial": [
+        "withinHold"
+      ],
+      "Confirm": [
+        "balanced"
+      ]
+    },
+    "required_state": {
+      "Reserve": {
+        "stage": "fresh"
+      },
+      "Partial": {
+        "stage": "held"
+      },
+      "Confirm": {
+        "stage": "captured"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Reserve",
+        "remove": "    requires: eligible = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Partial",
+        "remove": "    requires: withinHold = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Confirm",
+        "remove": "    requires: balanced = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:e3a1c8fa3719199d1c83bae348cd30f714ae7442a1c9be2cd06980d7bf6538a8",
+    "initial_sha256": "sha256:70c228723c89cc799b13ad82cbf8e5f633693a1dd81d7f2b820358acb663ca05"
   }
 ]
