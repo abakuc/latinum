@@ -10,7 +10,7 @@ mkdir -p "$LATINUM_DESKTOP_PROFILE"
 for dir in "$home" "$home/profiles" "$LATINUM_DESKTOP_PROFILE"; do
   [[ ! -L $dir && $(stat -c %u:%a "$dir") == "$(id -u):700" ]] || { echo "Use private desktop directories" >&2; exit 2; }
 done
-if [[ ! -x $home/latinum-desktop || $root/apps/desktop/main.zig -nt $home/latinum-desktop ]]; then
-  zig build-exe "$root/apps/desktop/main.zig" -lc -O ReleaseSmall -femit-bin="$home/latinum-desktop"
+if [[ $root/apps/desktop/build.sh -nt $home/latinum-desktop || ! -x $home/latinum-desktop || $root/apps/desktop/main.zig -nt $home/latinum-desktop ]]; then
+  bash "$root/apps/desktop/build.sh" "$home/latinum-desktop"
 fi
 exec "$home/latinum-desktop"
