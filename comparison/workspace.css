@@ -405,6 +405,7 @@ dialog.full {
   display: none;
 }
 #feedback:not(:empty),
+#ledger-change,
 #discard {
   padding: 12px 24px;
   background: #133348;

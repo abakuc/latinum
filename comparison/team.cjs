@@ -176,6 +176,49 @@ async function run() {
   await maker.selectOption('#template', 'quick')
   await maker.fill('#key', 'invoice-1042')
   await maker.fill('#payee', 'Paperworks')
+  // Delay a read without changing ledger data, then present an older local
+  // revision. Both refreshes must preserve the amount error. No POST is allowed.
+  const attempted = []
+  const record = r => {
+    if (r.method() === 'POST' && /\/(begin|finish|transfers)$/.test(r.url())) attempted.push(r.url())
+  }
+  maker.on('request', record)
+  await maker.fill('#legs input', '0')
+  await maker.click('#submit')
+  await maker.evaluate(async () => {
+    const original = window.fetch
+    let release
+    const wait = new Promise(resolve => { release = resolve })
+    window.fetch = async (...args) => {
+      const response = await original(...args)
+      if (response.url.endsWith('/queue')) await wait
+      return response
+    }
+    try {
+      const pending = refresh(true)
+      document.querySelector('#submit').click()
+      release()
+      await pending
+    } finally {
+      window.fetch = original
+    }
+  })
+  assert.match(await maker.locator('#feedback').innerText(), /Enter/)
+  await maker.evaluate(async () => {
+    queue = { ...queue, revision: -1 }
+    await refresh(true)
+  })
+  assert.match(await maker.locator('#feedback').innerText(), /Enter/)
+  assert.match(await maker.locator('#ledger-change').innerText(), /Ledger changed/)
+  assert.equal(await maker.locator('#ledger-change').isVisible(), true)
+  assert.equal(await maker.locator('#confirm').isDisabled(), true)
+  await maker.fill('#legs input', '1')
+  await maker.click('#submit')
+  assert.deepEqual(attempted, [])
+  maker.off('request', record)
+  await maker.click('#review-change')
+  assert.equal(await maker.locator('#ledger-change').isVisible(), false)
+  console.log('Composer kept invalid amount and revision warning without financial calls')
   for (const invalid of ['0.00000001', '1.00000000', '1e1', '0', '-1', '100.0000001']) {
     await maker.fill('#legs input', invalid)
     await maker.click('#submit')
