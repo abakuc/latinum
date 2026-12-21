@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/abakuc/latinum/approval"
+	"github.com/abakuc/latinum/domains/escrow"
 	"github.com/abakuc/latinum/internal/asset"
 	"github.com/abakuc/latinum/internal/book"
 	"github.com/abakuc/latinum/internal/settle"
@@ -34,12 +35,12 @@ type entry struct {
 }
 
 func chart(scope string, extra book.Chart) ([]book.Account, []tb.Account, error) {
-	names, err := book.Accounts(scope, extra)
+	names, err := escrow.Accounts(scope, extra)
 	if err != nil {
 		return nil, nil, err
 	}
 	rows := accounts(ledger(scope))
-	for _, a := range names[3:] {
+	for _, a := range names[escrow.ReservedCount:] {
 		n, _ := strconv.ParseUint(a.ID, 10, 64)
 		rows = append(rows, tb.Account{ID: id(n), Ledger: ledger(scope), Code: 1, Flags: tb.AccountFlags{DebitsMustNotExceedCredits: a.Normal == "credit", CreditsMustNotExceedDebits: a.Normal == "debit"}.ToUint16()})
 	}
@@ -61,13 +62,13 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 	unit := asset.For(s.Scope)
 	result.Currency, result.Scale = unit.Currency, unit.Scale
 	funding := uint64(unit.Units) * 10000
-	seed := tb.Transfer{ID: key(s.Scope, "opening", "seed"), DebitAccountID: a[0].ID, CreditAccountID: a[1].ID, Amount: id(funding), Ledger: unit.ID, Code: 1}
+	seed := tb.Transfer{ID: key(s.Scope, "opening", "seed"), DebitAccountID: a[escrow.Funding].ID, CreditAccountID: a[escrow.Held].ID, Amount: id(funding), Ledger: unit.ID, Code: 1}
 	seed, err = w.ensure(seed)
 	if err != nil {
 		return result, err
 	}
 	result.FundingID = seed.ID.BigInt().String()
-	result.Entries = []entry{{Ledger: seed.Ledger, Code: seed.Code, DebitID: seed.DebitAccountID.BigInt().String(), CreditID: seed.CreditAccountID.BigInt().String(), Posting: book.Posting{Debit: "funding", Credit: "escrow", Amount: decimal(funding)}, Settlement: result.FundingID, Timestamp: decimal(seed.Timestamp)}}
+	result.Entries = []entry{{Ledger: seed.Ledger, Code: seed.Code, DebitID: seed.DebitAccountID.BigInt().String(), CreditID: seed.CreditAccountID.BigInt().String(), Posting: escrow.Seed(decimal(funding)), Settlement: result.FundingID, Timestamp: decimal(seed.Timestamp)}}
 	for _, x := range released {
 		if err = ctx.Err(); err != nil {
 			return result, err
@@ -75,7 +76,7 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 		hold, post := fields(s.Scope, x)
 		holds, posts := []tb.Transfer{hold}, []tb.Transfer{post}
 		amount := strconv.Itoa(int(x.Amount))
-		legs := []book.Posting{{Debit: "escrow", Credit: "beneficiary", Amount: amount}}
+		legs := []book.Posting{escrow.Quick(amount)}
 		if x.Plan != nil {
 			holds, posts = settle.Batches(*x.Plan, x.ID, x.Seal)
 			legs = x.Plan.Postings
@@ -135,11 +136,11 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 		return result, mismatch
 	}
 	result.Debits, result.Credits = decimal(d), decimal(c)
-	result.Funding = got[0].DebitsPosted.BigInt().String()
-	available := got[1].CreditsPosted.BigInt()
-	result.Available = available.Sub(available, got[1].DebitsPosted.BigInt()).String()
-	received := got[2].CreditsPosted.BigInt()
-	result.Received = received.Sub(received, got[2].DebitsPosted.BigInt()).String()
+	result.Funding = got[escrow.Funding].DebitsPosted.BigInt().String()
+	available := got[escrow.Held].CreditsPosted.BigInt()
+	result.Available = available.Sub(available, got[escrow.Held].DebitsPosted.BigInt()).String()
+	received := got[escrow.Beneficiary].CreditsPosted.BigInt()
+	result.Received = received.Sub(received, got[escrow.Beneficiary].DebitsPosted.BigInt()).String()
 	if w.stream != nil {
 		result.Provider = w.stream.Profile
 		result.Receipts = map[string]string{}

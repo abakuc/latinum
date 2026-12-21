@@ -1,0 +1,16 @@
+# Design example only. No installation or financial effects.
+apiVersion: latinum/v1
+kind: DomainPackage
+metadata: {name: marketplace, version: 1.0.0}
+entities:
+  marketplace: {}
+  merchant: {}
+  order: {}
+relationships:
+  - {from: marketplace, to: merchant, cardinality: one-to-many}
+  - {from: merchant, to: order, cardinality: one-to-many}
+accountTemplates:
+  - {name: merchant-payable, entity: merchant}
+  - {name: platform-fees, entity: marketplace}
+  - {name: funds-held, entity: order}
+  - {name: refunds, entity: order}

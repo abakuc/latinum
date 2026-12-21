@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	"github.com/abakuc/latinum/approval"
+	"github.com/abakuc/latinum/domains/escrow"
 	"github.com/abakuc/latinum/internal/asset"
 	"github.com/abakuc/latinum/internal/cdc"
 	"github.com/abakuc/latinum/internal/settle"
@@ -66,15 +67,15 @@ func ledger(scope string) uint32 {
 }
 func accounts(l uint32) []tb.Account {
 	var a []tb.Account
-	for i := uint64(1); i <= 3; i++ {
-		a = append(a, tb.Account{ID: id(uint64(l)*10 + i), Ledger: l, Code: 1, Flags: tb.AccountFlags{DebitsMustNotExceedCredits: i == 2}.ToUint16()})
+	for i := uint64(1); i <= escrow.ReservedCount; i++ {
+		a = append(a, tb.Account{ID: id(uint64(l)*10 + i), Ledger: l, Code: 1, Flags: tb.AccountFlags{DebitsMustNotExceedCredits: i == escrow.Held+1}.ToUint16()})
 	}
 	return a
 }
 func fields(scope string, x approval.Item) (tb.Transfer, tb.Transfer) {
 	l := ledger(scope)
 	a := accounts(l)
-	hold := tb.Transfer{ID: key(scope, x.ID, "hold"), DebitAccountID: a[1].ID, CreditAccountID: a[2].ID, Amount: id(uint64(x.Amount)), UserData128: key(scope, x.Seal, "seal"), Ledger: l, Code: 2, Flags: tb.TransferFlags{Pending: true}.ToUint16()}
+	hold := tb.Transfer{ID: key(scope, x.ID, "hold"), DebitAccountID: a[escrow.Held].ID, CreditAccountID: a[escrow.Beneficiary].ID, Amount: id(uint64(x.Amount)), UserData128: key(scope, x.Seal, "seal"), Ledger: l, Code: 2, Flags: tb.TransferFlags{Pending: true}.ToUint16()}
 	post := hold
 	post.ID = key(scope, x.ID, "post")
 	post.PendingID = hold.ID

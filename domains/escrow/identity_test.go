@@ -1,4 +1,4 @@
-package book
+package escrow
 
 import (
 	"fmt"
@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/abakuc/latinum/internal/asset"
+	"github.com/abakuc/latinum/internal/book"
 )
 
 // These are namespace reservations. Deriving an ID confers no authority to use it.
@@ -27,7 +28,7 @@ func TestLedgerAndAccountNamespaces(t *testing.T) {
 			t.Fatalf("ledger %s aliases %s", scope, other)
 		}
 		ledgers[l.ID] = scope
-		rows, err := Accounts(scope, Chart{"revenue:fees": "revenue"})
+		rows, err := Accounts(scope, book.Chart{"revenue:fees": "revenue"})
 		if err != nil || len(rows) != 4 {
 			t.Fatalf("%s: %v %v", scope, rows, err)
 		}
@@ -68,8 +69,8 @@ func TestLedgerAndAccountNamespaces(t *testing.T) {
 
 func TestChartExtensionPreservesIdentityAndPreview(t *testing.T) {
 	const scope = "north/eur7"
-	chart := Chart{"revenue:fees": "revenue"}
-	req := Request{Template: "payment", Reference: "charge", Postings: []Posting{{"escrow", "revenue:fees", "1"}}}
+	chart := book.Chart{"revenue:fees": "revenue"}
+	req := book.Request{Template: "payment", Reference: "charge", Postings: []book.Posting{{Debit: "escrow", Credit: "revenue:fees", Amount: "1"}}}
 	p, err := Resolve(scope, chart, req, nil)
 	if err != nil || p.Amount != "1" || p.Scale != 7 || p.Revision != 1 {
 		t.Fatal(p, err)
@@ -92,7 +93,7 @@ func TestChartExtensionPreservesIdentityAndPreview(t *testing.T) {
 		}
 	}
 	q, err := Resolve(scope, chart, req, nil)
-	if err != nil || !slices.Equal(p.Accounts, q.Accounts) || Hash(p) != Hash(q) {
+	if err != nil || !slices.Equal(p.Accounts, q.Accounts) || book.Hash(p) != book.Hash(q) {
 		t.Fatalf("unrelated chart extension changed preview: %v %v", q, err)
 	}
 	for _, v := range []string{"0.0000001", "01", "1e0", "-1", "0", "1000000001"} {
@@ -101,7 +102,7 @@ func TestChartExtensionPreservesIdentityAndPreview(t *testing.T) {
 			t.Errorf("accepted %q", v)
 		}
 	}
-	for _, invalid := range []Chart{{"revenue:fees": "other"}, {"funding": "asset"}, {"revenue::fees": "revenue"}} {
+	for _, invalid := range []book.Chart{{"revenue:fees": "other"}, {"funding": "asset"}, {"revenue::fees": "revenue"}} {
 		if _, err := Accounts(scope, invalid); err == nil {
 			t.Errorf("accepted %v", invalid)
 		}

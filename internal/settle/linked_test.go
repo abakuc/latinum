@@ -22,7 +22,7 @@ func (r *replica) CreateTransfers(b []tb.Transfer) ([]tb.CreateTransferResult, e
 	return nil, nil
 }
 func TestLinkedRecovery(t *testing.T) {
-	p, err := book.Resolve("north/eur7", book.Chart{"revenue:fee": "revenue"}, book.Request{Template: "split", Reference: "a", Postings: []book.Posting{{Debit: "escrow", Credit: "beneficiary", Amount: "10"}, {Debit: "escrow", Credit: "revenue:fee", Amount: "1"}}}, nil)
+	p, err := book.Build("north/eur7", book.Chart{"asset:cash": "asset", "liability:payable": "liability", "revenue:fee": "revenue"}, book.Request{Template: "split", Reference: "a", Postings: []book.Posting{{Debit: "asset:cash", Credit: "liability:payable", Amount: "10"}, {Debit: "asset:cash", Credit: "revenue:fee", Amount: "1"}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

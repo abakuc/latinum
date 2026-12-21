@@ -16,10 +16,7 @@ func (e *Engine) validatePlan(scope string, x Item, prior map[string]book.Plan) 
 	if x.Plan == nil {
 		return nil
 	}
-	r := x.Plan.Request
-	if r.Template == "reversal" {
-		r.Postings = nil
-	}
+	r := originalInstruction(*x.Plan)
 	p, err := e.resolveRevision(scope, r, x.Plan.Revision, prior)
 	if err != nil || book.Hash(p) != book.Hash(*x.Plan) || book.Number(p.Amount) != int64(x.Amount) {
 		return ErrRefused

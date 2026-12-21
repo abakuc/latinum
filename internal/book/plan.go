@@ -49,27 +49,44 @@ var address = regexp.MustCompile("^[a-z][a-z0-9-]{0,23}(:[a-z0-9-]{1,24}){1,4}$"
 var token = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,63}$")
 var integer = regexp.MustCompile("^[1-9][0-9]{0,9}$")
 
-// Address IDs depend only on the immutable scope and address. The high bit
-// keeps them apart from the built-in accounts. Detect collisions on registration.
-func Accounts(scope string, custom Chart) ([]Account, error) {
+// Slot describes a historical address with a position-based ID. Only a
+// pinned compatibility adapter supplies slots. New charts need none.
+type Slot struct{ Address, Kind string }
+
+var slotName = regexp.MustCompile("^[a-z][a-z0-9-]{0,23}$")
+
+func side(kind string) string {
+	switch kind {
+	case "asset", "expense":
+		return "debit"
+	case "liability", "revenue", "equity":
+		return "credit"
+	}
+	return ""
+}
+
+// Accounts derives a deterministic chart without any implicit accounts.
+// The low ID namespace reserves positions 1 through 9 for historical rows.
+func Accounts(scope string, custom Chart, slots ...Slot) ([]Account, error) {
 	l := asset.For(scope)
-	if l.ID == 0 || len(custom) > 61 {
+	if l.ID == 0 || len(slots) > 9 || len(custom) > 61 || len(slots)+len(custom) > 64 {
 		return nil, ErrPlan
 	}
-	rows := []Account{
-		{"funding", "asset", "debit", ""}, {"escrow", "liability", "credit", ""}, {"beneficiary", "liability", "credit", ""},
-	}
+	rows := make([]Account, 0, len(custom)+len(slots))
 	used := map[uint64]bool{}
-	for i := range rows {
-		rows[i].ID = strconv.FormatUint(uint64(l.ID)*10+uint64(i+1), 10)
-	}
-	for name, kind := range custom {
-		if !address.MatchString(name) || len(name) > 64 || !slices.Contains([]string{"asset", "liability", "equity", "revenue", "expense"}, kind) {
+	names := map[string]bool{}
+	for i, s := range slots {
+		normal := side(s.Kind)
+		if normal == "" || !slotName.MatchString(s.Address) || names[s.Address] {
 			return nil, ErrPlan
 		}
-		normal := "credit"
-		if kind == "asset" || kind == "expense" {
-			normal = "debit"
+		names[s.Address] = true
+		rows = append(rows, Account{s.Address, s.Kind, normal, strconv.FormatUint(uint64(l.ID)*10+uint64(i+1), 10)})
+	}
+	for name, kind := range custom {
+		normal := side(kind)
+		if !address.MatchString(name) || len(name) > 64 || normal == "" {
+			return nil, ErrPlan
 		}
 		sum := sha256.Sum256([]byte(name))
 		// 47 address bits and 16 ledger bits in a separate namespace.
@@ -83,7 +100,7 @@ func Accounts(scope string, custom Chart) ([]Account, error) {
 		used[id] = true
 		rows = append(rows, Account{name, kind, normal, strconv.FormatUint(id, 10)})
 	}
-	slices.SortFunc(rows[3:], func(a, b Account) int { return strings.Compare(a.Address, b.Address) })
+	slices.SortFunc(rows[len(slots):], func(a, b Account) int { return strings.Compare(a.Address, b.Address) })
 	return rows, nil
 }
 func Number(s string) int64 {
@@ -101,12 +118,15 @@ func Hash(x any) string {
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
 
-// Resolve builds an exact debit/credit list. Prior contains only committed
-// releases, ordered by the serialised approval log.
-func Resolve(scope string, chart Chart, r Request, prior map[string]Plan) (Plan, error) {
+// Build validates financial structure after a trusted adapter expands an
+// instruction. A plan is a proposal and conveys no execution authority.
+func Build(scope string, chart Chart, r Request, prior map[string]Plan, slots ...Slot) (Plan, error) {
+	if len(r.Postings) == 0 || len(r.Postings) > 16 || !token.MatchString(r.Template) {
+		return Plan{}, ErrPlan
+	}
 	bad := func() (Plan, error) { return Plan{}, ErrPlan }
 	l := asset.For(scope)
-	accounts, err := Accounts(scope, chart)
+	accounts, err := Accounts(scope, chart, slots...)
 	if err != nil || l.Scale != 7 || !token.MatchString(r.Reference) || len(r.Metadata) > 8 {
 		return bad()
 	}
@@ -119,57 +139,6 @@ func Resolve(scope string, chart Chart, r Request, prior map[string]Plan) (Plan,
 		if p.Reference == r.Reference {
 			return bad()
 		}
-	}
-	n := len(r.Postings)
-	switch r.Template {
-	case "payment", "split":
-		if r.Original != "" || n == 0 || n > 16 || (r.Template == "payment") != (n == 1) {
-			return bad()
-		}
-		for _, p := range r.Postings {
-			if p.Debit != "escrow" || p.Credit == "funding" || p.Debit == p.Credit {
-				return bad()
-			}
-		}
-	case "refund", "reversal":
-		original, ok := prior[r.Original]
-		if !ok || original.Original != "" || original.Scope != scope {
-			return bad()
-		}
-		remaining := map[string]int64{}
-		for _, p := range original.Postings {
-			remaining[p.Credit] += Number(p.Amount)
-		}
-		for _, x := range prior {
-			if x.Original == r.Original {
-				for _, p := range x.Postings {
-					remaining[p.Debit] -= Number(p.Amount)
-				}
-			}
-		}
-		if r.Template == "reversal" {
-			if n != 0 {
-				return bad()
-			}
-			for _, p := range original.Postings {
-				if v := remaining[p.Credit]; v > 0 {
-					r.Postings = append(r.Postings, Posting{p.Credit, "escrow", strconv.FormatInt(v, 10)})
-					remaining[p.Credit] = 0
-				}
-			}
-		} else {
-			if n == 0 || n > 16 {
-				return bad()
-			}
-			for _, p := range r.Postings {
-				remaining[p.Debit] -= Number(p.Amount)
-				if p.Credit != "escrow" || remaining[p.Debit] < 0 {
-					return bad()
-				}
-			}
-		}
-	default:
-		return bad()
 	}
 	var total int64
 	touched := map[string]bool{}
@@ -188,9 +157,6 @@ func Resolve(scope string, chart Chart, r Request, prior map[string]Plan) (Plan,
 	plan := Plan{Request: r, Scope: scope, Ledger: l.ID, Currency: l.Currency, Scale: l.Scale, Revision: 1, Amount: strconv.FormatInt(total, 10)}
 	for _, a := range accounts {
 		if touched[a.Address] {
-			if a.Normal != "credit" {
-				return bad()
-			}
 			plan.Accounts = append(plan.Accounts, a)
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/abakuc/latinum/domains/escrow"
 	"github.com/abakuc/latinum/internal/book"
 )
 
@@ -105,7 +106,7 @@ func TestTemplateSupersession(t *testing.T) {
 	// Only this comparison engine has a second resolver.
 	second := templateKey{"payment", 2}
 	e.templates[second] = func(scope string, chart book.Chart, r book.Request, prior map[string]book.Plan) (book.Plan, error) {
-		p, err := book.Resolve(scope, chart, r, prior)
+		p, err := escrow.Resolve(scope, chart, r, prior)
 		p.Revision = 2
 		return p, err
 	}
