@@ -26,3 +26,24 @@ Adapters must reject unknown fields, preserve the original source bytes,
 validate domain-specific cardinalities and verify custody independently.
 The caller can manufacture observed values. Never promote these results
 to receipts, attestations or import permission.
+
+## Durable replay of a synthetic export
+
+The [replay command](../cmd/replay) accepts the standard Go JSON encoding
+of Input, including explicit arrays for Accounts and Events, an account map
+and an explicit null Business when omitted. Freeze Pin values independently.
+The operator provides a local directory with mode 0700 on a filesystem
+supporting hard links and directory sync. Use a private, trusted path.
+
+```sh
+go run ./cmd/replay "$dir" "$tenant" "$source" "$financial" "$business" < export.json
+```
+
+The source claim binds tenant and export ID to the exact snapshot. Each set
+of mapping pins produces one immutable result. Only a fully checked JSON
+result is consumable. A source claim alone carries no verdict. Retry unchanged
+after interruption. If a process is killed, hidden staging files can remain.
+With all writers stopped the operator may remove abandoned .stage-* files.
+Corrupted claims or results block replay and require investigation. These
+outputs are proposals for external comparison. They are never ledger entries
+or independent receipts. Live source adapters and financial import are excluded.
