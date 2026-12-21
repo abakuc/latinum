@@ -21,16 +21,16 @@ financial clause.
 
 | Clause | Record | Record SHA-256 | Required rule | Evidence | Goal result | Remaining gap |
 |---|---|---|---|---|---|---|
-| accounts | latinum-directory |  | Confirm | F+C | unknown | Durable identity across all lifecycle operations |
-| auditability | latinum-projection |  | Commit | F | blocked | Externally attested actor and time coverage |
-| cancellation | latinum-pending |  | Void | C | unknown | Lesson proof and end-to-end cancellation |
-| conservation | latinum-ref-split |  | Apply | F | unknown | All supported operations |
-| duplicate-handling | latinum-ref-outcomes |  | Exists | F+C | unknown | Retry equivalence across the whole escrow workflow |
-| reconciliation | latinum-projection |  | Observe | F | blocked | Independent balance observation |
-| recovery | latinum-submission |  | Retry | F+C | blocked | Fault schedule under external custody |
-| reservations | latinum-ref-modes |  | Hold | F+C | unknown | Contended spending under holds |
-| settlement | latinum-ref-modes |  | Settle | F+C | unknown | Independent comparison of the reservation bound |
-| transfers | latinum-plan |  | Settle | F+C | unknown | All refusal paths and cross-ledger isolation |
+| accounts | latinum-directory | fc15eacd6182359bae4aad56c2abb3cf6777b9d0f376f6c863b68dc6e85e210c | Confirm | F+C | unknown | Durable identity across all lifecycle operations |
+| auditability | latinum-projection | 0dbaf2c17978e74d35ed80f35382f6239df4583e9ade13310a6c2fd67c599fd2 | Commit | F | blocked | Externally attested actor and time coverage |
+| cancellation | latinum-pending | b50e9352f9e3aba9a8008924d6b0334e693cc3879be6c14a18dae190797d2569 | Void | C | unknown | Lesson proof and end-to-end cancellation |
+| conservation | latinum-ref-split | dc81c8b0b8f7c8e23790171f0b0c722f3f67bc5cb0f3b526dc4a1f870a7ad2d3 | Apply | F | unknown | All supported operations |
+| duplicate-handling | latinum-ref-outcomes | 34cc53f5f5153031fff59748d583ffe2e067750d40b7e278a647bba5fe4ec693 | Exists | F+C | unknown | Retry equivalence across the whole escrow workflow |
+| reconciliation | latinum-projection | 0dbaf2c17978e74d35ed80f35382f6239df4583e9ade13310a6c2fd67c599fd2 | Observe | F | blocked | Independent balance observation |
+| recovery | latinum-submission | 9cbc635fbb1b05f5ccb39451fe3c8e8f87b8200971d9e82c52ef71a9b21ba625 | Retry | F+C | blocked | Fault schedule under external custody |
+| reservations | latinum-ref-modes | 81e8fbdd35fcd1d4a741cab30b51eb1d1f46db99983cc6f8fdb54463c5c57a58 | Hold | F+C | unknown | Contended spending under holds |
+| settlement | latinum-ref-modes | 81e8fbdd35fcd1d4a741cab30b51eb1d1f46db99983cc6f8fdb54463c5c57a58 | Settle | F+C | unknown | Independent comparison of the reservation bound |
+| transfers | latinum-plan | 69d0392a27d3312164f011fe9740d4e389b42328b028f50d3e24701052aa5cf2 | Settle | F+C | unknown | All refusal paths and cross-ledger isolation |
 
 F selects the finite verification result archive for run 50795236936,
 SHA-256 `3faabb7a3146aabc9ba72d5adc21b0150598c3895cf6fb970466073f459ea371`.
