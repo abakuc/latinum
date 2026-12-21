@@ -151,7 +151,10 @@ async function challenge(dir, act) {
   if (pkg) assert(expected)
   const initial = await inspect(north, 'north', expected)
   if (expected) {
-    const peer = await inspect(act('north', 'carol').p, 'north')
+    const second = act('north', 'carol').p
+    await second.reload()
+    await second.locator('[data-nav=Overview]').waitFor()
+    const peer = await inspect(second, 'north')
     assert.equal(peer.evidence, initial.evidence)
   }
   const other = await inspect(south, 'south')
