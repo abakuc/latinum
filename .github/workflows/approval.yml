@@ -25,7 +25,7 @@ jobs:
           go-version: "1.27.4"
       - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
       - run: bash build.sh
-      - run: cd .. && LATINUM_WASM="$PWD/comparison/decisions.wasm" go test -race ./approval ./comparison/detail
+      - run: cd .. && LATINUM_WASM="$PWD/comparison/decisions.wasm" go test -race ./approval ./comparison/detail ./cmd/domain-view
       - run: npm ci --ignore-scripts --no-fund --no-audit
       - run: npm run build
       - name: Build the shared desktop launcher

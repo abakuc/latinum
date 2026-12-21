@@ -43,3 +43,6 @@ Run the two reference comparisons separately with
 `go test ./domains/catalogue -run '^TestInstalledReferences$/^escrow$'`
 and `go test ./domains/catalogue -run '^TestInstalledReferences$/^marketplace$'`.
 Separate test runs do not establish independent reviewer custody.
+
+[Exercise the optional installed host](../../cmd/domain-view/README.md) with an
+operator-pinned directory, filtered synthetic grant and read-only Unix socket.
