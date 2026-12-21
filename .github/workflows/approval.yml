@@ -33,7 +33,7 @@ jobs:
           curl -fsSL --retry 3 https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz -o "$RUNNER_TEMP/zig.tar.xz"
           echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
           tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP/zig-x86_64-linux-0.17.1/zig" build-exe ../apps/desktop/main.zig -lc -O ReleaseSmall -femit-bin="$RUNNER_TEMP/window"
+          ZIG="$RUNNER_TEMP/zig-x86_64-linux-0.17.1/zig" bash ../apps/desktop/check-build.sh "$RUNNER_TEMP/window"
       - run: node --test *.test.mjs
       - name: Compare installed views and paired snapshots
         run: |
@@ -80,7 +80,7 @@ jobs:
           curl -fsSL --retry 3 https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz -o "$RUNNER_TEMP/zig.tar.xz"
           echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
           tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP/zig-x86_64-linux-0.17.1/zig" build-exe apps/desktop/main.zig -lc -O ReleaseSmall -femit-bin="$RUNNER_TEMP/window"
+          ZIG="$RUNNER_TEMP/zig-x86_64-linux-0.17.1/zig" bash apps/desktop/check-build.sh "$RUNNER_TEMP/window"
       - name: Inspect the same installed package in the console, desktop and terminal
         env:
           PACKAGE_NAME: ${{ matrix.package }}

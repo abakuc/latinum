@@ -17,3 +17,16 @@ Use an individual profile for each person. The profile name never grants a role.
 The profile root is $XDG_DATA_HOME/latinum or ~/.local/share/latinum. Browser profiles can persist across restarts. Closing the first desktop process stops the sandbox it started. Closing a secondary window does not stop it. Shared profiles on an already running browser may reuse that browser process. Sign out explicitly before handing over the workstation.
 
 The separate [Gooey experiment](../workstation/README.md) and paired terminal remain read-only. Desktop comparison uses disposable Chromium profiles, an isolated Playwright transport and virtual authenticators. Hardware passkeys, desktop OIDC integration with external providers, signed installers, macOS and Windows remain unqualified.
+
+## Reproduce the launcher
+
+Linux x86-64 uses Zig's baseline CPU target. The other architectures retain
+their native target. With the workflow's verified Zig 0.17.1 distribution,
+run this from the repository root in a fresh output directory.
+
+    ZIG=/path/to/zig bash apps/desktop/check-build.sh "$(mktemp -d)/window"
+
+The browser and both installed package jobs check the same SHA-256 before
+launch. When the launcher or toolchain changes, compare two builds from
+separate clean directories and review the new digest in check-build.sh.
+The pin covers only the executable, excluding the system browser and profile.
