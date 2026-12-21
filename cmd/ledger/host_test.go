@@ -219,11 +219,13 @@ func TestConnected(t *testing.T) {
 	call(t, s, "operator", "/transfers", settle, 200)
 	call(t, s, "operator", "/transfers", strings.Replace(settle, `"P"`, `"P2"`, 1), 409)
 	verify("9007199254741000", "0")
-	restart(t, port)
+	restart(t, port, "9007199254741000")
 	call(t, s, "operator", "/transfers", strings.Replace(reserve, `"R"`, `"R2"`, 1), 200)
 	call(t, s, "operator", "/transfers", `{"kind":"void","ledger":80001,"requestId":"V","pendingId":"R2"}`, 200)
 	verify("9007199254741000", "0")
-	restart(t, port)
+	restart(t, port, "9007199254741000")
+	comparePartial(t, s, db, verify)
+	restart(t, port, "9007199254741041")
 }
 func replica(t *testing.T) (tb.Client, string) {
 	const bin = "/app/tigerbeetle"
@@ -258,7 +260,7 @@ func replica(t *testing.T) (tb.Client, string) {
 	t.Fatal("replica unavailable")
 	return nil, ""
 }
-func restart(t *testing.T, port string) {
+func restart(t *testing.T, port, posted string) {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "ledger-")
 	if err != nil {
@@ -295,7 +297,7 @@ func restart(t *testing.T, port string) {
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(res.Body)
-	if err != nil || res.StatusCode != 200 || !strings.Contains(string(b), `"debitsPosted":"9007199254741000"`) {
+	if err != nil || res.StatusCode != 200 || !strings.Contains(string(b), `"debitsPosted":"`+posted+`"`) {
 		t.Fatalf("restart: %d %s %v", res.StatusCode, b, err)
 	}
 	t.Log("separate ledger process recovered", string(b))
