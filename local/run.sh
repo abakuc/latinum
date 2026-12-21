@@ -53,7 +53,7 @@ go build -trimpath -o "$work/sandbox" ./cmd/sandbox
 sha256sum "$work"/{demo,tigerbeetle,decisions.wasm}
 compose build store
 trap cleanup EXIT
-if [[ ${2:-} == --serve || ${2:-} == --compare ]]; then source local/profile.sh; exit 0; fi
+if [[ ${2:-} == --serve || ${2:-} == --compare || ${2:-} == --neutral || ${2:-} == --preview ]]; then source local/profile.sh; exit 0; fi
 compose up --no-build --pull missing --abort-on-container-exit --exit-code-from demo
 compose logs --no-color --no-log-prefix store > "$work/store-activity"
 for tenant in north south; do grep -F "tenant comparison $tenant/gbp one conditional winner, retry refused, 6000 charged" "$work/store-activity"; done

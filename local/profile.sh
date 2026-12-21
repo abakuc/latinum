@@ -9,24 +9,7 @@ for i in {1..100}; do
   sleep 1
 done
 compose exec -T store node -e 'fetch("http://127.0.0.1:8888/ready").then(r=>process.exit(r.ok?0:1))'
-npm ci --prefix comparison --ignore-scripts --no-audit --no-fund
-npm run --prefix comparison build
-cp "$work/decisions.wasm" comparison/
-cp "$work/comparison/check" comparison/
-export LATINUM_TOOLS="$work/tools"
-mkdir -m 700 "$LATINUM_TOOLS"
-cp local/profile-worker.sh "$LATINUM_TOOLS/sandbox"
-go build -trimpath -o "$LATINUM_TOOLS/terminal" ./cmd/terminal
-if [[ "$2" == --compare ]]; then
-  LATINUM_WASM="$work/decisions.wasm" go test -count=1 -run "^TestTemplate" -v ./approval
-  go test -c -o "$work/registration.test" ./cmd/sandbox
-  docker run --rm --pull=never --network "container:$LATINUM_BROKER" \
-    --label "latinum.project=$COMPOSE_PROJECT_NAME" --cap-drop=ALL --security-opt seccomp=unconfined \
-    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
-    --mount "type=bind,src=$work/registration.test,dst=/registration.test,readonly" \
-    -e LATINUM_REGISTRATION_PROFILE=1 -e LATINUM_WASM=/app/decisions.wasm \
-    "$COMPOSE_PROJECT_NAME-fixture" /registration.test -test.run '^TestRegistration$' -test.v -test.timeout=90s
-  node comparison/team.cjs
+compare_ledger() {
   # Build in isolation. No business definitions, sandbox, UI or generated assets.
   neutral="$work/neutral"
   mkdir -p "$neutral/cmd"
@@ -47,6 +30,27 @@ if [[ "$2" == --compare ]]; then
     --mount "type=bind,src=$neutral/ledger,dst=/ledger,readonly" \
     -e LATINUM_NEUTRAL_PROFILE=1 \
     "$COMPOSE_PROJECT_NAME-fixture" /ledger.test -test.run '^TestConnected$' -test.v -test.timeout=120s
+}
+if [[ "$2" == --neutral ]]; then compare_ledger; return; fi
+npm ci --prefix comparison --ignore-scripts --no-audit --no-fund
+npm run --prefix comparison build
+cp "$work/decisions.wasm" comparison/
+cp "$work/comparison/check" comparison/
+export LATINUM_TOOLS="$work/tools"
+mkdir -m 700 "$LATINUM_TOOLS"
+cp local/profile-worker.sh "$LATINUM_TOOLS/sandbox"
+go build -trimpath -o "$LATINUM_TOOLS/terminal" ./cmd/terminal
+if [[ "$2" == --compare ]]; then
+  LATINUM_WASM="$work/decisions.wasm" go test -count=1 -run "^TestTemplate" -v ./approval
+  go test -c -o "$work/registration.test" ./cmd/sandbox
+  docker run --rm --pull=never --network "container:$LATINUM_BROKER" \
+    --label "latinum.project=$COMPOSE_PROJECT_NAME" --cap-drop=ALL --security-opt seccomp=unconfined \
+    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
+    --mount "type=bind,src=$work/registration.test,dst=/registration.test,readonly" \
+    -e LATINUM_REGISTRATION_PROFILE=1 -e LATINUM_WASM=/app/decisions.wasm \
+    "$COMPOSE_PROJECT_NAME-fixture" /registration.test -test.run '^TestRegistration$' -test.v -test.timeout=90s
+  node comparison/team.cjs
+  compare_ledger
 else
   # A fresh replica, scoped invitation directory and fresh stores share one lifetime.
   home="$work/lab"
@@ -63,5 +67,15 @@ else
   echo "Invitations $home/invitations.json"
   echo "Viewer $LATINUM_TOOLS/terminal"
   "$LATINUM_TOOLS/sandbox" "$home" &
+  if [[ "$2" == --preview ]]; then
+    # Wait on the stop request or either service, whichever ends first.
+    worker=$!
+    while :; do
+      kill -0 "$gateway" && kill -0 "$worker" || exit 1
+      if [[ -e "$3/stop" ]]; then exit 0; fi
+      sleep 1
+    done
+    exit 1
+  fi
   wait -n
 fi
