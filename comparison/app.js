@@ -351,6 +351,18 @@ function draw() {
   el('alerts').textContent = 'Inbox · ' + flags.notice
   if (workspaceApp) workspaceApp.ports.receive.send(flags)
   else workspaceApp = mount(el('mount'), flags)
+  let panel = el('domain-view')
+  if (!snapshot?.domain) {
+    panel?.remove()
+    return
+  }
+  if (!panel) {
+    panel = add(el('desk'), 'details', '')
+    panel.id = 'domain-view'
+    add(panel, 'summary', 'Installed domain · Read-only snapshot')
+    add(panel, 'pre', '')
+  }
+  panel.lastChild.textContent = snapshot.domain
 }
 async function refresh(background = false, record = false) {
   if (background && acting) {

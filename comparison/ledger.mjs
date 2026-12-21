@@ -3,7 +3,7 @@ import { get, request } from 'node:http'
 import { join } from 'node:path'
 import { random } from './provider.mjs'
 
-export function gateway(home, session, load, connection) {
+export function gateway(home, session, load, connection, projection) {
   const codes = new Map()
   function grant(sid) {
     const actor = session(sid)
@@ -20,7 +20,7 @@ export function gateway(home, session, load, connection) {
     codes.set(code, { sid, until: Date.now() + 30000 })
     return { code }
   }
-  async function read(sid, authorization) {
+  async function read(sid, authorization, includeDomain = false) {
     if (authorization !== undefined) {
       const code = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization)?.[1]
       const entry = codes.get(code)
@@ -51,9 +51,14 @@ export function gateway(home, session, load, connection) {
       )
       request.on('error', () => resolve(null))
     })
+    const domain = result && includeDomain ? await projection?.(actor) : undefined
     const current = grant(sid)
     if (current.actor !== actor || current.revision !== revision) throw Error('stale')
-    return result ? JSON.parse(result) : null
+    if (!result) return null
+    const snapshot = JSON.parse(result)
+    delete snapshot.domain
+    if (domain && snapshot.scope === actor.scope && Buffer.byteLength(result) < 900000) snapshot.domain = domain
+    return snapshot
   }
   async function register(sid, path, body) {
     const { actor, revision } = grant(sid)

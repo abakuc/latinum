@@ -427,3 +427,18 @@ article summary,
   margin: 0;
   padding: 4px 0;
 }
+
+#domain-view {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+}
+#domain-view summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#domain-view pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

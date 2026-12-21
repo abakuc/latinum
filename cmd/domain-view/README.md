@@ -64,3 +64,28 @@ go test -race -count=1 ./cmd/domain-view -run '^TestInstalled(Host|Approval)$/^m
 
 Independent package reports, client integration outside this local host,
 operator custody and dispatch qualification remain separate.
+
+## Connected clients
+
+For a disposable sandbox, keep the example host running and set
+`LATINUM_DOMAIN_DIR` to its absolute private directory when starting
+`./latinum` or `./latinum --desktop`. The directory must be operator-owned
+with mode 0700 and contain the host socket and a private `token` file
+(48 lowercase hex digits, no newline, mode 0600). Use the same config.yml
+bytes on both sides. Never put the token in a URL or browser storage.
+For a self-contained test use `CHECK_DOMAIN_CLIENTS=1` with the example
+command above after installing the comparison dependencies.
+
+On a successful ledger read the local gateway requests the current
+text projection over the private socket. The host binds the result to its
+directory digest, workspace and reader. The gateway checks that binding
+against the signed-in principal and rechecks the session after the read.
+The optional panel below the shared workspace and the paired terminal show
+the same read-only snapshot of labels, counts, entity links and proposals.
+A proposal cannot be submitted from this view. Login, scope and financial
+state still come from the existing sandbox. Pairing remains one-use.
+
+Absent, denied, unsupported, expired or oversized projections are omitted.
+An absent panel says nothing about financial history or the number of
+business objects. The operator manages the trusted files and local process.
+This example grants no enterprise identity or independent qualification.

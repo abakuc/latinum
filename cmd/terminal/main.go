@@ -25,6 +25,7 @@ type row struct {
 	Operation, Payee, Amount, Reservation, Settlement, Timestamp string
 }
 type snapshot struct {
+	Domain                               string
 	Organisation, Currency               string
 	Scale                                uint8
 	Scope, Available, Received, Evidence string
@@ -53,6 +54,9 @@ func read(code string) (snapshot, error) {
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 1048577))
 	if err != nil || len(b) > 1048576 || json.Unmarshal(b, &s) != nil {
+		return s, invalid
+	}
+	if len(s.Domain) > 32768 || strings.IndexFunc(s.Domain, func(r rune) bool { return r != '\n' && (r < 32 || r > 126) }) >= 0 {
 		return s, invalid
 	}
 	age := time.Now().UnixMilli() - s.AsOf
@@ -122,6 +126,10 @@ func run() error {
 	}
 	if len(os.Args) != 1 {
 		return errors.New("usage: terminal [--workstation EXECUTABLE]")
+	}
+	if s.Domain != "" {
+		fmt.Println("Installed domain · Read-only snapshot")
+		fmt.Println(s.Domain)
 	}
 	money := func(value string) string {
 		scale := int(s.Scale)
