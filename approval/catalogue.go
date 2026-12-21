@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/abakuc/latinum/domains/escrow"
 	"github.com/abakuc/latinum/internal/book"
 )
 
@@ -17,12 +18,12 @@ type catalogue map[templateKey]resolver
 
 // Revision one is the only published implementation. Retain this function
 // and its fixtures when adding an incompatible resolver under a new key.
-var templateNames = []string{"payment", "split", "refund", "reversal"}
+var templateNames = escrow.Templates()
 
 func published() catalogue {
 	c := catalogue{}
 	for _, name := range templateNames {
-		c[templateKey{name, 1}] = book.Resolve
+		c[templateKey{name, 1}] = escrow.Resolve
 	}
 	return c
 }
@@ -93,3 +94,7 @@ func (e *Engine) templateStep(ctx context.Context, state, event, facts, next uin
 	out, err := f.Call(ctx, state, event, facts)
 	return err == nil && len(out) == 1 && out[0] == 256+next
 }
+
+// The sandbox selects the pinned reference adapter here. Live requests cannot
+// choose a resolver or supply a chart.
+func originalInstruction(plan book.Plan) book.Request { return escrow.Instruction(plan) }

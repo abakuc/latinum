@@ -1,16 +1,20 @@
-package book
+package escrow
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/abakuc/latinum/internal/book"
+)
 
 func TestPlan(t *testing.T) {
 	const scope = "north/jpy7"
-	chart := Chart{"revenue:fees": "revenue", "asset:store": "asset"}
-	r := Request{Template: "split", Reference: "inv", Metadata: map[string]string{"via": "web"}, Postings: []Posting{{"escrow", "beneficiary", "11"}, {"escrow", "revenue:fees", "7"}}}
+	chart := book.Chart{"revenue:fees": "revenue", "asset:store": "asset"}
+	r := book.Request{Template: "split", Reference: "inv", Metadata: map[string]string{"via": "web"}, Postings: []book.Posting{{Debit: "escrow", Credit: "beneficiary", Amount: "11"}, {Debit: "escrow", Credit: "revenue:fees", Amount: "7"}}}
 	p, err := Resolve(scope, chart, r, nil)
 	if err != nil || p.Amount != "18" || p.Currency != "JPY" || p.Scale != 7 {
 		t.Fatal(p, err)
 	}
-	prior := map[string]Plan{"sale": p}
+	prior := map[string]book.Plan{"sale": p}
 	if _, err = Resolve(scope, chart, r, prior); err == nil {
 		t.Fatal("duplicate reference")
 	}
@@ -25,11 +29,11 @@ func TestPlan(t *testing.T) {
 		t.Fatal("mutable plan")
 	}
 	for _, to := range []string{"asset:store", "missing", "escrow", "funding"} {
-		if _, err = Resolve(scope, chart, Request{Template: "payment", Reference: "x", Postings: []Posting{{"escrow", to, "1"}}}, nil); err == nil {
+		if _, err = Resolve(scope, chart, book.Request{Template: "payment", Reference: "x", Postings: []book.Posting{{Debit: "escrow", Credit: to, Amount: "1"}}}, nil); err == nil {
 			t.Error(to)
 		}
 	}
-	back := Request{Template: "refund", Reference: "partial", Original: "sale", Postings: []Posting{{"beneficiary", "escrow", "10"}}}
+	back := book.Request{Template: "refund", Reference: "partial", Original: "sale", Postings: []book.Posting{{Debit: "beneficiary", Credit: "escrow", Amount: "10"}}}
 	prior["first"], err = Resolve(scope, chart, back, prior)
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +42,7 @@ func TestPlan(t *testing.T) {
 	if _, err = Resolve(scope, chart, back, prior); err == nil {
 		t.Fatal("excessive refund")
 	}
-	rev := Request{Template: "reversal", Reference: "rest", Original: "sale"}
+	rev := book.Request{Template: "reversal", Reference: "rest", Original: "sale"}
 	if _, err = Resolve("south/jpy7", chart, rev, prior); err == nil {
 		t.Fatal("scope")
 	}

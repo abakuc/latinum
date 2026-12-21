@@ -289,10 +289,7 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 				if item.Plan == nil || (c.TemplateRevision != nil && *c.TemplateRevision != item.Plan.Revision) || a.Person != item.Maker || item.Generation != s.Generation || !e.permit(s.Scope, a.Person, "propose", *item) || c.PreviewDigest != digest("plan", s.Scope, s.Generation, c.ID, a.Person, *item.Plan, item.Required) {
 					return State{}, ErrRefused
 				}
-				r := item.Plan.Request
-				if r.Template == "reversal" {
-					r.Postings = nil
-				}
+				r := originalInstruction(*item.Plan)
 				if book.Hash(r) != book.Hash(*c.Request) {
 					return State{}, ErrRefused
 				}

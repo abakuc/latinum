@@ -1,0 +1,22 @@
+# Design example only. No installation or financial effects.
+apiVersion: latinum/v1
+kind: DomainPackage
+metadata: {name: escrow, version: 1.0.0}
+entities:
+  organisation:
+    fields:
+      name: {type: string, required: true}
+  project:
+    fields:
+      name: {type: string, required: true}
+  deal:
+    fields:
+      reference: {type: string, required: true}
+relationships:
+  - {from: organisation, to: project, cardinality: one-to-many}
+  - {from: project, to: deal, cardinality: one-to-many}
+accountTemplates:
+  - {name: funds-held, entity: deal}
+  - {name: funds-reserved, entity: deal}
+  - {name: fees, entity: deal}
+  - {name: settlement, entity: deal}

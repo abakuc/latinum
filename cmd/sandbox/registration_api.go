@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/abakuc/latinum/approval"
+	"github.com/abakuc/latinum/domains/escrow"
 	"github.com/abakuc/latinum/internal/asset"
 	"github.com/abakuc/latinum/internal/book"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
@@ -102,9 +103,9 @@ func parseRegistration(body io.Reader, tenant string, account bool) (registratio
 	if err != nil {
 		return r, nil, false
 	}
-	r.Account = &names[3]
-	rows[3].UserData128 = key(scope, r.Account.Address, r.Account.Kind)
-	return r, rows[3:], true
+	r.Account = &names[escrow.ReservedCount]
+	rows[escrow.ReservedCount].UserData128 = key(scope, r.Account.Address, r.Account.Kind)
+	return r, rows[escrow.ReservedCount:], true
 }
 
 func (w *worker) registrationAPI(out http.ResponseWriter, req *http.Request) {
