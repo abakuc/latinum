@@ -11,7 +11,7 @@ const { createInterface } = require('node:readline')
 const address = 'http://localhost:8791'
 const dir = fs.mkdtempSync(join(tmpdir(), 'latinum-test-'))
 const scope = t => (connected ? (t === 'north' ? 'north/gbp7' : 'south/usd7') : t + '/gbp')
-let server, browser, issuer
+let server, browser, issuer, desktop
 async function start() {
   server = spawn(process.execPath, ['server.mjs', dir, ...(connected ? ['--connected'] : [])], {
     cwd: __dirname,
@@ -79,7 +79,9 @@ async function run() {
   const invites = JSON.parse(fs.readFileSync(join(dir, 'invitations.json')))
   for (const tenant of ['north', 'south'])
     for (const person of ['owner', 'deputy', 'alice', 'bob', 'carol']) {
-      const p = await browser.newPage({ viewport: { width: 390, height: 840 } })
+      const launch = process.argv.includes('--desktop') && tenant === 'north' && person === 'bob'
+      if (launch) desktop = await require('./window.cjs')(dir)
+      const p = launch ? desktop : await browser.newPage({ viewport: { width: 390, height: 840 } })
       const dev = await p.context().newCDPSession(p)
       await dev.send('WebAuthn.enable')
       await dev.send('WebAuthn.addVirtualAuthenticator', {
@@ -227,6 +229,7 @@ run()
   .finally(async () => {
     if (server?.exitCode === null && !server.signalCode) await stop()
     await connected?.stop()
+    await desktop?.context().close()
     if (browser) await browser.close()
     issuer?.close()
     input?.close()

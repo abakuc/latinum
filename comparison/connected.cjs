@@ -33,7 +33,7 @@ async function stop() {
     await done
   }
 }
-async function inspect(page, tenant) {
+async function inspect(page, tenant, expected) {
   let snapshot
   for (let i = 0; i < 40; i++) {
     const reply = await page.evaluate(async () => {
@@ -125,22 +125,54 @@ async function inspect(page, tenant) {
   assert.notEqual(run().status, 0)
   assert.equal(await page.evaluate(async () => (await fetch('/ledger?scope=south')).status), 403)
   await page.keyboard.press('Escape')
+  // Pairing opens a drawer. Inspect the shared view after dismissing it.
+  if (expected) {
+    const panel = page.locator('#domain-view')
+    await panel.locator('summary').click()
+    assert.equal(await panel.locator('pre').textContent(), expected)
+    assert.equal(snapshot.domain, expected)
+    assert(first.stdout.includes(expected))
+    await accessibility(page)
+  } else {
+    assert.equal(snapshot.domain, undefined)
+    assert.equal(await page.locator('#domain-view').count(), 0)
+    assert(!first.stdout.includes('Installed domain'))
+  }
   return snapshot
 }
 async function challenge(dir, act) {
   const north = act('north', 'bob').p
   const south = act('south', 'bob').p
-  const initial = await inspect(north, 'north')
+  const pkg = process.env.LATINUM_TEST_PACKAGE
+  const expected = pkg ? ({
+    escrow: 'escrow 1.0.0\nDeal 1\nOrganisation 0\nProject 0\ndeal sample\n',
+    marketplace: 'marketplace 1.0.0\nMarketplace 0\nMerchant 1\nOrder 0\nmerchant sample\n',
+  })[pkg] : undefined
+  if (pkg) assert(expected)
+  const initial = await inspect(north, 'north', expected)
+  if (expected) {
+    const second = act('north', 'carol').p
+    await second.reload()
+    await second.locator('[data-nav=Overview]').waitFor()
+    const peer = await inspect(second, 'north')
+    assert.equal(peer.evidence, initial.evidence)
+  }
   const other = await inspect(south, 'south')
   assert.notEqual(initial.history[0].settlement, other.history[0].settlement)
   await stop()
   assert.equal(await north.evaluate(async () => (await fetch('/ledger')).status), 503)
   assert.equal(await north.evaluate(async () => (await fetch('/transfers')).status), 503)
   await start(dir)
-  const recovered = await inspect(north, 'north')
+  const recovered = await inspect(north, 'north', expected)
   assert.equal(recovered.evidence, initial.evidence)
   await north.locator('#logout').click()
   await north.locator('#login').waitFor()
+  assert.equal(await north.locator('#domain-view').count(), 0)
+  if (pkg) console.log(
+    'Verified installed snapshot, scoped absence, pairing, restart and logout',
+    pkg,
+    process.argv.includes('--desktop') ? 'desktop' : 'web',
+  )
   assert.equal(await north.evaluate(async () => (await fetch('/ledger')).status), 403)
   assert.equal(await north.evaluate(async () => (await fetch('/transfers/one')).status), 403)
   console.log(
