@@ -89,3 +89,33 @@ Absent, denied, unsupported, expired or oversized projections are omitted.
 An absent panel says nothing about financial history or the number of
 business objects. The operator manages the trusted files and local process.
 This example grants no enterprise identity or independent qualification.
+
+### Signed-in client comparison
+
+The Tenant console workflow runs an isolated job for each reference package.
+Each job starts a private socket, grants a single reviewer read access and runs
+the same connected transfer checks twice. The first run uses a web browser.
+The second launches the Linux desktop executable with a disposable Chromium
+profile. Both use virtual WebAuthn authenticators and the compiled terminal.
+
+To reproduce a job from the repository root, use the connected tools and
+browser dependencies from [the workflow](../../.github/workflows/approval.yml).
+Set `LATINUM_TOOLS` to the connected tools directory, `LATINUM_TEST_DESKTOP`
+to the absolute launcher path, `NODE_PATH` to the Playwright modules and
+`CHROME_BIN` to Chrome. Use a private temporary filesystem with enough space
+for a TigerBeetle development replica.
+
+```sh
+go build -trimpath -o "$LATINUM_TOOLS/domain-view" ./cmd/domain-view
+bash cmd/domain-view/example.sh "$LATINUM_TOOLS/domain-view" escrow journey
+bash cmd/domain-view/example.sh "$LATINUM_TOOLS/domain-view" marketplace journey
+```
+
+The reviewer sees only counts and synthetic identifiers. The test checks
+the expected text against the authenticated API, the rendered workspace
+and a paired terminal before and after restarting the ledger worker. A
+second reader on the same ledger and a reviewer on another ledger retain financial access without the package. Reused pairing codes
+fail and logging out removes the panel. Evidence contains input digests,
+the revision and comparison summaries. This checks the integrated clients
+under simulated identities. It does not establish independent operator
+custody, hardware passkey support or production financial qualification.

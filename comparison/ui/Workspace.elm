@@ -150,7 +150,7 @@ view m =
             case m.page of
                 "Overview" ->
                     [ div [ class "metrics" ]
-                        [ metric "Escrow balance" s.balance "Accounts"
+                        [ metric "Available balance" s.balance "Accounts"
                         , metric "Awaiting review" (String.fromInt s.waiting) "Approvals"
                         , metric "Settled" (String.fromInt s.settled) "Settled transfers"
                         ]
