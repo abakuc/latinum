@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | pinned | compared | attested }
+entity Session {
+    stage: Stage
+    immutable: Flag
+    conserved: Flag
+    independent: Flag
+}
+given { item: Session }
+rule Pin {
+    when: Pin(immutable)
+    requires: item.stage = fresh
+    requires: immutable = yes
+    ensures: item.stage = pinned
+    ensures: item.immutable = immutable
+    ensures: item.conserved = item.conserved
+    ensures: item.independent = item.independent
+}
+rule Compare {
+    when: Compare(conserved)
+    requires: item.stage = pinned
+    requires: conserved = yes
+    ensures: item.stage = compared
+    ensures: item.immutable = item.immutable
+    ensures: item.conserved = conserved
+    ensures: item.independent = item.independent
+}
+rule Attest {
+    when: Attest(independent)
+    requires: item.stage = compared
+    requires: independent = yes
+    ensures: item.stage = attested
+    ensures: item.immutable = item.immutable
+    ensures: item.conserved = item.conserved
+    ensures: item.independent = independent
+}
+invariant CheckPin {
+    item.stage = fresh or item.immutable = yes
+}
+invariant CheckCompare {
+    item.stage = fresh or item.stage = pinned or item.conserved = yes
+}
+invariant CheckAttest {
+    item.stage = fresh or item.stage = pinned or item.stage = compared or item.independent = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.immutable
+        view.conserved
+        view.independent
+    provides:
+        Pin(immutable: Flag)
+        Compare(conserved: Flag)
+        Attest(independent: Flag)
+}

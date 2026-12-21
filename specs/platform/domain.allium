@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | installed | extended | removed }
+entity Session {
+    stage: Stage
+    bound: Flag
+    restricted: Flag
+    preserved: Flag
+}
+given { item: Session }
+rule Install {
+    when: Install(bound)
+    requires: item.stage = fresh
+    requires: bound = yes
+    ensures: item.stage = installed
+    ensures: item.bound = bound
+    ensures: item.restricted = item.restricted
+    ensures: item.preserved = item.preserved
+}
+rule Extend {
+    when: Extend(restricted)
+    requires: item.stage = installed
+    requires: restricted = yes
+    ensures: item.stage = extended
+    ensures: item.bound = item.bound
+    ensures: item.restricted = restricted
+    ensures: item.preserved = item.preserved
+}
+rule Remove {
+    when: Remove(preserved)
+    requires: item.stage = extended
+    requires: preserved = yes
+    ensures: item.stage = removed
+    ensures: item.bound = item.bound
+    ensures: item.restricted = item.restricted
+    ensures: item.preserved = preserved
+}
+invariant CheckInstall {
+    item.stage = fresh or item.bound = yes
+}
+invariant CheckExtend {
+    item.stage = fresh or item.stage = installed or item.restricted = yes
+}
+invariant CheckRemove {
+    item.stage = fresh or item.stage = installed or item.stage = extended or item.preserved = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.bound
+        view.restricted
+        view.preserved
+    provides:
+        Install(bound: Flag)
+        Extend(restricted: Flag)
+        Remove(preserved: Flag)
+}

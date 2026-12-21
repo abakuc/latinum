@@ -2034,5 +2034,149 @@
     ],
     "source_sha256": "sha256:f9b9ab85a6cca5ffa3f07a5ed214c5caf0f7a7965cf7b476b9767a3ddc7d38ff",
     "initial_sha256": "sha256:b7531f080751fe5f26167ea6397f13af770062345ba5318618c1d41350e6429f"
+  },
+  {
+    "name": "latinum-neutral",
+    "repo": "latinum",
+    "source": "specs/platform/neutral.allium",
+    "initial": "specs/platform/neutral.initial.json",
+    "required_yes": {
+      "Register": [
+        "eligible"
+      ],
+      "Inspect": [
+        "complete"
+      ],
+      "Reconcile": [
+        "matched"
+      ]
+    },
+    "required_state": {
+      "Register": {
+        "stage": "fresh"
+      },
+      "Inspect": {
+        "stage": "registered"
+      },
+      "Reconcile": {
+        "stage": "inspected"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Register",
+        "remove": "    requires: eligible = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Inspect",
+        "remove": "    requires: complete = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Reconcile",
+        "remove": "    requires: matched = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:c7844118a93d73cf68b0246dd9fb4839f14f1592d7cef1e751553731ec34fb84",
+    "initial_sha256": "sha256:4745d3d1da30721bc93c64a2773dbd0c8d290ee284559e50c9bd022b9413255d"
+  },
+  {
+    "name": "latinum-domain",
+    "repo": "latinum",
+    "source": "specs/platform/domain.allium",
+    "initial": "specs/platform/domain.initial.json",
+    "required_yes": {
+      "Install": [
+        "bound"
+      ],
+      "Extend": [
+        "restricted"
+      ],
+      "Remove": [
+        "preserved"
+      ]
+    },
+    "required_state": {
+      "Install": {
+        "stage": "fresh"
+      },
+      "Extend": {
+        "stage": "installed"
+      },
+      "Remove": {
+        "stage": "extended"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Install",
+        "remove": "    requires: bound = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Extend",
+        "remove": "    requires: restricted = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Remove",
+        "remove": "    requires: preserved = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:a797dc22e9a3d9c9e020c2194090f86aed6a3b498703957ebb42b38c5481d3d9",
+    "initial_sha256": "sha256:36dadda2c39c3db8d4868d03da9f6bfebc72df5ce694185b9ba55edaa5608433"
+  },
+  {
+    "name": "latinum-migration",
+    "repo": "latinum",
+    "source": "specs/platform/migration.allium",
+    "initial": "specs/platform/migration.initial.json",
+    "required_yes": {
+      "Pin": [
+        "immutable"
+      ],
+      "Compare": [
+        "conserved"
+      ],
+      "Attest": [
+        "independent"
+      ]
+    },
+    "required_state": {
+      "Pin": {
+        "stage": "fresh"
+      },
+      "Compare": {
+        "stage": "pinned"
+      },
+      "Attest": {
+        "stage": "compared"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Pin",
+        "remove": "    requires: immutable = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Compare",
+        "remove": "    requires: conserved = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Attest",
+        "remove": "    requires: independent = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:c62e961e46bf9887797a8882b133c02608bb6aed675e3c9c2eee3a3a940389b0",
+    "initial_sha256": "sha256:c7c41bce2854d59585e9829ef2621c31507cd07f887e69dfb75c99299158d6ff"
   }
 ]

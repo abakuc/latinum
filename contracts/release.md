@@ -68,3 +68,17 @@ access controls and support commitments. No local result authorises deployment.
 Keep financial correctness, reconciliation and security in the open edition.
 Managed operations, continuing qualification, retained evidence, integrations
 and contractual support can be offered separately.
+
+## Mandatory operation without a business package
+
+G1, G4 and G6 require a standalone financial host built and exercised from a
+clean checkout with the entire business package tree absent. Run it with
+an empty package registry and no sandbox, client assets or embedded business
+resolver. Register an empty ledger and explicit accounts, perform a separately
+authorised transfer, inspect posted and pending totals, restart and reconcile
+without writes. Repeat on every advertised provider. Test denied and
+incomplete reads, historical recovery and preservation of financial records
+after removal. Retain the build dependency list, observed engine and store
+effects and negative controls. A library build alone cannot satisfy this
+requirement. Apply it to M5, M7 and release decisions. Preserve frozen M3
+subjects and the existing sandbox as separate comparisons.
