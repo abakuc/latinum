@@ -9,6 +9,8 @@ A self-hosted double-entry ledger project using TigerBeetle and RabbitMQ. The co
 Use `./latinum --desktop` for the [Linux desktop](apps/desktop/README.md). Both clients share the [ledger workspace](local/workspace.md), including transfer drawers, paginated statements and date filters.
 
 [Try a split, refund and reversal](local/programme.md) or start a disposable RabbitMQ lab with `./latinum --profile aws`, `cloudflare` or `gcp`.
+[Headless financial comparison](cmd/ledger/README.md) runs independently of business packages, the sandbox and client assets.
+
 [Register a ledger and account](local/registration.md) through the versionless API in a disposable connected provider.
 
 For an existing pence sandbox, [use a separate directory](local/connected.md#currency-ledgers-and-upgrades). Open [localhost:8791](http://localhost:8791) once the ledger is ready. [Configure the team](config.yml) before the first launch or use the [default roles and payment walkthrough](local/connected.md#who-does-what).

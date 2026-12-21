@@ -1,0 +1,52 @@
+# Headless financial comparison
+
+This synthetic host runs on a private Unix socket in a disposable provider
+profile. Build with `go build ./cmd/ledger`. It needs the local immutable
+profile store on loopback port 8888 and an isolated development TigerBeetle
+replica with cluster ID 7001. No client receives engine access. Never point
+it at a shared network or real funds. Use a dedicated OS user and a fresh
+private directory for each start.
+
+Run `ledger PRIVATE_DIRECTORY REPLICA_PORT`. The operator supplies a mode
+0700 directory and an access.json array of grants. Each grant has a tenant
+and a distinct secret token of 32–64 letters, digits, hyphens or underscores.
+Generate tokens privately. Every grant may read that tenant. The optional
+boolean register and transfer permissions default to false. Reload access
+by restarting the process. This bounded comparison has no live revocation,
+enterprise identity, four-eyes review or spending-limit engine.
+
+Use Authorization with a Bearer token. For example, submit these JSON bodies
+to POST /ledgers, POST /accounts twice and POST /transfers respectively.
+
+```jsonl
+{"kind":"ledger","requestId":"L","ledger":80001,"asset":"XAU"}
+{"kind":"account","requestId":"A","ledger":80001,"account":"a","normal":"debit"}
+{"kind":"account","requestId":"B","ledger":80001,"account":"b","normal":"credit"}
+{"kind":"reserve","requestId":"R","ledger":80001,"debit":"a","credit":"b","amount":"7"}
+{"kind":"post","requestId":"P","ledger":80001,"pendingId":"R"}
+```
+
+Use transfer for immediate posting or void to cancel a reservation in full.
+Amounts are positive integer strings at scale seven. The normal side sets
+an account code and allows either side to carry a balance. No automatic
+funding occurs. IDs below 65536 are reserved. Each tenant has up to 64
+journal slots across all ledgers. The service serialises requests in one
+process. Use one operator-controlled host per store and replica pair.
+
+GET /ledgers lists definitions. GET /accounts?ledger=80001 and
+GET /reconciliation?ledger=80001 both require two stable engine observations
+and a repeated journal read. A matching result is relative to that prefix.
+A discrepancy returns 409. Incomplete evidence returns 503. An inconclusive
+write blocks further use of the prefix until the original authorised POST
+is retried with identical content and requestId. Repeating an already
+confirmed intent returns its original terms. A permanent engine rejection
+requires operator investigation and can stall the tenant. There is no
+automatic skip, repair or replacement transfer.
+
+The connected comparison in [profile.sh](../../local/profile.sh) builds
+from a directory with only the Go module files and cmd/ledger, exercises
+the handler against the provider and an isolated replica, and starts a
+fresh process to read the same records. The tests cover full reservation
+resolution. Atomic groups, partial resolution, expiry, hot configuration
+changes, missing storage recovery and independent observation are outside
+this profile. Keep release qualification separate.
