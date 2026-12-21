@@ -1,0 +1,19 @@
+{
+  "format":"synthetic-formance-v1","tenant":"ferenginar","export":"run-1",
+  "accounts":[
+    {"address":"world","asset":"USD/2"},
+    {"address":"seller:one","asset":"USD/2"},
+    {"address":"fee","asset":"USD/2"},
+    {"address":"eur:source","asset":"EUR/8"},
+    {"address":"eur:dest","asset":"EUR/8"}
+  ],
+  "batches":[
+    {"id":"17","postings":[
+      {"source":"world","destination":"seller:one","amount":"9007199254740993","asset":"USD/2"},
+      {"source":"seller:one","destination":"fee","amount":"1","asset":"USD/2"}
+    ]},
+    {"id":"18","postings":[
+      {"source":"eur:source","destination":"eur:dest","amount":"10","asset":"EUR/8"}
+    ]}
+  ]
+}

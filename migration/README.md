@@ -47,3 +47,33 @@ With all writers stopped the operator may remove abandoned .stage-* files.
 Corrupted claims or results block replay and require investigation. These
 outputs are proposals for external comparison. They are never ledger entries
 or independent receipts. Live source adapters and financial import are excluded.
+
+## Synthetic Formance posting fixture
+
+The [adapter](../cmd/formance) accepts only the [synthetic profile](testdata/formance.json).
+It is not a client for a live Formance API. Run from the repository root.
+
+```sh
+dir=$(mktemp -d)
+go run ./cmd/formance "$dir" ferenginar sha256:c362e9075af1ae3485a9341214479108e003c555053a1c241dd9784c42f07084 3 < migration/testdata/formance.json > "$dir/proposal.json"
+go test -race ./migration -run '^TestFormanceProfile$'
+```
+
+Use the exact field names and order shown. The operator supplies an independent
+byte digest, tenant and expected posting count. The adapter preserves input
+bytes under an immutable tenant/export key in the private staging directory.
+A changed file under that identity conflicts even if only whitespace changed.
+Keep that file, the original digest and the separately reviewed replay pins
+together. A retained input is not a successful replay. Review the proposal
+before supplying it to the replay command. The host owns cleanup after review.
+
+The profile represents ordered posted batches. Each posting debits the source
+and credits the destination. Event IDs join the original unsigned batch ID and
+one-based posting index with a colon. Only the final posting of a batch ends
+its linked group. Account addresses remain opaque and unchanged, including
+colons. Each must have exactly one denomination. ASCII uppercase asset codes
+carry an explicit precision from 0 through 38. Positive whole-unit strings
+convert exactly to scale seven within the unsigned 128-bit limit. Unsupported
+fields, pending or reversed batches, multiple scales for the same code,
+duplicate identifiers, missing accounts and inexact conversions fail closed.
+The adapter does not infer business meaning or create a ledger entry.
