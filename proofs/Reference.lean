@@ -112,3 +112,17 @@ theorem bounded_scale7 (spent amount : Nat) (within : spent + amount ≤ 100 * 1
   omega
 
 end LedgerUnits
+
+namespace Capture
+
+-- The whole hold leaves pending. Only capture is posted, on both sides.
+theorem partial_conservation (hold capture : Nat) (positive : 0 < capture)
+    (bounded : capture ≤ hold) :
+    capture + (hold - capture) = hold ∧
+    (hold - capture) + capture = hold ∧
+    hold - capture < hold := by
+  omega
+
+example : ¬ ((71 : Nat) ≤ 70) := by decide
+
+end Capture
