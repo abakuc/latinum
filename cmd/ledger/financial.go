@@ -22,6 +22,7 @@ func valid(rows []record, e entry) bool {
 	}
 	want := entry{Kind: e.Kind, Request: e.Request, Ledger: e.Ledger}
 	var ledger, debit, credit, account, pending bool
+	var held string
 	for _, r := range rows {
 		if r.Request == e.Request {
 			return false
@@ -39,8 +40,9 @@ func valid(rows []record, e entry) bool {
 		case "reserve":
 			if r.Request == e.Pending {
 				pending = true
+				held = r.Amount
 			}
-		case "post", "void":
+		case "post", "void", "partial":
 			if r.Pending == e.Pending {
 				pending = false
 			}
@@ -67,6 +69,15 @@ func valid(rows []record, e entry) bool {
 		}
 		v, _ := new(big.Int).SetString(e.Amount, 10)
 		return v.BitLen() <= 128
+	case "partial":
+		want.Pending = e.Pending
+		want.Amount = e.Amount
+		if !pending || e != want || !integer.MatchString(e.Amount) {
+			return false
+		}
+		capture, _ := new(big.Int).SetString(e.Amount, 10)
+		limit, ok := new(big.Int).SetString(held, 10)
+		return ok && capture.Cmp(limit) < 0
 	case "post", "void":
 		want.Pending = e.Pending
 		return pending && e == want
@@ -83,7 +94,7 @@ func (e entry) account(tenant string) tb.Account {
 }
 func (e entry) transfer(tenant string, rows []record) tb.Transfer {
 	source := e
-	flags := tb.TransferFlags{Pending: e.Kind == "reserve", PostPendingTransfer: e.Kind == "post", VoidPendingTransfer: e.Kind == "void"}
+	flags := tb.TransferFlags{Pending: e.Kind == "reserve", PostPendingTransfer: e.Kind == "post" || e.Kind == "partial", VoidPendingTransfer: e.Kind == "void"}
 	t := tb.Transfer{Ledger: e.Ledger, ID: engineID(tenant, e.Ledger, "transfer", e.Request), Flags: flags.ToUint16(), Code: 1}
 	if e.Pending != "" {
 		for _, r := range rows {
@@ -96,6 +107,9 @@ func (e entry) transfer(tenant string, rows []record) tb.Transfer {
 	}
 	t.DebitAccountID = engineID(tenant, e.Ledger, "account", source.Debit)
 	t.CreditAccountID = engineID(tenant, e.Ledger, "account", source.Credit)
+	if e.Kind == "partial" {
+		source.Amount = e.Amount
+	}
 	v, _ := new(big.Int).SetString(source.Amount, 10)
 	t.Amount = tb.BigIntToUint128(v)
 	return t
@@ -250,11 +264,16 @@ func compare(tenant string, ledger uint32, rows []record, s snapshot) ([]totals,
 			d.dr.Add(&d.dr, v)
 			c.cr.Add(&c.cr, v)
 		}
-		if r.Kind == "void" || r.Kind == "post" {
+		if r.Kind == "void" || r.Kind == "post" || r.Kind == "partial" {
 			d.dr.Sub(&d.dr, v)
 			c.cr.Sub(&c.cr, v)
 		}
-		if r.Kind == "transfer" || r.Kind == "post" {
+		// A reduced post consumes the entire hold. Only the captured
+		// portion enters posted totals. No second void or post is legal.
+		if r.Kind == "partial" {
+			v, _ = new(big.Int).SetString(r.Amount, 10)
+		}
+		if r.Kind == "transfer" || r.Kind == "post" || r.Kind == "partial" {
 			d.dp.Add(&d.dp, v)
 			c.cp.Add(&c.cp, v)
 		}

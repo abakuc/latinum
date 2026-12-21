@@ -105,7 +105,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "/accounts":
 			allowed = g.Register && e.Kind == "account"
 		case "/transfers":
-			allowed = g.Transfer && (e.Kind == "transfer" || e.Kind == "reserve" || e.Kind == "post" || e.Kind == "void")
+			allowed = g.Transfer && (e.Kind == "transfer" || e.Kind == "reserve" || e.Kind == "post" || e.Kind == "partial" || e.Kind == "void")
 		}
 		if !allowed {
 			respond(w, 403, "denied")
