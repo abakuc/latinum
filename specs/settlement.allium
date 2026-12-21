@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | held | captured | resolved }
+entity Session {
+    stage: Stage
+    eligible: Flag
+    withinHold: Flag
+    balanced: Flag
+}
+given { item: Session }
+rule Reserve {
+    when: Reserve(eligible)
+    requires: item.stage = fresh
+    requires: eligible = yes
+    ensures: item.stage = held
+    ensures: item.eligible = eligible
+    ensures: item.withinHold = item.withinHold
+    ensures: item.balanced = item.balanced
+}
+rule Partial {
+    when: Partial(withinHold)
+    requires: item.stage = held
+    requires: withinHold = yes
+    ensures: item.stage = captured
+    ensures: item.eligible = item.eligible
+    ensures: item.withinHold = withinHold
+    ensures: item.balanced = item.balanced
+}
+rule Confirm {
+    when: Confirm(balanced)
+    requires: item.stage = captured
+    requires: balanced = yes
+    ensures: item.stage = resolved
+    ensures: item.eligible = item.eligible
+    ensures: item.withinHold = item.withinHold
+    ensures: item.balanced = balanced
+}
+invariant CheckReserve {
+    item.stage = fresh or item.eligible = yes
+}
+invariant CheckPartial {
+    item.stage = fresh or item.stage = held or item.withinHold = yes
+}
+invariant CheckConfirm {
+    item.stage = fresh or item.stage = held or item.stage = captured or item.balanced = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.eligible
+        view.withinHold
+        view.balanced
+    provides:
+        Reserve(eligible: Flag)
+        Partial(withinHold: Flag)
+        Confirm(balanced: Flag)
+}
