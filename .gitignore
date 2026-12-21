@@ -1,2 +1,4 @@
 /core/target/
 /local/node_modules/
+/.latinum-preview/
+/dist/
