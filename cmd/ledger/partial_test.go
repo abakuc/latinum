@@ -40,13 +40,13 @@ func TestCapture(t *testing.T) {
 	if m.writes != before || len(f.transfers) != 1 {
 		t.Fatal("refusal wrote")
 	}
-	call(t, s, "operator", "/transfers", take41, 200)
-	resolved(t, host(m, f))
+	call(t, s, "operator", "/transfers", take41, 503)
 	if len(f.transfers) != 2 || !f.transfers[1].TransferFlags().PostPendingTransfer || f.transfers[1].Amount != tb.ToUint128(41) || f.transfers[1].PendingID != f.transfers[0].ID {
 		t.Fatal("posting")
 	}
 	f.accounts[0].DebitsPosted = tb.ToUint128(41)
 	f.accounts[1].CreditsPosted = tb.ToUint128(41)
+	resolved(t, host(m, f))
 	call(t, s, "viewer", check, "", 200)
 	f.accounts[0].DebitsPending = tb.ToUint128(29)
 	call(t, s, "viewer", check, "", 409)

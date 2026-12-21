@@ -115,6 +115,19 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
+		// A partial capture can be committed even when its reply is lost.
+		// Report success only after a stable read of both sides, including
+		// on exact retry. Never invite a replacement instruction.
+		if e.Kind == "partial" {
+			rows, err := j.load(ctx)
+			if err == nil {
+				_, err = j.inspect(ctx, s.engine, e.Ledger, rows)
+			}
+			if err != nil {
+				fail(w, unknown)
+				return
+			}
+		}
 		respond(w, 200, e)
 		return
 	}
