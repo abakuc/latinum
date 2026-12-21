@@ -334,5 +334,149 @@
     ],
     "source_sha256": "sha256:c62e961e46bf9887797a8882b133c02608bb6aed675e3c9c2eee3a3a940389b0",
     "initial_sha256": "sha256:c7c41bce2854d59585e9829ef2621c31507cd07f887e69dfb75c99299158d6ff"
+  },
+  {
+    "name": "latinum-composer",
+    "repo": "latinum",
+    "source": "specs/platform/composer.allium",
+    "initial": "specs/platform/composer.initial.json",
+    "required_yes": {
+      "Validate": [
+        "acceptable"
+      ],
+      "Review": [
+        "current"
+      ],
+      "Dispatch": [
+        "unchanged"
+      ]
+    },
+    "required_state": {
+      "Validate": {
+        "stage": "fresh"
+      },
+      "Review": {
+        "stage": "validated"
+      },
+      "Dispatch": {
+        "stage": "reviewed"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Validate",
+        "remove": "    requires: acceptable = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Review",
+        "remove": "    requires: current = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Dispatch",
+        "remove": "    requires: unchanged = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:648a39c0dd5c4a459cbaa60a3fca6854c317cdddb55ec6b1330e47696eaf871b",
+    "initial_sha256": "sha256:a4b324333e470f01e4952f7c8a4739f51d0b86b2c606902bddfe43be8b8b6b1a"
+  },
+  {
+    "name": "latinum-restore",
+    "repo": "latinum",
+    "source": "specs/platform/restore.allium",
+    "initial": "specs/platform/restore.initial.json",
+    "required_yes": {
+      "Recover": [
+        "intact"
+      ],
+      "Authorise": [
+        "permitted"
+      ],
+      "Project": [
+        "scoped"
+      ]
+    },
+    "required_state": {
+      "Recover": {
+        "stage": "fresh"
+      },
+      "Authorise": {
+        "stage": "recovered"
+      },
+      "Project": {
+        "stage": "authorised"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Recover",
+        "remove": "    requires: intact = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Authorise",
+        "remove": "    requires: permitted = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Project",
+        "remove": "    requires: scoped = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:6a9e3962ed92e4ad80006249dd5831360a33cf61f1ebc9a250cf79bb0aabd9c8",
+    "initial_sha256": "sha256:32dc100aab57856ae5134ee8bbc370442dbb0bb003342af0a2c6b1181c8f5456"
+  },
+  {
+    "name": "latinum-replay",
+    "repo": "latinum",
+    "source": "specs/platform/replay.allium",
+    "initial": "specs/platform/replay.initial.json",
+    "required_yes": {
+      "Decode": [
+        "canonical"
+      ],
+      "Stage": [
+        "consistent"
+      ],
+      "Commit": [
+        "durable"
+      ]
+    },
+    "required_state": {
+      "Decode": {
+        "stage": "fresh"
+      },
+      "Stage": {
+        "stage": "decoded"
+      },
+      "Commit": {
+        "stage": "staged"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Decode",
+        "remove": "    requires: canonical = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Stage",
+        "remove": "    requires: consistent = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Commit",
+        "remove": "    requires: durable = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:2d5604bd3eae5786633f7c9861e9e2edac8faf60e74c6ebf12cc6abcb23d4195",
+    "initial_sha256": "sha256:8596996e38d121a9c230626b8f7f293e089d33ecb81431bda7d217e318295002"
   }
 ]

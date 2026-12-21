@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | acceptableated | reviewed | dispatched }
+entity Session {
+    stage: Stage
+    acceptable: Flag
+    current: Flag
+    unchanged: Flag
+}
+given { item: Session }
+rule Validate {
+    when: Validate(acceptable)
+    requires: item.stage = fresh
+    requires: acceptable = yes
+    ensures: item.stage = acceptableated
+    ensures: item.acceptable = acceptable
+    ensures: item.current = item.current
+    ensures: item.unchanged = item.unchanged
+}
+rule Review {
+    when: Review(current)
+    requires: item.stage = acceptableated
+    requires: current = yes
+    ensures: item.stage = reviewed
+    ensures: item.acceptable = item.acceptable
+    ensures: item.current = current
+    ensures: item.unchanged = item.unchanged
+}
+rule Dispatch {
+    when: Dispatch(unchanged)
+    requires: item.stage = reviewed
+    requires: unchanged = yes
+    ensures: item.stage = dispatched
+    ensures: item.acceptable = item.acceptable
+    ensures: item.current = item.current
+    ensures: item.unchanged = unchanged
+}
+invariant CheckValidate {
+    item.stage = fresh or item.acceptable = yes
+}
+invariant CheckReview {
+    item.stage = fresh or item.stage = acceptableated or item.current = yes
+}
+invariant CheckDispatch {
+    item.stage = fresh or item.stage = acceptableated or item.stage = reviewed or item.unchanged = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.acceptable
+        view.current
+        view.unchanged
+    provides:
+        Validate(acceptable: Flag)
+        Review(current: Flag)
+        Dispatch(unchanged: Flag)
+}

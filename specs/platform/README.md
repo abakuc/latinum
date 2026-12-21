@@ -1,6 +1,6 @@
 # Operation without a business package
 
-The [domain boundary](../../contracts/domain-boundary.md) defines ownership. These three finite models describe admission to a successful result. They assume truthful host facts. A refused transition preserves the prior state. No caller supplies these facts. The existing [registration](../registration/README.md), [template](../templates/README.md) and recovery obligations still apply.
+The [domain boundary](../../contracts/domain-boundary.md) defines ownership. These finite models describe admission to a successful result. They assume truthful host facts. A refused transition preserves the prior state. No caller supplies these facts. The existing [registration](../registration/README.md), [template](../templates/README.md) and recovery obligations still apply.
 
 ## Neutral host · #60
 
@@ -35,3 +35,59 @@ For each surface, check every yes and no input at every finite valuation, includ
 | Migration | Replay with the same mapping and with only labels or edges changed | Duplicate conflict, inexact amount, missing posting, orphaned edge, mismatched receipt, interrupted replay |
 
 The models cover ordered evidence requirements. They cannot prove that configurations are authentic, storage is durable, a comparison is complete, a read has no side effects or an observer is independent. Record each implementation comparison separately.
+
+## Continuation checks
+
+These three additional sessions bind to one attempt each. Each requires
+the preceding stage and a positive input at the next step. A failed check
+cannot advance a session. Revalidation begins a fresh attempt. The host
+owns the facts and must discard stale sessions. These models check decision
+order. The comparisons below check concrete inputs and effects.
+
+### [Composer](composer.allium) · #67
+
+Validate requires acceptable local input. Display amount errors separately
+from changes to ledger evidence. A background refresh cannot erase an
+amount error. Review requires current scope and ledger facts. An unchanged
+delayed read cannot restore a superseded preview. A changed revision,
+lost evidence or new evidence invalidates a preview and preserves a visible
+warning until the operator reviews fresh data or leaves the drawer.
+Dispatch requires unchanged context and valid inputs at the point of use.
+No network instruction on invalid input or during stale review. The server
+must still authorise every instruction. Exercise an invalid edit followed
+by a change and by an unchanged refresh. Verify simultaneous messages,
+disabled stale actions, fresh review, no submission and the original
+connected assertion on all three profiles.
+
+### [Catalogue recovery](restore.allium) · #61
+
+Recover requires a complete immutable sequence of retained revisions,
+including removals, matched to the trusted store head. Reject gaps, altered
+bytes, missing definitions and stale generation on restart. Authorise
+requires a current grant and the intersection of business and platform
+restrictions. A vote binds the exact selection and instruction. Replacing
+or removing the selection invalidates an uncommitted vote. Preserve the
+definition for committed recovery without allowing a new instruction.
+Project only validated, same-scope data with fixed presentation operations
+and inert labels. Generate navigation, workflow proposals, report counts
+and a graph from the same definition for web, desktop and text clients.
+Never include credentials or accept executable content. Test both examples
+across restart, replacement, removal, loss of a resolver and cross-tenant
+requests. These actions have no financial writer.
+
+### [Migration replay](replay.allium) · #62
+
+Decode requires bounded, unambiguous input in the supported synthetic
+source format. Reject unknown or duplicate fields, balance inputs, missing
+history, inexact units and unsupported semantics. Stage requires exact
+source and mapping pins, valid relationships and complete deterministic
+financial replay. A requested but invalid business mapping blocks publication.
+Commit requires complete durable readback of the staged synthetic output
+under the same source identity. An interrupted stage has no published
+result. An identical retry recovers one result. A changed snapshot under
+the same identity conflicts. Changing only the business mapping must leave
+the financial result unchanged. Test cancellation, restart, corrupted
+output, repeated imports, altered financial history and orphan edges.
+Report separate comparison outcomes under the same pins. No live import,
+external attestation, independent approval or ledger writes follow from
+local success.
