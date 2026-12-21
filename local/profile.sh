@@ -27,6 +27,26 @@ if [[ "$2" == --compare ]]; then
     -e LATINUM_REGISTRATION_PROFILE=1 -e LATINUM_WASM=/app/decisions.wasm \
     "$COMPOSE_PROJECT_NAME-fixture" /registration.test -test.run '^TestRegistration$' -test.v -test.timeout=90s
   node comparison/team.cjs
+  # Build in isolation. No business definitions, sandbox, UI or generated assets.
+  neutral="$work/neutral"
+  mkdir -p "$neutral/cmd"
+  cp go.mod go.sum "$neutral/"
+  cp -R cmd/ledger "$neutral/cmd/"
+  (
+    cd "$neutral"
+    export GOWORK=off
+    go list -deps ./cmd/ledger
+    go build -trimpath -o ledger ./cmd/ledger
+    go test -c -o ledger.test ./cmd/ledger
+    sha256sum ledger ledger.test
+  )
+  docker run --rm --pull=never --network "container:$LATINUM_BROKER" \
+    --label "latinum.project=$COMPOSE_PROJECT_NAME" --cap-drop=ALL --security-opt seccomp=unconfined \
+    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
+    --mount "type=bind,src=$neutral/ledger.test,dst=/ledger.test,readonly" \
+    --mount "type=bind,src=$neutral/ledger,dst=/ledger,readonly" \
+    -e LATINUM_NEUTRAL_PROFILE=1 \
+    "$COMPOSE_PROJECT_NAME-fixture" /ledger.test -test.run '^TestConnected$' -test.v -test.timeout=120s
 else
   # A fresh replica, scoped invitation directory and fresh stores share one lifetime.
   home="$work/lab"
