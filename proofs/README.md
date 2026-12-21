@@ -29,3 +29,19 @@ The LedgerUnits section of Reference.lean checks recovery of whole and fractiona
 The [catalogue contract](../specs/templates/README.md) classifies current, exact and retained definitions for one instruction. [Protected run 50684641151](https://github.com/abakuc/docs/actions/runs/50684641151) produced the 960 rows compared in Rust and through the Go Wasm interpreter. In `core/tests/template.txt` each row lists state, event, facts and result. The stage occupies the high nibble. Publication, currency of the decision, exactness and retention occupy bits zero through three. Events follow surface order. The first fact uses bit zero and the optional exactness fact uses bit one. Acceptance adds 256. The exported function rejects unreachable state encodings.
 
 The comparisons also exercise obsolete previews, interrupted votes, altered plans and historical recovery. The model assumes the host correctly classifies input facts. It does not establish storage serialisation or independent observation.
+
+### Package-free operation
+
+The [platform models](../specs/platform/README.md) cover the order of registration, inspection and reconciliation, package extension and removal, and migration evidence. Each has an initial valuation and three independent guard-removal controls in the pinned manifest. The classified facts require separate host comparisons. No storage, no-write or independent assurance claim follows from a finite check alone.
+
+The protected evaluator accepts at most 33 records and reads a fixed path.
+Require **both** runs for platform changes. Run the unchanged 33-record
+default manifest on the candidate. For the supplemental run use a child
+commit with that file alone replaced byte for byte by
+[platform-manifest.json](platform-manifest.json). Its first three records
+must equal the mandatory submission, delivery and isolation records in
+the default manifest. The remaining three are the platform records.
+Never merge this proof-only child. Verify the parent, sole changed path,
+identical replacement blob, both run subjects and identical evaluator
+digest before using the pair. Retain both SHAs. A supplemental result
+alone gives no verdict on the candidate.

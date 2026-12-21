@@ -1,0 +1,58 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | registered | inspected | reconciled }
+entity Session {
+    stage: Stage
+    eligible: Flag
+    complete: Flag
+    matched: Flag
+}
+given { item: Session }
+rule Register {
+    when: Register(eligible)
+    requires: item.stage = fresh
+    requires: eligible = yes
+    ensures: item.stage = registered
+    ensures: item.eligible = eligible
+    ensures: item.complete = item.complete
+    ensures: item.matched = item.matched
+}
+rule Inspect {
+    when: Inspect(complete)
+    requires: item.stage = registered
+    requires: complete = yes
+    ensures: item.stage = inspected
+    ensures: item.eligible = item.eligible
+    ensures: item.complete = complete
+    ensures: item.matched = item.matched
+}
+rule Reconcile {
+    when: Reconcile(matched)
+    requires: item.stage = inspected
+    requires: matched = yes
+    ensures: item.stage = reconciled
+    ensures: item.eligible = item.eligible
+    ensures: item.complete = item.complete
+    ensures: item.matched = matched
+}
+invariant CheckRegister {
+    item.stage = fresh or item.eligible = yes
+}
+invariant CheckInspect {
+    item.stage = fresh or item.stage = registered or item.complete = yes
+}
+invariant CheckReconcile {
+    item.stage = fresh or item.stage = registered or item.stage = inspected or item.matched = yes
+}
+surface SessionEvents {
+    facing view: Session
+    exposes:
+        view.stage
+        view.eligible
+        view.complete
+        view.matched
+    provides:
+        Register(eligible: Flag)
+        Inspect(complete: Flag)
+        Reconcile(matched: Flag)
+}
