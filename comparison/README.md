@@ -1,5 +1,7 @@
 # Approval desk comparison
 
+[Compare Katra identity with the transfer policy](katra/README.md) in a separate synthetic module.
+
 The [connected sandbox](../local/connected.md) uses this browser gateway with the separate Go ledger sender. The standalone comparison below only records dispatch intents.
 
 The Go [approval package](../approval) orchestrates decisions with the shared Cedar policy and Rust Wasm. Install Go 1.27.4 and Rust 1.85.1 with wasm32-unknown-unknown. This directory contains a disposable browser and identity fixture. Only differential tests import legacy.mjs. Never expose the comparison runner as an API.
