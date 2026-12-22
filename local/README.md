@@ -22,6 +22,15 @@ The [replay schedule](../conformance/replay.md) uses the same RabbitMQ exchange 
 
 The single scope uses a SHA-256 key over the original bytes for quarantine. Each receipt and its audit copy store the reason and Base64 payload. The fixture limits parsed events to 8 KiB. Storage failures leave the message outstanding. After rejection the harness checks the dead-letter copy and its RabbitMQ death header. A missing copy fails the exercise even though the store retains the evidence. All data is synthetic and is destroyed with the disposable scope. The stale case covers the known seed and one posting. It does not implement a general snapshot rebuild or guarantee broker availability.
 
+The two paragraphs above describe the disposable demo in `cmd/demo`. The connected sandbox consumer in `internal/cdc` follows the same rule for its own queue, `latinum.connected.projection`:
+
+- **Startup.** It declares a dead-letter route to `latinum.connected.projection.dlq` and sends a probe through it while both queues are empty. A queue declared without the route stops startup, so recreate the lab broker after upgrading.
+- **Permanent refusals.** These are malformed or ambiguous bytes, an unmapped ledger, an invalid transfer ID, a transfer that does not match the ledger, and changed bytes for an existing receipt. Each is stored as `quarantine-<reason>-<sha256>` with an audit copy, then rejected. The consumer confirms that the dead-letter copy arrived and carries on with the next event.
+- **Temporary failures.** A failed ledger lookup or a store outage backs off and retries. After five attempts the event is dead-lettered with the reason `unavailable`. The quarantine record is written only if the store accepts it; the dead-letter copy keeps the bytes in every case.
+- **Fatal conditions.** Only a broker or channel failure, or a dead-letter copy that does not arrive, stops the sandbox.
+
+`TestConnectedDeadLetters` exercises each case against the real broker, store and a fresh replica in every provider comparison.
+
 ## Startup refusal checks
 
 Run `bash local/refusal-test.sh` to exercise unsupported configuration using local sentinels. It needs no Docker daemon. The disposable runner accepts a local Unix socket, explicitly defaults to /var/run/docker.sock and refuses nondefault Docker contexts, external builder selectors and the endpoint variables listed in run.sh. The fixture does not take arbitrary service URLs. Never supply credentials or real endpoints.
