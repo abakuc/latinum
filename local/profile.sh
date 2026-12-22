@@ -49,6 +49,14 @@ if [[ "$2" == --compare ]]; then
     --mount "type=bind,src=$work/registration.test,dst=/registration.test,readonly" \
     -e LATINUM_REGISTRATION_PROFILE=1 -e LATINUM_WASM=/app/decisions.wasm \
     "$COMPOSE_PROJECT_NAME-fixture" /registration.test -test.run '^TestRegistration$' -test.v -test.timeout=90s
+  # Before any sandbox uses the projection queue: real broker, store and replica.
+  go test -c -o "$work/cdc.test" ./internal/cdc
+  docker run --rm --pull=never --network "container:$LATINUM_BROKER" \
+    --label "latinum.project=$COMPOSE_PROJECT_NAME" --cap-drop=ALL --security-opt seccomp=unconfined \
+    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
+    --mount "type=bind,src=$work/cdc.test,dst=/cdc.test,readonly" \
+    -e LATINUM_CDC_PROFILE=1 \
+    "$COMPOSE_PROJECT_NAME-fixture" /cdc.test -test.run '^TestConnectedDeadLetters$' -test.v -test.timeout=120s
   node comparison/team.cjs
   compare_ledger
 else
