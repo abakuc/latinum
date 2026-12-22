@@ -9,12 +9,13 @@ on:
 permissions:
   contents: read
   actions: read
+env:
+  EXPECTED_PACKAGE: umx:1:package:sha256:ff1fc9c9251842c5ee0f0c0cb65b9dba9bc11cb5fbd5826f836ab3ef9b61399e
 jobs:
+  # The two jobs share only the approved package, reference and retained archive.
   allocation:
     runs-on: ubuntu-22.04
     timeout-minutes: 25
-    env:
-      EXPECTED_PACKAGE: umx:1:package:sha256:ff1fc9c9251842c5ee0f0c0cb65b9dba9bc11cb5fbd5826f836ab3ef9b61399e
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -24,7 +25,15 @@ jobs:
         uses: abakuc/unimatrix/actions/verify@1e3996dd5bd76aa029da81f2d3d9c92fd55659ea
         with:
           proof: finance-allocation
-      - name: Read back the caller-owned artifact on this runner
+    outputs:
+      package: ${{ steps.replay.outputs.package }}
+      evidence: ${{ steps.replay.outputs.evidence }}
+  readback:
+    needs: allocation
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Read back the caller-owned artifact on a fresh runner
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -36,8 +45,9 @@ jobs:
           for delay in 0 1 2 4 8 16; do
             sleep "$delay"
             gh api "$base/runs/$GITHUB_RUN_ID/artifacts?name=$name" > inventory.json
-            jq -e '.total_count == 0' inventory.json >/dev/null || break
+            jq -e '.total_count == 0 or (.total_count == 1 and ((.artifacts|length) == 0 or .artifacts[0].digest == null or .artifacts[0].digest == ""))' inventory.json >/dev/null || break
           done
+          jq "{total_count,artifacts:[.artifacts[]|{id,name,digest,expired}]}" inventory.json
           jq -e --arg name "$name" '
             .total_count==1 and (.artifacts|length)==1 and
             (.artifacts[0] | .name==$name and .expired==false and
@@ -63,8 +73,8 @@ jobs:
       - name: Bind the replay to this checkout and the selected arithmetic only
         working-directory: ${{ runner.temp }}/allocation
         env:
-          ACTUAL_PACKAGE: ${{ steps.replay.outputs.package }}
-          REFERENCE: ${{ steps.replay.outputs.evidence }}
+          ACTUAL_PACKAGE: ${{ needs.allocation.outputs.package }}
+          REFERENCE: ${{ needs.allocation.outputs.evidence }}
         run: |
           set -euo pipefail
           [[ "$ACTUAL_PACKAGE" == "$EXPECTED_PACKAGE" && "$REFERENCE" =~ ^umx:1:evidence:sha256:[a-f0-9]{64}$ ]]
