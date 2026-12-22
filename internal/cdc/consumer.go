@@ -436,6 +436,8 @@ func (s *Stream) deadLetter(ctx context.Context, d amqp.Delivery, reason string)
 		}
 		select {
 		case <-ctx.Done():
+			// Already rejected: record it even though shutdown cut the check short.
+			log.Printf("projection rejected reason=%s sha256=%s dead-letter check interrupted by shutdown", reason, digest)
 			return ctx.Err()
 		case <-time.After(50 * time.Millisecond):
 		}
