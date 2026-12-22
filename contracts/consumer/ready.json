@@ -1,0 +1,10 @@
+{
+  "contract": "latinum.synthetic.v1",
+  "tenant": "fixture-one",
+  "profile": "aws",
+  "scale": 7,
+  "synthetic": true,
+  "ready": true,
+  "dependencies": {"ledger":true,"broker":true,"store":true,"identity":true,"policy":true},
+  "capabilities": ["register","transfer","reserve","post","partial","void","reconcile"]
+}
