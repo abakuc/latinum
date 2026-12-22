@@ -527,11 +527,45 @@ async function run() {
   await checkIslands(2)
   await maker.click('#expand')
   const grid = maker.locator('[data-grid=Statement]')
-  await grid.getByText('Page 1 of 2').waitFor()
-  await grid.getByRole('button', { name: 'Next' }).click()
-  await grid.getByText('Page 2 of 2').waitFor()
-  assert.equal(await grid.locator('tbody tr').count(), 2)
-  assert(await grid.getByRole('button', { name: 'Next' }).isDisabled())
+  const next = grid.getByRole('button', { name: 'Next' })
+  const prev = grid.getByRole('button', { name: 'Prev' })
+  const observations = []
+  const rows = grid.locator('tbody tr')
+  async function observePage(action, page, count) {
+    try {
+      await grid.getByText('Page ' + page + ' of 2', { exact: true }).waitFor()
+    } finally {
+      const observation = await maker.evaluate(() => {
+        const host = document.querySelector('[data-grid=Statement]')
+        const paging = host?.querySelector('.paging')
+        return {
+          expanded: document.querySelector('#drawer.expanded[open]') !== null,
+          page: paging?.querySelector('span:not([aria-live])')?.textContent ?? null,
+          rows: host?.querySelectorAll('tbody tr').length ?? null,
+          disabled: Array.from(paging?.querySelectorAll('button') ?? [], b => b.disabled),
+        }
+      })
+      observations.push({ action, ...observation })
+      if (process.env.PROFILE_EVIDENCE)
+        fs.writeFileSync(process.env.PROFILE_EVIDENCE + '.pages.json', JSON.stringify(observations))
+    }
+    assert.equal(await rows.count(), count)
+    assert.equal(await prev.isDisabled(), page === 1)
+    assert.equal(await next.isDisabled(), page === 2)
+    return rows.allTextContents()
+  }
+  // The pager moves with the drawer. Wait for the real CSS transition,
+  // including the case where reduced motion suppresses it altogether.
+  await maker.locator('#drawer.expanded[open]').evaluate(async dialog => {
+    await Promise.all(dialog.getAnimations().map(animation => animation.finished))
+  })
+  const firstPage = await observePage('expanded', 1, 5)
+  await next.click()
+  const secondPage = await observePage('pointer-next', 2, 2)
+  await prev.press('Enter')
+  assert.deepEqual(await observePage('keyboard-prev', 1, 5), firstPage)
+  await next.press('Space')
+  assert.deepEqual(await observePage('keyboard-next', 2, 2), secondPage)
   await grid.getByRole('searchbox').fill('purchase')
   await grid.getByText('2 records').waitFor()
   await grid.getByRole('button', { name: 'Clear' }).click()
@@ -549,6 +583,7 @@ async function run() {
   await grid.getByLabel('Rows').selectOption('10')
   await grid.locator('tbody tr').nth(6).waitFor()
   await grid.getByText('Page 1 of 1').waitFor()
+  assert.deepEqual(await rows.allTextContents(), firstPage.concat(secondPage))
   assert.equal(await grid.locator('tbody tr').count(), 7)
   await ledger.accessibility(maker)
   if (process.env.LATINUM_SHOTS)
