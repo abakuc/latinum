@@ -57,13 +57,28 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$ACTUAL_PACKAGE" == "$EXPECTED_PACKAGE" && "$REFERENCE" =~ ^umx:1:evidence:sha256:[a-f0-9]{64}$ ]]
+          # The ID addresses the registration bytes. It is outside that document.
+          # Match Unimatrix crates/core/src/id.rs ObjectId::of, compact profile.
+          node <<'JS'
+          const { readFileSync } = require('node:fs');
+          const { createHash } = require('node:crypto');
+          const bytes = readFileSync('registration.json');
+          const size = Buffer.alloc(8);
+          size.writeBigUInt64BE(BigInt(bytes.length));
+          const digest = createHash('sha256').update('unimatrix\0v1\0\x00\x08evidence')
+            .update(size).update(bytes).digest('hex');
+          if ('umx:1:evidence:sha256:' + digest !== process.env.REFERENCE) throw Error('Registration ID mismatch');
+          const report = readFileSync('execution/result.json', 'utf8').trim();
+          if (createHash('sha256').update(report).digest('hex') !== JSON.parse(bytes).report_sha256)
+            throw Error('Report digest mismatch');
+          JS
           jq -e '.error=="local_io"' missing-closure.json
           jq -e '.network=="unshare-net" and .missing_closure_exit==4' offline-inputs.json
           jq -r '(.bundle_sha256+"  proof.bundle"),(.request_sha256+"  request.json")' offline-inputs.json | sha256sum -c -
           jq -e --slurpfile request request.json --slurpfile report execution/result.json '
             .repository==env.GITHUB_REPOSITORY and .commit==env.GITHUB_SHA and
             .run==("https://github.com/"+env.GITHUB_REPOSITORY+"/actions/runs/"+env.GITHUB_RUN_ID) and
-            .attempt==env.GITHUB_RUN_ATTEMPT and .evidence==env.REFERENCE and .proof==env.EXPECTED_PACKAGE and
+            .attempt==env.GITHUB_RUN_ATTEMPT and .proof==env.EXPECTED_PACKAGE and
             .proof_slug=="finance-allocation" and .execution_id==$report[0].execution_id and
             .independent_operator_verification==false and .publication=="requires_explicit_review" and
             $request[0].package==env.EXPECTED_PACKAGE and $report[0].expected==$request[0] and
