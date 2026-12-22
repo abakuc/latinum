@@ -8,6 +8,7 @@ on:
     paths: ['.github/workflows/allocation-replay.yml', 'showcase/README.md']
 permissions:
   contents: read
+  actions: read
 jobs:
   allocation:
     runs-on: ubuntu-22.04
@@ -24,10 +25,30 @@ jobs:
         with:
           proof: finance-allocation
       - name: Read back the caller-owned artifact on this runner
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: unimatrix-finance-allocation-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/allocation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base="repos/$GITHUB_REPOSITORY/actions"
+          name="unimatrix-finance-allocation-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          # A successful upload can precede visibility in the run inventory.
+          for delay in 0 1 2 4 8 16; do
+            sleep "$delay"
+            gh api "$base/runs/$GITHUB_RUN_ID/artifacts?name=$name" > inventory.json
+            jq -e '.total_count == 0' inventory.json >/dev/null || break
+          done
+          jq -e --arg name "$name" '
+            .total_count==1 and (.artifacts|length)==1 and
+            (.artifacts[0] | .name==$name and .expired==false and
+             (.id|type=="number") and (.digest|test("^sha256:[a-f0-9]{64}$")))' inventory.json
+          id=$(jq -r '.artifacts[0].id' inventory.json)
+          digest=$(jq -r '.artifacts[0].digest' inventory.json)
+          gh api "$base/artifacts/$id/zip" > allocation.zip
+          printf '%s  allocation.zip\n' "${digest#sha256:}" | sha256sum -c -
+          mkdir allocation
+          unzip -q allocation.zip registration.json execution/result.json missing-closure.json \
+            offline-inputs.json proof.bundle request.json -d allocation
       - name: Bind the replay to this checkout and the selected arithmetic only
         working-directory: ${{ runner.temp }}/allocation
         env:
@@ -42,7 +63,7 @@ jobs:
           jq -e --slurpfile request request.json --slurpfile report execution/result.json '
             .repository==env.GITHUB_REPOSITORY and .commit==env.GITHUB_SHA and
             .run==("https://github.com/"+env.GITHUB_REPOSITORY+"/actions/runs/"+env.GITHUB_RUN_ID) and
-            .attempt==env.GITHUB_RUN_ATTEMPT and .proof==env.EXPECTED_PACKAGE and
+            .attempt==env.GITHUB_RUN_ATTEMPT and .evidence==env.REFERENCE and .proof==env.EXPECTED_PACKAGE and
             .proof_slug=="finance-allocation" and .execution_id==$report[0].execution_id and
             .independent_operator_verification==false and .publication=="requires_explicit_review" and
             $request[0].package==env.EXPECTED_PACKAGE and $report[0].expected==$request[0] and
