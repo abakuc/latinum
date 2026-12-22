@@ -44,7 +44,18 @@ jobs:
              (.id|type=="number") and (.digest|test("^sha256:[a-f0-9]{64}$")))' inventory.json
           id=$(jq -r '.artifacts[0].id' inventory.json)
           digest=$(jq -r '.artifacts[0].digest' inventory.json)
-          gh api "$base/artifacts/$id/zip" > allocation.zip
+          # Inventory can be visible before the archive endpoint. Retry a 404
+          # only for the selected ID. Never retry a digest or binding failure.
+          for delay in 0 1 2 4 8 16; do
+            sleep "$delay"
+            if gh api "$base/artifacts/$id/zip" > allocation.tmp 2> download.err; then
+              mv allocation.tmp allocation.zip
+              break
+            fi
+            cat download.err >&2
+            grep -Fq '(HTTP 404)' download.err || exit 1
+          done
+          test -f allocation.zip
           printf '%s  allocation.zip\n' "${digest#sha256:}" | sha256sum -c -
           mkdir allocation
           unzip -q allocation.zip registration.json execution/result.json missing-closure.json \
