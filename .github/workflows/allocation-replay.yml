@@ -1,0 +1,54 @@
+name: Offline allocation proof
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/allocation-replay.yml', 'showcase/README.md']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/allocation-replay.yml', 'showcase/README.md']
+permissions:
+  contents: read
+jobs:
+  allocation:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    env:
+      EXPECTED_PACKAGE: umx:1:package:sha256:ff1fc9c9251842c5ee0f0c0cb65b9dba9bc11cb5fbd5826f836ab3ef9b61399e
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Replay the public allocation proof without a network
+        id: replay
+        uses: abakuc/unimatrix/actions/verify@1e3996dd5bd76aa029da81f2d3d9c92fd55659ea
+        with:
+          proof: finance-allocation
+      - name: Read back the caller-owned artifact on this runner
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: unimatrix-finance-allocation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/allocation
+      - name: Bind the replay to this checkout and the selected arithmetic only
+        working-directory: ${{ runner.temp }}/allocation
+        env:
+          ACTUAL_PACKAGE: ${{ steps.replay.outputs.package }}
+          REFERENCE: ${{ steps.replay.outputs.evidence }}
+        run: |
+          set -euo pipefail
+          [[ "$ACTUAL_PACKAGE" == "$EXPECTED_PACKAGE" && "$REFERENCE" =~ ^umx:1:evidence:sha256:[a-f0-9]{64}$ ]]
+          jq -e '.error=="local_io"' missing-closure.json
+          jq -e '.network=="unshare-net" and .missing_closure_exit==4' offline-inputs.json
+          jq -r '(.bundle_sha256+"  proof.bundle"),(.request_sha256+"  request.json")' offline-inputs.json | sha256sum -c -
+          jq -e --slurpfile request request.json --slurpfile report execution/result.json '
+            .repository==env.GITHUB_REPOSITORY and .commit==env.GITHUB_SHA and
+            .run==("https://github.com/"+env.GITHUB_REPOSITORY+"/actions/runs/"+env.GITHUB_RUN_ID) and
+            .attempt==env.GITHUB_RUN_ATTEMPT and .proof==env.EXPECTED_PACKAGE and
+            .proof_slug=="finance-allocation" and .execution_id==$report[0].execution_id and
+            .independent_operator_verification==false and .publication=="requires_explicit_review" and
+            $request[0].package==env.EXPECTED_PACKAGE and $report[0].expected==$request[0] and
+            $report[0].execution=="performed" and $report[0].cached==false and
+            $report[0].cleanup=="confirmed" and $report[0].quiescence_before_cleanup==true and
+            $report[0].results.mathematical=="passed" and
+            $report[0].results.specification=="not_evaluated" and
+            $report[0].results.implementation=="not_evaluated"' registration.json
+          printf 'Allocation evidence `%s` · arithmetic only\n' "$REFERENCE" >> "$GITHUB_STEP_SUMMARY"

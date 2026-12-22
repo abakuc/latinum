@@ -20,3 +20,19 @@ node showcase/build.mjs ../ocaf /tmp/Latinum.html
 The builder pins the compiled module, replay profile, synthetic case and contexts by SHA-256. It checks the Allium source digests and cross-checks the examples against the lesson manifest. See [the workflow](../.github/workflows/showcase.yml) for the browser test and exact build. The generated file includes OCAF's MIT notice. The interactive presentation and two capture illustrations are specific to this project.
 
 For an isolated replica, RabbitMQ and the three emulator profiles see [the local stack](../local/README.md). The offline lab never contacts those services.
+
+## Reproduce the allocation proof
+
+Run [Offline allocation proof](../.github/workflows/allocation-replay.yml) on
+a GitHub-hosted Ubuntu runner. Latinum pins the consumer action and the
+finance-allocation package separately. Preparation downloads the signed verifier,
+public bundle and tools. The native checker runs without a network. An absent
+Lean installation must be refused before a complete replay can pass.
+
+The job summary gives the evidence ID. For 30 days the run holds the bundle,
+request, installation refusal, fresh proof report and registration in the
+`unimatrix-finance-allocation` artifact. The job reads the artifact back and
+checks its binding to this checkout and attempt. No Abakuc account is needed.
+The proof assumes natural-number amounts in a common unit and bounded holds.
+It does not verify the ledger implementation, establish independent operator
+custody or qualify recovery. The OCAF recovery assessment remains separate.
