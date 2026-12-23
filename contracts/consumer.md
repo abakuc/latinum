@@ -55,3 +55,18 @@ mismatch. Neither permits automatic replacement. GET /reconciliation?ledger=N
 must bind a stable journal prefix, pending and posted observations and matching
 definitions. Incomplete observation returns 503 and cannot establish success.
 Retain receipts and independently check CDC delivery and provider records.
+
+### Public Go client
+
+Import `github.com/abakuc/latinum/sdk/go/latinum`. Connect checks the approved
+HTTPS origin and readiness before returning. Supply a token callback bound
+to that tenant. ConnectLocal additionally requires the private Unix socket
+and installation CA for https://localhost. Close releases idle connections
+only. The client never follows redirects or automatically retries a write.
+
+For the linked capability, kind linked carries two same-ledger payments.
+The second leg uses secondDebit, secondCredit and secondAmount. Both share
+one immutable requestId. For statements, start GET /statements with ledger,
+offset=0 and end=0. Carry the returned next offset and fixed end through
+subsequent pages of at most 64 instructions. Stop when next equals end.
+A statement page is a journal view. Check the reconciliation result too.
