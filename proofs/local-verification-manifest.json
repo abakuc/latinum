@@ -192,1750 +192,318 @@
     "initial_sha256": "sha256:78a89f6f6c20acd182bbea6898440229b3cd9e8d8697c7edb32b2dc49306cdbc"
   },
   {
-    "name": "latinum-ref-account-flags",
+    "name": "latinum-neutral",
     "repo": "latinum",
-    "source": "specs/reference/account-flags.allium",
-    "initial": "specs/reference/account-flags.initial.json",
+    "source": "specs/platform/neutral.allium",
+    "initial": "specs/platform/neutral.initial.json",
     "required_yes": {
-      "Open": [
-        "validFields",
-        "compatibleLimits"
+      "Register": [
+        "eligible"
       ],
-      "LockAtCreation": [
-        "validFields",
-        "compatibleLimits",
-        "initiallyClosed"
-      ],
-      "Write": [
-        "withinLimit"
-      ]
-    },
-    "required_state": {
-      "Open": {
-        "stage": "absent"
-      },
-      "LockAtCreation": {
-        "stage": "absent"
-      },
-      "Write": {
-        "stage": "active"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Open",
-        "remove": "    requires: validFields = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Open",
-        "remove": "    requires: compatibleLimits = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "LockAtCreation",
-        "remove": "    requires: validFields = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "LockAtCreation",
-        "remove": "    requires: compatibleLimits = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "LockAtCreation",
-        "remove": "    requires: initiallyClosed = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Write",
-        "remove": "    requires: withinLimit = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:ad0deb5b3df26f4d16f64162d2a6e1cdf4f84cae1fbf0fd0d9d0396c71ca3a29",
-    "initial_sha256": "sha256:93316d4148dba0974ac7b490736d8d534fb7459053f2889d47de3936ca3aea9e"
-  },
-  {
-    "name": "latinum-ref-chains",
-    "repo": "latinum",
-    "source": "specs/reference/chains.allium",
-    "initial": "specs/reference/chains.initial.json",
-    "required_yes": {
-      "Begin": [
-        "linked"
-      ],
-      "Commit": [
-        "terminated",
-        "allValid"
-      ],
-      "Abort": [
-        "failed"
-      ],
-      "Next": [
-        "newChain"
-      ]
-    },
-    "required_state": {
-      "Begin": {
-        "stage": "empty"
-      },
-      "Commit": {
-        "stage": "staged"
-      },
-      "Abort": {
-        "stage": "staged"
-      },
-      "Next": {
-        "stage": "applied"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Begin",
-        "remove": "    requires: linked = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Commit",
-        "remove": "    requires: terminated = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Commit",
-        "remove": "    requires: allValid = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Abort",
-        "remove": "    requires: failed = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Next",
-        "remove": "    requires: newChain = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:7a1636b078bd469237f239b23de7b90233b7815d21c8afc41fddf8182a57ede3",
-    "initial_sha256": "sha256:dd06620d54171a965e572895f352aacf2f15c01d76e290a89b55cec0809fe467"
-  },
-  {
-    "name": "latinum-ref-modes",
-    "repo": "latinum",
-    "source": "specs/reference/modes.allium",
-    "initial": "specs/reference/modes.initial.json",
-    "required_yes": {
-      "Immediate": [
-        "commonFields",
-        "modeValid"
-      ],
-      "Hold": [
-        "commonFields",
-        "modeValid",
-        "pending"
-      ],
-      "Settle": [
-        "referenced",
-        "compatible"
-      ]
-    },
-    "required_state": {
-      "Immediate": {
-        "stage": "fresh"
-      },
-      "Hold": {
-        "stage": "fresh"
-      },
-      "Settle": {
-        "stage": "reserved"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Immediate",
-        "remove": "    requires: commonFields = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Immediate",
-        "remove": "    requires: modeValid = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Hold",
-        "remove": "    requires: commonFields = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Hold",
-        "remove": "    requires: modeValid = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Hold",
-        "remove": "    requires: pending = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Settle",
-        "remove": "    requires: referenced = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Settle",
-        "remove": "    requires: compatible = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:59082ac02cb3b06176cb9d53191d99ec56323b1aab88750c4a8cad17c00d72da",
-    "initial_sha256": "sha256:e7892184c969d38a5c1ec004c812966ebfd36f4fd4ec23305685672e44348815"
-  },
-  {
-    "name": "latinum-ref-closing",
-    "repo": "latinum",
-    "source": "specs/reference/closing.allium",
-    "initial": "specs/reference/closing.initial.json",
-    "required_yes": {
-      "Close": [
-        "pending",
-        "selected"
-      ],
-      "Reopen": [
-        "matchingVoid"
-      ],
-      "RejectPost": [
-        "alreadyClosed"
-      ],
-      "UndoAfterRefusal": [
-        "matchingVoid"
-      ],
-      "Resume": [
-        "allowed"
-      ]
-    },
-    "required_state": {
-      "Close": {
-        "stage": "open"
-      },
-      "Reopen": {
-        "stage": "closed"
-      },
-      "RejectPost": {
-        "stage": "closed"
-      },
-      "UndoAfterRefusal": {
-        "stage": "refused"
-      },
-      "Resume": {
-        "stage": "reopened"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Close",
-        "remove": "    requires: pending = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Close",
-        "remove": "    requires: selected = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Reopen",
-        "remove": "    requires: matchingVoid = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "RejectPost",
-        "remove": "    requires: alreadyClosed = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "UndoAfterRefusal",
-        "remove": "    requires: matchingVoid = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Resume",
-        "remove": "    requires: allowed = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:8567f81290e1b0dd48d603a74182c89f6935858a0a1ca386ae6d5f543a07a5d7",
-    "initial_sha256": "sha256:edc3719f9d0283a3b2b135c5770aea50f7b83308e82753c194e03bab6ddd029f"
-  },
-  {
-    "name": "latinum-ref-imports",
-    "repo": "latinum",
-    "source": "specs/reference/imports.allium",
-    "initial": "specs/reference/imports.initial.json",
-    "required_yes": {
-      "Start": [
-        "historical",
-        "homogeneous"
-      ],
-      "Append": [
-        "increasing",
-        "postdates",
-        "noTimeout"
-      ]
-    },
-    "required_state": {
-      "Start": {
-        "stage": "empty"
-      },
-      "Append": {
-        "stage": "ordered"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Start",
-        "remove": "    requires: historical = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Start",
-        "remove": "    requires: homogeneous = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Append",
-        "remove": "    requires: increasing = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Append",
-        "remove": "    requires: postdates = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Append",
-        "remove": "    requires: noTimeout = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:bee102bb08ff78e973483096b23af5f049c28a92c7554f37886d9547c58d1cc2",
-    "initial_sha256": "sha256:7c4137175c4e946c3dde12919fbcc5a0cef6f541561b846367f43c55a44addaf"
-  },
-  {
-    "name": "latinum-ref-capacity",
-    "repo": "latinum",
-    "source": "specs/reference/capacity.allium",
-    "initial": "specs/reference/capacity.initial.json",
-    "required_yes": {
-      "Cap": [
-        "sideSelected",
-        "bounded"
-      ],
-      "Accept": [
-        "noOverflow",
-        "sideFits"
-      ],
-      "Restore": [
-        "controlBalanced"
-      ]
-    },
-    "required_state": {
-      "Cap": {
-        "stage": "ready"
-      },
-      "Accept": {
-        "stage": "computed"
-      },
-      "Restore": {
-        "stage": "recorded"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Cap",
-        "remove": "    requires: sideSelected = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Cap",
-        "remove": "    requires: bounded = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Accept",
-        "remove": "    requires: noOverflow = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Accept",
-        "remove": "    requires: sideFits = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Restore",
-        "remove": "    requires: controlBalanced = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:eff6f52bd195be27ae6ddf7b78d6ac8f3a16baa333556c1925fd4ec1b2733f4e",
-    "initial_sha256": "sha256:3ed9f37097b57c6452359ccb379db1e0f599f59f50fb95eb0d9ad42c6586ce64"
-  },
-  {
-    "name": "latinum-ref-exchange",
-    "repo": "latinum",
-    "source": "specs/reference/exchange.allium",
-    "initial": "specs/reference/exchange.initial.json",
-    "required_yes": {
-      "Quote": [
-        "rateBound",
-        "unitsBound"
-      ],
-      "Execute": [
-        "linked",
-        "funded",
-        "feeBound"
-      ]
-    },
-    "required_state": {
-      "Quote": {
-        "stage": "new"
-      },
-      "Execute": {
-        "stage": "priced"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Quote",
-        "remove": "    requires: rateBound = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Quote",
-        "remove": "    requires: unitsBound = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Execute",
-        "remove": "    requires: linked = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Execute",
-        "remove": "    requires: funded = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Execute",
-        "remove": "    requires: feeBound = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:b5b4e8b7f21e0a842bcb68b17ce3894f1cd036dbbd1f31f92d8e6b89b720d4f7",
-    "initial_sha256": "sha256:7449f05c7bce5ef1af90c019064981653b26dbc29b718d908de48e963582cbb7"
-  },
-  {
-    "name": "latinum-ref-returns",
-    "repo": "latinum",
-    "source": "specs/reference/returns.allium",
-    "initial": "specs/reference/returns.initial.json",
-    "required_yes": {
-      "Bind": [
-        "originalExists",
-        "reversedPair"
-      ],
-      "Refund": [
-        "uniqueIntent",
-        "withinRemainder"
-      ],
-      "Retry": [
-        "identical"
-      ]
-    },
-    "required_state": {
-      "Bind": {
-        "stage": "fresh"
-      },
-      "Refund": {
-        "stage": "referenced"
-      },
-      "Retry": {
-        "stage": "returned"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Bind",
-        "remove": "    requires: originalExists = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Bind",
-        "remove": "    requires: reversedPair = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Refund",
-        "remove": "    requires: uniqueIntent = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Refund",
-        "remove": "    requires: withinRemainder = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Retry",
-        "remove": "    requires: identical = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:7b948bea8949e7b6e423d48178ad21f629719cec906e546340680042699f00a8",
-    "initial_sha256": "sha256:76e997dd920f89851392bca41bd09482b199a80e2b89e76a718b61b8f4a5fcef"
-  },
-  {
-    "name": "latinum-ref-split",
-    "repo": "latinum",
-    "source": "specs/reference/split.allium",
-    "initial": "specs/reference/split.initial.json",
-    "required_yes": {
-      "Prepare": [
-        "oneUnit",
-        "matchingTotals"
-      ],
-      "Apply": [
-        "linked",
+      "Inspect": [
         "complete"
+      ],
+      "Reconcile": [
+        "matched"
       ]
     },
     "required_state": {
-      "Prepare": {
+      "Register": {
         "stage": "fresh"
       },
-      "Apply": {
-        "stage": "staged"
+      "Inspect": {
+        "stage": "registered"
+      },
+      "Reconcile": {
+        "stage": "inspected"
       }
     },
     "stutter": [],
     "mutations": [
       {
-        "rule": "Prepare",
-        "remove": "    requires: oneUnit = yes\n",
+        "rule": "Register",
+        "remove": "    requires: eligible = yes\n",
         "bend_rejects": true
       },
       {
-        "rule": "Prepare",
-        "remove": "    requires: matchingTotals = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Apply",
-        "remove": "    requires: linked = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Apply",
+        "rule": "Inspect",
         "remove": "    requires: complete = yes\n",
         "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:4ca9e0e30fb232f882f14c872d4dcf2934c420cffcb33a2ce775e9baee02f3c2",
-    "initial_sha256": "sha256:9c07b07d8f885bb3fb4fa33f670c10280750a9ecd3534d702a41b665c8d610ea"
-  },
-  {
-    "name": "latinum-ref-history",
-    "repo": "latinum",
-    "source": "specs/reference/history.allium",
-    "initial": "specs/reference/history.initial.json",
-    "required_yes": {
-      "Select": [
-        "validRange",
-        "side",
-        "limit"
-      ],
-      "Read": [
-        "predicates"
-      ],
-      "Balances": [
-        "retained"
-      ]
-    },
-    "required_state": {
-      "Select": {
-        "stage": "idle"
-      },
-      "Read": {
-        "stage": "filtered"
-      },
-      "Balances": {
-        "stage": "records"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Select",
-        "remove": "    requires: validRange = yes\n",
-        "bend_rejects": true
       },
       {
-        "rule": "Select",
-        "remove": "    requires: side = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Select",
-        "remove": "    requires: limit = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Read",
-        "remove": "    requires: predicates = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Balances",
-        "remove": "    requires: retained = yes\n",
+        "rule": "Reconcile",
+        "remove": "    requires: matched = yes\n",
         "bend_rejects": true
       }
     ],
-    "source_sha256": "sha256:b3bf95722573bd2797c7c5e7c4e2d1682c811c5ac376b49eed7189598cfed5aa",
-    "initial_sha256": "sha256:3e7334e18bbbb2d9679d1e1d23c4da25f37f507d305bd5b32aff217da96f1989"
+    "source_sha256": "sha256:c7844118a93d73cf68b0246dd9fb4839f14f1592d7cef1e751553731ec34fb84",
+    "initial_sha256": "sha256:4745d3d1da30721bc93c64a2773dbd0c8d290ee284559e50c9bd022b9413255d"
   },
   {
-    "name": "latinum-ref-queries",
+    "name": "latinum-domain",
     "repo": "latinum",
-    "source": "specs/reference/queries.allium",
-    "initial": "specs/reference/queries.initial.json",
+    "source": "specs/platform/domain.allium",
+    "initial": "specs/platform/domain.initial.json",
     "required_yes": {
-      "Search": [
-        "validWindow",
-        "intersection"
+      "Install": [
+        "bound"
       ],
-      "Forward": [
-        "ordered",
-        "afterCursor"
+      "Extend": [
+        "restricted"
       ],
-      "Reverse": [
-        "ordered",
-        "beforeCursor"
+      "Remove": [
+        "preserved"
       ]
     },
     "required_state": {
-      "Search": {
-        "stage": "start"
-      },
-      "Forward": {
-        "stage": "matches"
-      },
-      "Reverse": {
-        "stage": "matches"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Search",
-        "remove": "    requires: validWindow = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Search",
-        "remove": "    requires: intersection = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Forward",
-        "remove": "    requires: ordered = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Forward",
-        "remove": "    requires: afterCursor = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Reverse",
-        "remove": "    requires: ordered = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Reverse",
-        "remove": "    requires: beforeCursor = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:58a314e74b6cd8dea5f0a320de20e2f46688a6cef72c43b247b645d57f3eac59",
-    "initial_sha256": "sha256:9bc9d01b23551eeaba1df25a7a1fc84312f87b94d88dda6ddc6f46cbdc98e945"
-  },
-  {
-    "name": "latinum-ref-lookup",
-    "repo": "latinum",
-    "source": "specs/reference/lookup.allium",
-    "initial": "specs/reference/lookup.initial.json",
-    "required_yes": {
-      "Find": [
-        "sameId",
-        "stored"
-      ],
-      "Omit": [
-        "absent"
-      ],
-      "Verify": [
-        "sameFields"
-      ]
-    },
-    "required_state": {
-      "Find": {
-        "stage": "requested"
-      },
-      "Omit": {
-        "stage": "requested"
-      },
-      "Verify": {
-        "stage": "present"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Find",
-        "remove": "    requires: sameId = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Find",
-        "remove": "    requires: stored = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Omit",
-        "remove": "    requires: absent = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Verify",
-        "remove": "    requires: sameFields = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:a0e6ca66afb835d1de81d4339eb4fa357ac40ab01e71777d6f2bf3e1c4def8b2",
-    "initial_sha256": "sha256:9e7189b255774dc141accf147c7a64f8ffcad58f0c4f1f80dae7bd954d40f5f6"
-  },
-  {
-    "name": "latinum-ref-outcomes",
-    "repo": "latinum",
-    "source": "specs/reference/outcomes.allium",
-    "initial": "specs/reference/outcomes.initial.json",
-    "required_yes": {
-      "Created": [
-        "success"
-      ],
-      "Exists": [
-        "existing",
-        "equal"
-      ],
-      "Conflict": [
-        "mismatch"
-      ],
-      "Error": [
-        "rejected"
-      ]
-    },
-    "required_state": {
-      "Created": {
-        "stage": "submitted"
-      },
-      "Exists": {
-        "stage": "submitted"
-      },
-      "Conflict": {
-        "stage": "submitted"
-      },
-      "Error": {
-        "stage": "submitted"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Created",
-        "remove": "    requires: success = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Exists",
-        "remove": "    requires: existing = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Exists",
-        "remove": "    requires: equal = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Conflict",
-        "remove": "    requires: mismatch = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Error",
-        "remove": "    requires: rejected = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:c0072bf80c7185ff4445fe23ca3308ec5850a1a3804980786336d9c76c5faf38",
-    "initial_sha256": "sha256:a2630b32625e52110bc26c37b1e301f49f0d23a3e53110655cd825aa25ac7010"
-  },
-  {
-    "name": "latinum-ref-sessions",
-    "repo": "latinum",
-    "source": "specs/reference/sessions.allium",
-    "initial": "specs/reference/sessions.initial.json",
-    "required_yes": {
-      "Dispatch": [
-        "registered"
-      ],
-      "Reply": [
-        "correlated"
-      ],
-      "Lose": [
-        "disconnected"
-      ],
-      "Recover": [
-        "originalId",
-        "verified"
-      ]
-    },
-    "required_state": {
-      "Dispatch": {
-        "stage": "idle"
-      },
-      "Reply": {
-        "stage": "inflight"
-      },
-      "Lose": {
-        "stage": "inflight"
-      },
-      "Recover": {
-        "stage": "uncertain"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Dispatch",
-        "remove": "    requires: registered = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Reply",
-        "remove": "    requires: correlated = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Lose",
-        "remove": "    requires: disconnected = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Recover",
-        "remove": "    requires: originalId = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Recover",
-        "remove": "    requires: verified = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:ba378d251210f2c35e3631e18dc751e397b3da1be056cb630e4468b9915f8e2c",
-    "initial_sha256": "sha256:6e187ed7c4378c231d2f10406b282401fb18075c6d36ca81458a6c8481deadb3"
-  },
-  {
-    "name": "latinum-ref-time",
-    "repo": "latinum",
-    "source": "specs/reference/time.allium",
-    "initial": "specs/reference/time.initial.json",
-    "required_yes": {
-      "Reserve": [
-        "fitsClock",
-        "assigned"
-      ],
-      "Expire": [
-        "expiredObserved"
-      ],
-      "Capture": [
-        "beforeDeadline",
-        "withinAmount"
-      ]
-    },
-    "required_state": {
-      "Reserve": {
+      "Install": {
         "stage": "fresh"
       },
-      "Expire": {
-        "stage": "live"
+      "Extend": {
+        "stage": "installed"
       },
-      "Capture": {
-        "stage": "live"
+      "Remove": {
+        "stage": "extended"
       }
     },
     "stutter": [],
     "mutations": [
       {
-        "rule": "Reserve",
-        "remove": "    requires: fitsClock = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Reserve",
-        "remove": "    requires: assigned = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Expire",
-        "remove": "    requires: expiredObserved = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Capture",
-        "remove": "    requires: beforeDeadline = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Capture",
-        "remove": "    requires: withinAmount = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:8557d65b7b5d4d1f0f0722270439af6238038515c9ac390d3800b4e80c27acba",
-    "initial_sha256": "sha256:8e2638c9103f514b646290e82eee72914b5d1f1413fe87f0e9383828a1ff403e"
-  },
-  {
-    "name": "latinum-ref-limits",
-    "repo": "latinum",
-    "source": "specs/reference/limits.allium",
-    "initial": "specs/reference/limits.initial.json",
-    "required_yes": {
-      "Admit": [
-        "slotsFit",
-        "bytesFit"
-      ],
-      "Charge": [
-        "spendFits",
-        "linked"
-      ],
-      "Release": [
-        "expired"
-      ]
-    },
-    "required_state": {
-      "Admit": {
-        "stage": "ready"
-      },
-      "Charge": {
-        "stage": "held"
-      },
-      "Release": {
-        "stage": "held"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Admit",
-        "remove": "    requires: slotsFit = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Admit",
-        "remove": "    requires: bytesFit = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Charge",
-        "remove": "    requires: spendFits = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Charge",
-        "remove": "    requires: linked = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Release",
-        "remove": "    requires: expired = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:fcd5b68561c57389db9f7197174ee00161526922af987f89ab989c62e9ad9e01",
-    "initial_sha256": "sha256:c94175d0b05b25ee8bdda455fecb42d59565956aa4962145628d8b4e9693775b"
-  },
-  {
-    "name": "latinum-auth-identity",
-    "repo": "latinum",
-    "source": "specs/authority/identity.allium",
-    "initial": "specs/authority/identity.initial.json",
-    "required_yes": {
-      "Resolve": [
-        "verified",
-        "currentConnection",
-        "uniquePerson"
-      ],
-      "Grant": [
-        "membership",
-        "permitted"
-      ]
-    },
-    "required_state": {
-      "Resolve": {
-        "stage": "unknown"
-      },
-      "Grant": {
-        "stage": "identified"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Resolve",
-        "remove": "    requires: verified = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Resolve",
-        "remove": "    requires: currentConnection = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Resolve",
-        "remove": "    requires: uniquePerson = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Grant",
-        "remove": "    requires: membership = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Grant",
-        "remove": "    requires: permitted = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:6e6c22c59226f72ebf24bed6e04b519c538206b28098ef2e0169b34e44186b6b",
-    "initial_sha256": "sha256:1eb8badc646de15d078adfeb9a20feccda487a70efe30d8536f7561a76d9d90f"
-  },
-  {
-    "name": "latinum-auth-review",
-    "repo": "latinum",
-    "source": "specs/authority/review.allium",
-    "initial": "specs/authority/review.initial.json",
-    "required_yes": {
-      "Propose": [
-        "makerAllowed",
-        "sealed"
-      ],
-      "Approve": [
-        "independent",
-        "eligible",
-        "exact"
-      ],
-      "Reject": [
-        "independent",
-        "eligible",
-        "exact"
-      ]
-    },
-    "required_state": {
-      "Propose": {
-        "stage": "draft"
-      },
-      "Approve": {
-        "stage": "waiting"
-      },
-      "Reject": {
-        "stage": "waiting"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Propose",
-        "remove": "    requires: makerAllowed = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Propose",
-        "remove": "    requires: sealed = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Approve",
-        "remove": "    requires: independent = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Approve",
-        "remove": "    requires: eligible = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Approve",
-        "remove": "    requires: exact = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Reject",
-        "remove": "    requires: independent = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Reject",
-        "remove": "    requires: eligible = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Reject",
-        "remove": "    requires: exact = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:97f140e442c9872c67912e16a61d1b17a1e538ba78f2512f79bad99de9fbbfb4",
-    "initial_sha256": "sha256:de7a3647011acdc2e6b206130f025ae3e3d27b8ad4b3a99ead0dd8ae99e2cfe8"
-  },
-  {
-    "name": "latinum-auth-dispatch",
-    "repo": "latinum",
-    "source": "specs/authority/dispatch.allium",
-    "initial": "specs/authority/dispatch.initial.json",
-    "required_yes": {
-      "Direct": [
-        "explicitlyDirect",
-        "current",
-        "withinLimits"
-      ],
-      "Checked": [
-        "quorum",
-        "current",
-        "withinLimits"
-      ],
-      "Stop": [
-        "cancelled"
-      ]
-    },
-    "required_state": {
-      "Direct": {
-        "stage": "held"
-      },
-      "Checked": {
-        "stage": "held"
-      },
-      "Stop": {
-        "stage": "held"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Direct",
-        "remove": "    requires: explicitlyDirect = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Direct",
-        "remove": "    requires: current = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Direct",
-        "remove": "    requires: withinLimits = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Checked",
-        "remove": "    requires: quorum = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Checked",
-        "remove": "    requires: current = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Checked",
-        "remove": "    requires: withinLimits = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Stop",
-        "remove": "    requires: cancelled = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:07d33452eb4541f0d433bb6b2b464aec35b2a2c0aca2c3adf75db9fbdfee7aa0",
-    "initial_sha256": "sha256:334b2749457b78cfab11f265715aedd9a28f9c1f37582ec7c2299902c4e5bd77"
-  },
-  {
-    "name": "latinum-broker-login",
-    "repo": "latinum",
-    "source": "specs/broker/login.allium",
-    "initial": "specs/broker/login.initial.json",
-    "required_yes": {
-      "Callback": [
-        "bound",
-        "unused"
-      ],
-      "Verify": [
-        "signedForClient",
-        "fresh"
-      ],
-      "Map": [
-        "enrolled"
-      ]
-    },
-    "required_state": {
-      "Callback": {
-        "stage": "pending"
-      },
-      "Verify": {
-        "stage": "returned"
-      },
-      "Map": {
-        "stage": "authenticated"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Callback",
+        "rule": "Install",
         "remove": "    requires: bound = yes\n",
         "bend_rejects": true
       },
       {
-        "rule": "Callback",
-        "remove": "    requires: unused = yes\n",
+        "rule": "Extend",
+        "remove": "    requires: restricted = yes\n",
         "bend_rejects": true
       },
       {
-        "rule": "Verify",
-        "remove": "    requires: signedForClient = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Verify",
-        "remove": "    requires: fresh = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Map",
-        "remove": "    requires: enrolled = yes\n",
+        "rule": "Remove",
+        "remove": "    requires: preserved = yes\n",
         "bend_rejects": true
       }
     ],
-    "source_sha256": "sha256:d82db4eaffa8df65d2d095e2e16a98d4e585a7bd7cb0ba72a632591d96e197ee",
-    "initial_sha256": "sha256:1a6e0e6c82682e4201655b007b6899e35911db2fab2f80a94c5f5b4d4805907a"
+    "source_sha256": "sha256:a797dc22e9a3d9c9e020c2194090f86aed6a3b498703957ebb42b38c5481d3d9",
+    "initial_sha256": "sha256:36dadda2c39c3db8d4868d03da9f6bfebc72df5ce694185b9ba55edaa5608433"
   },
   {
-    "name": "latinum-broker-decision",
+    "name": "latinum-migration",
     "repo": "latinum",
-    "source": "specs/broker/decision.allium",
-    "initial": "specs/broker/decision.initial.json",
+    "source": "specs/platform/migration.allium",
+    "initial": "specs/platform/migration.initial.json",
     "required_yes": {
-      "Record": [
-        "sealed"
+      "Pin": [
+        "immutable"
       ],
-      "Release": [
-        "currentReview",
-        "atomic"
+      "Compare": [
+        "conserved"
       ],
-      "Refuse": [
-        "stoppedAtomically"
-      ],
-      "Observe": [
-        "exact"
+      "Attest": [
+        "independent"
       ]
     },
     "required_state": {
-      "Record": {
-        "stage": "empty"
+      "Pin": {
+        "stage": "fresh"
       },
-      "Release": {
-        "stage": "proposed"
+      "Compare": {
+        "stage": "pinned"
       },
-      "Refuse": {
-        "stage": "proposed"
-      },
-      "Observe": {
-        "stage": "released"
+      "Attest": {
+        "stage": "compared"
       }
     },
     "stutter": [],
     "mutations": [
       {
-        "rule": "Record",
-        "remove": "    requires: sealed = yes\n",
+        "rule": "Pin",
+        "remove": "    requires: immutable = yes\n",
         "bend_rejects": true
       },
       {
-        "rule": "Release",
-        "remove": "    requires: currentReview = yes\n",
+        "rule": "Compare",
+        "remove": "    requires: conserved = yes\n",
         "bend_rejects": true
       },
       {
-        "rule": "Release",
-        "remove": "    requires: atomic = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Refuse",
-        "remove": "    requires: stoppedAtomically = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Observe",
-        "remove": "    requires: exact = yes\n",
+        "rule": "Attest",
+        "remove": "    requires: independent = yes\n",
         "bend_rejects": true
       }
     ],
-    "source_sha256": "sha256:9f86ca01e66963fda8b740ebbb949285e4a7601766de2a60a90dc3f04bca0822",
-    "initial_sha256": "sha256:d396098d214e85782eae7e4eaf829a10b0a3aadb48b57136bdcd21015951f76b"
+    "source_sha256": "sha256:c62e961e46bf9887797a8882b133c02608bb6aed675e3c9c2eee3a3a940389b0",
+    "initial_sha256": "sha256:c7c41bce2854d59585e9829ef2621c31507cd07f887e69dfb75c99299158d6ff"
   },
   {
-    "name": "latinum-enterprise-connection",
+    "name": "latinum-composer",
     "repo": "latinum",
-    "source": "specs/enterprise/connection.allium",
-    "initial": "specs/enterprise/connection.initial.json",
+    "source": "specs/platform/composer.allium",
+    "initial": "specs/platform/composer.initial.json",
     "required_yes": {
-      "Draft": [
-        "owner",
-        "pinned"
+      "Validate": [
+        "acceptable"
       ],
-      "Test": [
-        "verified"
+      "Review": [
+        "current"
       ],
-      "Activate": [
-        "separate",
+      "Dispatch": [
         "unchanged"
       ]
     },
     "required_state": {
-      "Draft": {
-        "stage": "empty"
+      "Validate": {
+        "stage": "fresh"
       },
-      "Test": {
-        "stage": "draft"
+      "Review": {
+        "stage": "validated"
       },
-      "Activate": {
-        "stage": "tested"
+      "Dispatch": {
+        "stage": "reviewed"
       }
     },
     "stutter": [],
     "mutations": [
       {
-        "rule": "Draft",
-        "remove": "    requires: owner = yes\n",
+        "rule": "Validate",
+        "remove": "    requires: acceptable = yes\n",
         "bend_rejects": true
       },
       {
-        "rule": "Draft",
-        "remove": "    requires: pinned = yes\n",
+        "rule": "Review",
+        "remove": "    requires: current = yes\n",
         "bend_rejects": true
       },
       {
-        "rule": "Test",
-        "remove": "    requires: verified = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Activate",
-        "remove": "    requires: separate = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Activate",
+        "rule": "Dispatch",
         "remove": "    requires: unchanged = yes\n",
         "bend_rejects": true
       }
     ],
-    "source_sha256": "sha256:3ecfcb1770c8ad941367a338814f9e9df3cd664eb254dcad88d9dfefda402678",
-    "initial_sha256": "sha256:c5dae979a31c66fd1b8ff4adfa84a258808c3fc25e34ed84b297d8653288d1cd"
+    "source_sha256": "sha256:63d81a08d86e12ae7e642b155d3b1fdc830ad9d3f7a6a9e9ae094c05df0b7cdf",
+    "initial_sha256": "sha256:a4b324333e470f01e4952f7c8a4739f51d0b86b2c606902bddfe43be8b8b6b1a"
   },
   {
-    "name": "latinum-enterprise-passkey",
+    "name": "latinum-restore",
     "repo": "latinum",
-    "source": "specs/enterprise/passkey.allium",
-    "initial": "specs/enterprise/passkey.initial.json",
+    "source": "specs/platform/restore.allium",
+    "initial": "specs/platform/restore.initial.json",
     "required_yes": {
-      "Begin": [
-        "bound"
+      "Recover": [
+        "intact"
       ],
-      "Finish": [
-        "valid",
-        "verified",
-        "fresh"
+      "Authorise": [
+        "permitted"
       ],
-      "Expire": [
-        "overdue"
+      "Project": [
+        "scoped"
       ]
     },
     "required_state": {
-      "Begin": {
-        "stage": "empty"
-      },
-      "Finish": {
-        "stage": "pending"
-      },
-      "Expire": {
-        "stage": "pending"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Begin",
-        "remove": "    requires: bound = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Finish",
-        "remove": "    requires: valid = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Finish",
-        "remove": "    requires: verified = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Finish",
-        "remove": "    requires: fresh = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Expire",
-        "remove": "    requires: overdue = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:435a220f8222d2033d731d8de9c2ef020c40ab446d84e5d4ac4c730e67b52f9f",
-    "initial_sha256": "sha256:7db511bc16bd11de0937122e38a21f8dd7d88fc33de12d2462e39b12a35cd1e0"
-  },
-  {
-    "name": "latinum-enterprise-inbox",
-    "repo": "latinum",
-    "source": "specs/enterprise/inbox.allium",
-    "initial": "specs/enterprise/inbox.initial.json",
-    "required_yes": {
-      "Submit": [
-        "scoped",
-        "notified"
-      ],
-      "Vote": [
-        "independent"
-      ],
-      "End": [
-        "quorum",
-        "atomic"
-      ]
-    },
-    "required_state": {
-      "Submit": {
-        "stage": "empty"
-      },
-      "Vote": {
-        "stage": "waiting"
-      },
-      "End": {
-        "stage": "partial"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Submit",
-        "remove": "    requires: scoped = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Submit",
-        "remove": "    requires: notified = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Vote",
-        "remove": "    requires: independent = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "End",
-        "remove": "    requires: quorum = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "End",
-        "remove": "    requires: atomic = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:6ff9cc2e3605ce5c12a194f2e0366c0b540a0ced2776daca1c4338cc56524b32",
-    "initial_sha256": "sha256:b8e29ad6a8aa9c8d0d3d2d5d873e46246737d577d186e910f9212c3249ca55fb"
-  },
-  {
-    "name": "latinum-enterprise-exposure",
-    "repo": "latinum",
-    "source": "specs/enterprise/exposure.allium",
-    "initial": "specs/enterprise/exposure.initial.json",
-    "required_yes": {
-      "Select": [
-        "tenant",
-        "monotonic"
-      ],
-      "Charge": [
-        "room",
-        "conditional"
-      ],
-      "Refuse": [
-        "exceeded"
-      ]
-    },
-    "required_state": {
-      "Select": {
-        "stage": "idle"
-      },
-      "Charge": {
-        "stage": "ready"
-      },
-      "Refuse": {
-        "stage": "ready"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Select",
-        "remove": "    requires: tenant = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Select",
-        "remove": "    requires: monotonic = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Charge",
-        "remove": "    requires: room = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Charge",
-        "remove": "    requires: conditional = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Refuse",
-        "remove": "    requires: exceeded = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:0e018e436c2f72754f90a6cca7d7c1edd767d24a1b8e07c9bfed4390bb9acee8",
-    "initial_sha256": "sha256:d9173c93d9eefccbdd4594dd6edce3bc7194a46e5c69cb7c6207ed79927a2487"
-  },
-  {
-    "name": "latinum-enterprise-observation",
-    "repo": "latinum",
-    "source": "specs/enterprise/observation.allium",
-    "initial": "specs/enterprise/observation.initial.json",
-    "required_yes": {
-      "Read": [
-        "independent",
-        "pinned"
-      ],
-      "Check": [
-        "reconciled",
-        "negative"
-      ],
-      "Finish": [
-        "clean"
-      ]
-    },
-    "required_state": {
-      "Read": {
-        "stage": "empty"
-      },
-      "Check": {
-        "stage": "observed"
-      },
-      "Finish": {
-        "stage": "checked"
-      }
-    },
-    "stutter": [],
-    "mutations": [
-      {
-        "rule": "Read",
-        "remove": "    requires: independent = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Read",
-        "remove": "    requires: pinned = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Check",
-        "remove": "    requires: reconciled = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Check",
-        "remove": "    requires: negative = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Finish",
-        "remove": "    requires: clean = yes\n",
-        "bend_rejects": true
-      }
-    ],
-    "source_sha256": "sha256:1be51c4451f270eaeda7f531ec8366376b094c75a710b77ae41e357e11be0b67",
-    "initial_sha256": "sha256:04461360caf3d8e7638bf57c41278fbd9bec48aee4438444765e9a92368e0b02"
-  },
-  {
-    "name": "latinum-plan",
-    "repo": "latinum",
-    "source": "specs/plan.allium",
-    "initial": "specs/plan.initial.json",
-    "required_yes": {
-      "Resolve": [
-        "valid"
-      ],
-      "Approve": [
-        "exact"
-      ],
-      "Settle": [
-        "atomic"
-      ]
-    },
-    "required_state": {
-      "Resolve": {
+      "Recover": {
         "stage": "fresh"
       },
-      "Approve": {
-        "stage": "planned"
+      "Authorise": {
+        "stage": "recovered"
       },
-      "Settle": {
+      "Project": {
         "stage": "authorised"
       }
     },
     "stutter": [],
     "mutations": [
       {
-        "rule": "Resolve",
-        "remove": "    requires: valid = yes\n",
+        "rule": "Recover",
+        "remove": "    requires: intact = yes\n",
         "bend_rejects": true
       },
       {
-        "rule": "Approve",
-        "remove": "    requires: exact = yes\n",
+        "rule": "Authorise",
+        "remove": "    requires: permitted = yes\n",
         "bend_rejects": true
       },
       {
-        "rule": "Settle",
-        "remove": "    requires: atomic = yes\n",
+        "rule": "Project",
+        "remove": "    requires: scoped = yes\n",
         "bend_rejects": true
       }
     ],
-    "source_sha256": "sha256:90c0356e32c2e90c3066c392752c777710f0ddc403d757bd6a1cd9d9ff98aa8a",
-    "initial_sha256": "sha256:d6ce89a45b360c64b698623811314dd72014721dced9da553027108fd117183c"
+    "source_sha256": "sha256:6a9e3962ed92e4ad80006249dd5831360a33cf61f1ebc9a250cf79bb0aabd9c8",
+    "initial_sha256": "sha256:32dc100aab57856ae5134ee8bbc370442dbb0bb003342af0a2c6b1181c8f5456"
   },
   {
-    "name": "latinum-projection",
+    "name": "latinum-replay",
     "repo": "latinum",
-    "source": "specs/projection.allium",
-    "initial": "specs/projection.initial.json",
+    "source": "specs/platform/replay.allium",
+    "initial": "specs/platform/replay.initial.json",
     "required_yes": {
-      "Observe": [
-        "matched"
+      "Decode": [
+        "canonical"
+      ],
+      "Stage": [
+        "consistent"
       ],
       "Commit": [
         "durable"
-      ],
-      "Acknowledge": [
-        "persisted"
       ]
     },
     "required_state": {
-      "Observe": {
+      "Decode": {
         "stage": "fresh"
       },
-      "Commit": {
-        "stage": "observed"
+      "Stage": {
+        "stage": "decoded"
       },
-      "Acknowledge": {
-        "stage": "recorded"
+      "Commit": {
+        "stage": "staged"
       }
     },
     "stutter": [],
     "mutations": [
       {
-        "rule": "Observe",
-        "remove": "    requires: matched = yes\n",
+        "rule": "Decode",
+        "remove": "    requires: canonical = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Stage",
+        "remove": "    requires: consistent = yes\n",
         "bend_rejects": true
       },
       {
         "rule": "Commit",
         "remove": "    requires: durable = yes\n",
         "bend_rejects": true
-      },
-      {
-        "rule": "Acknowledge",
-        "remove": "    requires: persisted = yes\n",
-        "bend_rejects": true
       }
     ],
-    "source_sha256": "sha256:a39fb9546c6c68f5341ef5edf62cb0178b31b3403be153979dfdb8ae97ed3d6b",
-    "initial_sha256": "sha256:61dfb9f867ad41a2040e9b397f1d11b1de7452ee7b2644b9c5b286b20bf7f776"
+    "source_sha256": "sha256:2d5604bd3eae5786633f7c9861e9e2edac8faf60e74c6ebf12cc6abcb23d4195",
+    "initial_sha256": "sha256:8596996e38d121a9c230626b8f7f293e089d33ecb81431bda7d217e318295002"
   },
   {
-    "name": "latinum-directory",
+    "name": "latinum-settlement",
     "repo": "latinum",
-    "source": "specs/registration/directory.allium",
-    "initial": "specs/registration/directory.initial.json",
+    "source": "specs/settlement.allium",
+    "initial": "specs/settlement.initial.json",
     "required_yes": {
       "Reserve": [
         "eligible"
       ],
-      "Create": [
-        "current"
-      ],
-      "Recover": [
-        "current"
+      "Partial": [
+        "withinHold"
       ],
       "Confirm": [
-        "matched"
+        "balanced"
       ]
     },
     "required_state": {
       "Reserve": {
         "stage": "fresh"
       },
-      "Create": {
-        "stage": "reserved"
-      },
-      "Recover": {
-        "stage": "uncertain"
+      "Partial": {
+        "stage": "held"
       },
       "Confirm": {
-        "stage": "uncertain"
+        "stage": "captured"
       }
     },
     "stutter": [],
@@ -1946,93 +514,76 @@
         "bend_rejects": true
       },
       {
-        "rule": "Create",
-        "remove": "    requires: current = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Recover",
-        "remove": "    requires: current = yes\n",
+        "rule": "Partial",
+        "remove": "    requires: withinHold = yes\n",
         "bend_rejects": true
       },
       {
         "rule": "Confirm",
-        "remove": "    requires: matched = yes\n",
+        "remove": "    requires: balanced = yes\n",
         "bend_rejects": true
       }
     ],
-    "source_sha256": "sha256:ff0fae714c1bc6a3ef5557fc6d857a0979a547285822840016a7b215b1dadfd0",
-    "initial_sha256": "sha256:58312769357bf01b61b5d8059ccc4265e7e3abdae97149e369e07f3488fddf5c"
+    "source_sha256": "sha256:e3a1c8fa3719199d1c83bae348cd30f714ae7442a1c9be2cd06980d7bf6538a8",
+    "initial_sha256": "sha256:70c228723c89cc799b13ad82cbf8e5f633693a1dd81d7f2b820358acb663ca05"
   },
   {
-    "name": "latinum-template-revision",
+    "name": "latinum-postgres-journal",
     "repo": "latinum",
-    "source": "specs/templates/revision.allium",
-    "initial": "specs/templates/revision.initial.json",
+    "source": "specs/postgres/journal.allium",
+    "initial": "specs/postgres/journal.initial.json",
     "required_yes": {
-      "Preview": [
-        "published"
+      "Journal": [
+        "committed"
       ],
-      "Submit": [
-        "current",
-        "exact"
+      "Dispatch": [
+        "reachable"
       ],
-      "Release": [
-        "current",
-        "exact"
+      "Resume": [
+        "reachable"
       ],
-      "Recover": [
-        "retained"
+      "Confirm": [
+        "readback"
       ]
     },
     "required_state": {
-      "Preview": {
+      "Journal": {
         "stage": "fresh"
       },
-      "Submit": {
-        "stage": "previewed"
+      "Dispatch": {
+        "stage": "journaled"
       },
-      "Release": {
-        "stage": "submitted"
+      "Resume": {
+        "stage": "dispatched"
       },
-      "Recover": {
-        "stage": "released"
+      "Confirm": {
+        "stage": "dispatched"
       }
     },
     "stutter": [],
     "mutations": [
       {
-        "rule": "Preview",
-        "remove": "    requires: published = yes\n",
+        "rule": "Journal",
+        "remove": "    requires: committed = yes\n",
         "bend_rejects": true
       },
       {
-        "rule": "Submit",
-        "remove": "    requires: current = yes\n",
+        "rule": "Dispatch",
+        "remove": "    requires: reachable = yes\n",
         "bend_rejects": true
       },
       {
-        "rule": "Submit",
-        "remove": "    requires: exact = yes\n",
+        "rule": "Resume",
+        "remove": "    requires: reachable = yes\n",
         "bend_rejects": true
       },
       {
-        "rule": "Release",
-        "remove": "    requires: current = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Release",
-        "remove": "    requires: exact = yes\n",
-        "bend_rejects": true
-      },
-      {
-        "rule": "Recover",
-        "remove": "    requires: retained = yes\n",
+        "rule": "Confirm",
+        "remove": "    requires: readback = yes\n",
         "bend_rejects": true
       }
     ],
-    "source_sha256": "sha256:f9b9ab85a6cca5ffa3f07a5ed214c5caf0f7a7965cf7b476b9767a3ddc7d38ff",
-    "initial_sha256": "sha256:b7531f080751fe5f26167ea6397f13af770062345ba5318618c1d41350e6429f"
+    "source_sha256": "sha256:36be27ed9773af357a466498dcbae6b4fec4d3ba7439c57c84429024bc3a9307",
+    "initial_sha256": "sha256:127d240b3a58337ee33906f40e549e1d2351718db1b1851cb7b89008c26df597"
   }
 ]
