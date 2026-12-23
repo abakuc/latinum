@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -111,7 +113,11 @@ func check(root string, want map[string]string) error {
 		return err
 	}
 	if len(want) != 0 {
-		return fmt.Errorf("%d missing inputs", len(want))
+		missing := slices.Sorted(maps.Keys(want))
+		if len(missing) == 1 {
+			return fmt.Errorf("1 missing input: %s", missing[0])
+		}
+		return fmt.Errorf("%d missing inputs: %s", len(missing), strings.Join(missing, ", "))
 	}
 	return nil
 }

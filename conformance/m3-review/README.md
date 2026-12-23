@@ -73,3 +73,11 @@ contracts. It omits unchanged implementation files and build artifacts.
 Keep findings outside the input directory and bind each finding to its
 revision and index. A match cannot establish a passing test, an independent
 observation, reviewer authority or the broader scoped programme in #31.
+
+## Missing review inputs
+
+For an otherwise intact directory, verification fails and lists every absent
+input in lexical order using the embedded inventory paths. The revision is
+part of each path, so two copies of a proof inventory remain distinguishable.
+A changed file, unexpected entry or read error still stops verification
+separately. A matching proof inventory does not reproduce a proof.
