@@ -1,6 +1,6 @@
 # Register a synthetic ledger and account
 
-First uncomment `registrar: true` under the chosen GBP workspace in config.yml. Start a disposable connected provider with `./latinum --profile aws` on Linux x86-64. Substitute `cloudflare` or `gcp` for the other local profiles. The directory and replica last for this lab only. The standard standalone viewer has no provider store.
+First uncomment `registrar: true` under the chosen GBP workspace in config.yml. Start a disposable connected provider with `./latinum --profile aws` on Linux x86-64. Substitute `cloudflare`, `gcp` or `postgres` for the other local profiles. The directory and replica last for this lab only. The standard standalone viewer has no provider store.
 
 Use a fresh directory and [activate the team](connected.md#who-does-what). Set `registrar: true` on one scale-seven workspace per tenant in config.yml before launch. The example keeps this permission off until explicitly enabled. Only current admins of that workspace can register new currency ledgers and their custom accounts. Configured workspaces retain their existing charts. A new registration grants no membership, spending permission, automatic funding or access to the transfer console.
 

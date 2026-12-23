@@ -17,6 +17,9 @@ function parse() {
       return value.Items.map(r => [r.id.S, r.payload.S])
     case 'cloudflare':
       return value.entries.map(r => [r.key, r.value])
+    case 'postgres':
+      assert.equal(value.count, 9)
+      return value.rows.map(r => [r.id, r.payload])
     case 'gcp':
       return value.documents.map(r => {
         const base = 'projects/demo-latinum/databases/(default)/documents/ledger/'

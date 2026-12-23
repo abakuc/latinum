@@ -99,7 +99,7 @@ func isolated() bool {
 	return true
 }
 func Start(parent context.Context, profile, bin, addr string, client tb.Client, ledgers map[uint32]string) (*Stream, error) {
-	if !isolated() || profile != "aws" && profile != "gcp" && profile != "cloudflare" {
+	if !isolated() || profile != "aws" && profile != "gcp" && profile != "cloudflare" && profile != "postgres" {
 		return nil, errReceipt
 	}
 	ctx, cancel := context.WithCancel(parent)

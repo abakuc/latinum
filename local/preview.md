@@ -12,7 +12,7 @@ From a clean checkout run the full cycle with one command.
 
     make preview PROVIDER=aws
 
-Choose aws (Floci), cloudflare (Miniflare) or gcp (Floci GCP). For interactive
+Choose aws (Floci), cloudflare (Miniflare), gcp (Floci GCP) or postgres (PostgreSQL). For interactive
 use, run these commands in order instead, one provider per checkout.
 
     make up PROVIDER=aws

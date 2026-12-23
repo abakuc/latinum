@@ -23,7 +23,7 @@ case "$step" in
 esac
 
 profile=${PROVIDER:-aws}
-case "$profile" in aws|cloudflare|gcp) ;; *) fail 'Expected aws, cloudflare or gcp' ;; esac
+case "$profile" in aws|cloudflare|gcp|postgres) ;; *) fail 'Expected aws, cloudflare, gcp or postgres' ;; esac
 base=$PWD/.latinum-preview
 mkdir -m 700 -p "$base"
 [[ ! -L "$base" && $(stat -c %u:%a "$base") == "$(id -u):700" ]] || fail 'Use a private preview directory'
