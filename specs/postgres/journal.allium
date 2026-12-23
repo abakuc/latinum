@@ -1,0 +1,68 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { fresh | journaled | dispatched | confirmed }
+entity Send {
+    stage: Stage
+    durable: Flag
+    present: Flag
+    matched: Flag
+}
+given { item: Send }
+rule Journal {
+    when: Journal(committed)
+    requires: item.stage = fresh
+    requires: committed = yes
+    ensures: item.stage = journaled
+    ensures: item.durable = committed
+    ensures: item.present = item.present
+    ensures: item.matched = item.matched
+}
+rule Dispatch {
+    when: Dispatch(reachable)
+    requires: item.stage = journaled
+    requires: reachable = yes
+    ensures: item.stage = dispatched
+    ensures: item.durable = item.durable
+    ensures: item.present = reachable
+    ensures: item.matched = item.matched
+}
+rule Resume {
+    when: Resume(reachable)
+    requires: item.stage = dispatched
+    requires: reachable = yes
+    ensures: item.stage = dispatched
+    ensures: item.durable = item.durable
+    ensures: item.present = reachable
+    ensures: item.matched = item.matched
+}
+rule Confirm {
+    when: Confirm(readback)
+    requires: item.stage = dispatched
+    requires: readback = yes
+    ensures: item.stage = confirmed
+    ensures: item.durable = item.durable
+    ensures: item.present = item.present
+    ensures: item.matched = readback
+}
+invariant DurableBeforeSend {
+    item.stage = fresh or item.durable = yes
+}
+invariant ReplicaBeforeSend {
+    item.stage = fresh or item.stage = journaled or item.present = yes
+}
+invariant ReadbackBeforeConfirm {
+    item.stage != confirmed or item.matched = yes
+}
+surface SendEvents {
+    facing view: Send
+    exposes:
+        view.stage
+        view.durable
+        view.present
+        view.matched
+    provides:
+        Journal(committed: Flag)
+        Dispatch(reachable: Flag)
+        Resume(reachable: Flag)
+        Confirm(readback: Flag)
+}
