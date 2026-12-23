@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -57,5 +58,36 @@ func TestTransport(t *testing.T) {
 				t.Fatalf("unexpected verification result: %v", err)
 			}
 		})
+	}
+}
+
+func TestMissingReviewInputs(t *testing.T) {
+	const proof = "9361b961991306ef1d0b86d860b81d23bf634578/proofs/local-verification-manifest.json"
+	const spec = "da2ec7562c4e15ec09f2050507528c5bcff5321c/specs/submission.allium"
+	for _, tc := range []struct {
+		missing []string
+		want    string
+	}{
+		{[]string{spec}, "1 missing input: " + spec},
+		{[]string{proof}, "1 missing input: " + proof},
+		{[]string{spec, proof}, "2 missing inputs: " + proof + ", " + spec},
+	} {
+		root := t.TempDir()
+		files := map[string]string{spec: digest([]byte("spec")), proof: digest([]byte("proof"))}
+		for path, data := range map[string]string{spec: "spec", proof: "proof"} {
+			if slices.Contains(tc.missing, path) {
+				continue
+			}
+			target := filepath.Join(root, path)
+			if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(target, []byte(data), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := check(root, files); err == nil || err.Error() != tc.want {
+			t.Fatalf("wanted %q, got %v", tc.want, err)
+		}
 	}
 }
