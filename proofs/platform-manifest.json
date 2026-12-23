@@ -526,5 +526,64 @@
     ],
     "source_sha256": "sha256:e3a1c8fa3719199d1c83bae348cd30f714ae7442a1c9be2cd06980d7bf6538a8",
     "initial_sha256": "sha256:70c228723c89cc799b13ad82cbf8e5f633693a1dd81d7f2b820358acb663ca05"
+  },
+  {
+    "name": "latinum-postgres-journal",
+    "repo": "latinum",
+    "source": "specs/postgres/journal.allium",
+    "initial": "specs/postgres/journal.initial.json",
+    "required_yes": {
+      "Journal": [
+        "committed"
+      ],
+      "Dispatch": [
+        "reachable"
+      ],
+      "Resume": [
+        "reachable"
+      ],
+      "Confirm": [
+        "readback"
+      ]
+    },
+    "required_state": {
+      "Journal": {
+        "stage": "fresh"
+      },
+      "Dispatch": {
+        "stage": "journaled"
+      },
+      "Resume": {
+        "stage": "dispatched"
+      },
+      "Confirm": {
+        "stage": "dispatched"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Journal",
+        "remove": "    requires: committed = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Dispatch",
+        "remove": "    requires: reachable = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Resume",
+        "remove": "    requires: reachable = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Confirm",
+        "remove": "    requires: readback = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:36be27ed9773af357a466498dcbae6b4fec4d3ba7439c57c84429024bc3a9307",
+    "initial_sha256": "sha256:127d240b3a58337ee33906f40e549e1d2351718db1b1851cb7b89008c26df597"
   }
 ]

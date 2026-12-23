@@ -40,7 +40,8 @@ default manifest on the candidate. For the supplemental run use a child
 commit with that file alone replaced byte for byte by
 [platform-manifest.json](platform-manifest.json). Its first three records
 must equal the mandatory submission, delivery and isolation records in
-the default manifest. The remaining seven include the proposed settlement contract.
+the default manifest. The remaining eight include the proposed settlement
+contract and the proposed [PostgreSQL sender journal](../specs/postgres/README.md).
 Never merge this proof-only child. Verify the parent, sole changed path,
 identical replacement blob, both run subjects and identical evaluator
 digest before using the pair. Retain both SHAs. A supplemental result

@@ -8,7 +8,7 @@ This milestone covers one synthetic, single-asset posting and one projection per
 
 ## Authority and representation
 
-TigerBeetle owns posted and pending financial state. A projection is a cached view with an as-of timestamp. It must never authorise a debit. The control store owns scoped identities, account mappings, instructions, audit, inbox and outbox. No PostgreSQL. No direct browser or broker access to ledger credentials.
+TigerBeetle owns posted and pending financial state. A projection is a cached view with an as-of timestamp. It must never authorise a debit. The control store owns scoped identities, account mappings, instructions, audit, inbox and outbox. No PostgreSQL beside a provider store. The proposed `postgres` profile uses PostgreSQL as its only control store ([#98](postgres/README.md)). No direct browser or broker access to ledger credentials.
 
 Use one transaction scope per tenant and ledger. Resolve the authenticated principal and ledger grant before lookup. Bind the scope to an immutable cluster identity and account pair. Use unsigned decimal strings for 128-bit identifiers and integer minor units, rejecting overflow, zero amounts, identical accounts and cross-ledger requests. Canonicalise the version, scope, operation, debit, credit, asset, scale, amount, code and flags. Persist these immutable fields with the allocated transfer ID. Never key by amount or wall-clock alone.
 
@@ -33,6 +33,7 @@ Commit inbox, projection, audit and any outgoing intent atomically. A duplicate 
 | AWS | Floci | DynamoDB conditional transaction |
 | Cloudflare | Wrangler and Miniflare | One SQLite-backed Durable Object per tenant ledger |
 | GCP | Floci GCP and comparison against Google emulators | Firestore transaction with retry-safe callback |
+| PostgreSQL (proposed, [#98](postgres/README.md)) | Pinned PostgreSQL container | One PostgreSQL transaction per existing write set, with unique keys and guarded updates |
 
 Run real TigerBeetle, RabbitMQ, bridge, gateway, API, console, synthetic OIDC and bank simulator locally. Cloudflare receives authenticated delivery from a Go relay. It must return durable success before broker acknowledgement. No cross-object atomicity is assumed. D1 and analytics are derived views only.
 
