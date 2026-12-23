@@ -1,0 +1,112 @@
+package main
+
+import (
+	"encoding/json"
+	"github.com/abakuc/katra"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestCurrentAuthority(t *testing.T) {
+	file := os.Getenv("KATRA_WASM")
+	if file == "" {
+		t.Skip("requires pinned Katra")
+	}
+	wasm, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine, err := katra.New(t.Context(), wasm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close(t.Context())
+	db := &memory{data: map[string]string{}}
+	f := &fake{}
+	s := host(db, f)
+	a := &authority{dir: t.TempDir(), engine: engine}
+	s.access = a
+	token := strings.Repeat("a", 32)
+	now := uint64(time.Now().UnixMilli())
+	maker := session{"alice", issuer, "latinum", "alpha", "operations", "session", 1, now - 1000, now + 60000, true}
+	reviewer := maker
+	reviewer.Subject = "bob"
+	reviewer.ID = "other"
+	reviewer.Role = "review"
+	dual := true
+	d := directory{Generation: 1, Limit: "10000000000000000", Revision: "r1", Dual: &dual, Sessions: map[string]session{digest(token): maker, "reviewer": reviewer}, Reviews: map[string]approvalProof{}}
+	save := func() {
+		raw, e := json.Marshal(d)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = os.WriteFile(filepath.Join(a.dir, "policy.json"), raw, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	save()
+	call(t, s, token, "/ledgers", ledger, 200)
+	call(t, s, token, "/accounts", first, 200)
+	call(t, s, token, "/accounts", second, 200)
+	refuse := func() { save(); call(t, s, token, "/transfers", send, 403) }
+	refuse()
+	v, _ := parse(strings.NewReader(send))
+	op := digest("alpha/" + v.text())
+	p := approvalProof{"reviewer", "proof", op, "r1", now}
+	d.Reviews[op] = p
+	for _, mutate := range []func(*session){
+		func(s *session) { s.Subject = "alice" }, func(s *session) { s.Tenant = "beta" }, func(s *session) { s.Expires = now - 1 }, func(s *session) { s.Active = false }, func(s *session) { s.Audience = "other" }, func(s *session) { s.Generation++ }, func(s *session) { s.Issuer = "untrusted" },
+	} {
+		bad := reviewer
+		mutate(&bad)
+		d.Sessions["reviewer"] = bad
+		refuse()
+	}
+	d.Sessions["reviewer"] = reviewer
+	d.Revision = "r2"
+	refuse()
+	d.Revision = "r1"
+	p.At = now - 60001
+	d.Reviews[op] = p
+	refuse()
+	p.At = now
+	d.Reviews[op] = p
+	d.Limit = "1"
+	refuse()
+	d.Limit = "10000000000000000"
+	save()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r := httptest.NewRequest("POST", "/transfers", strings.NewReader(send))
+			r.Header.Set("Authorization", "Bearer "+token)
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, r)
+			if w.Code != 200 {
+				t.Errorf("status %d", w.Code)
+			}
+		}()
+	}
+	wg.Wait()
+	if len(f.transfers) != 1 {
+		t.Fatal("duplicate or missing effect")
+	}
+	maker.Active = false
+	d.Sessions[digest(token)] = maker
+	refuse()
+}
+func TestRollingLimit(t *testing.T) {
+	now := time.Now()
+	v := entry{Ledger: 90001, Kind: "linked", Amount: "6", SecondAmount: "5"}
+	prior := []record{{entry: v, stamp: uint64(now.Add(-time.Hour).UnixNano())}}
+	if within(prior, v, now, "21") || !within(prior, v, now, "22") || !within(prior, v, now.Add(1), "11") {
+		t.Fatal("limit boundary")
+	}
+}

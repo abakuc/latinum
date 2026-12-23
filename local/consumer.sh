@@ -5,11 +5,14 @@ control=$(realpath -e "${3:?private launch directory}")
 [[ -z $(ls -A "$control") && "$PROFILE" != postgres ]]
 count=${4:-1}
 [[ "$count" =~ ^([1-9]|[1-5][0-9]|6[0-4])$ ]]
+echo "Private directory and scope count validated"
 umask 077
 mkdir "$control/private"
 home="$control/private"
+echo "Preparing pinned Katra and service"
+go mod download github.com/abakuc/katra
 src=$(go list -m -f '{{.Dir}}' github.com/abakuc/katra)
-[[ -n "$src" ]]
+[[ -n "$src" ]] || { echo "Missing Katra module"; exit 1; }
 cargo +1.85.1 build --locked --release --target wasm32-unknown-unknown --manifest-path "$src/Cargo.toml" --target-dir "$work/target"
 cp "$work/target/wasm32-unknown-unknown/release/katra.wasm" "$home/"
 go build -trimpath -o "$home/api" ./cmd/ledger
