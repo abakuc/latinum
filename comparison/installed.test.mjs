@@ -46,7 +46,7 @@ test('pairing reads only its session projection and refuses a changed session', 
     return 'installed'
   })
   assert.equal((await adapter.read('allowed')).domain, undefined)
-  const auth = 'Bearer ' + adapter.pair('allowed').code
+  const auth = 'Bearer ' + (await adapter.pair('allowed')).code
   assert.equal((await adapter.read(null, auth, true)).domain, 'installed')
   await assert.rejects(adapter.read(null, auth, true))
   expire = true

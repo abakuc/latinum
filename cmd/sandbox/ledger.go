@@ -19,12 +19,16 @@ import (
 )
 
 var mismatch = errors.New("ledger discrepancy")
+
+// beforeSend runs after an uncertain entry is journaled and before the batch is
+// sent. Only crash tests set it.
+var beforeSend func()
 var id = tb.ToUint128
 
 type worker struct {
 	stream    *cdc.Stream
 	directory approval.Directory
-	db        *sql.DB
+	db        *control
 	client    tb.Client
 	engine    *approval.Engine
 	afterSend func(tb.Transfer) error
@@ -105,12 +109,7 @@ func (w *worker) batch(batch []tb.Transfer) ([]tb.Transfer, error) {
 		}
 	}
 	payload := fmt.Sprintf("%x", hasher.Sum(nil))
-	_, err := w.db.Exec("INSERT OR IGNORE INTO sends(id,payload,phase) VALUES(?,?,'unknown')", token, payload)
-	if err != nil {
-		return nil, err
-	}
-	var phase string
-	err = w.db.QueryRow("SELECT phase FROM sends WHERE id=? AND payload=?", token, payload).Scan(&phase)
+	phase, err := w.db.journal(token, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -127,12 +126,15 @@ func (w *worker) batch(batch []tb.Transfer) ([]tb.Transfer, error) {
 			return nil, err
 		}
 	}
+	if beforeSend != nil && phase == "unknown" {
+		beforeSend()
+	}
 	rows, err := settle.Ensure(w.client, batch, phase == "confirmed", w.afterSend)
 	var refused *settle.Refused
 	if errors.As(err, &refused) {
 		// A definite refusal posted nothing. Record it durably so the worker stops
 		// retrying a batch that cannot succeed.
-		if _, uerr := w.db.Exec("UPDATE sends SET phase='refused' WHERE id=? AND payload=? AND phase='unknown'", token, payload); uerr != nil {
+		if uerr := w.db.settle(token, payload, "refused"); uerr != nil {
 			return nil, uerr
 		}
 		return nil, fmt.Errorf("%w: batch %s: %v", mismatch, token, err)
@@ -148,14 +150,12 @@ func (w *worker) batch(batch []tb.Transfer) ([]tb.Transfer, error) {
 		}
 	}
 	if phase == "unknown" {
-		_, err = w.db.Exec("UPDATE sends SET phase='confirmed' WHERE id=? AND payload=?", token, payload)
+		err = w.db.settle(token, payload, "confirmed")
 	}
 	return rows, err
 }
 func (w *worker) sync(ctx context.Context, scope string) error {
-	var body string
-	var version int64
-	err := w.db.QueryRow("SELECT version,body FROM events WHERE scope=? ORDER BY version DESC LIMIT 1", scope).Scan(&version, &body)
+	version, body, err := w.db.latest(ctx, scope)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -185,8 +185,7 @@ func (w *worker) sync(ctx context.Context, scope string) error {
 	if err != nil {
 		return err
 	}
-	_, err = w.db.Exec("INSERT OR REPLACE INTO snapshots(scope,version,body) VALUES(?,?,?)", scope, version, string(encoded))
-	return err
+	return w.db.store(scope, version, string(encoded))
 }
 
 // Exclude the poll time so that a restart can reproduce the comparison.

@@ -49,11 +49,11 @@ func TestUnknown(t *testing.T) {
 	c := &replica{rows: map[tb.Uint128]tb.Transfer{}}
 	hold, post := fields("north/gbp", approval.Item{ID: "one", Amount: 6000})
 	for _, transfer := range []tb.Transfer{hold, post} {
-		w := worker{db: db, client: c, afterSend: func(tb.Transfer) error { return errors.New("lost reply") }}
+		w := worker{db: &control{db: db}, client: c, afterSend: func(tb.Transfer) error { return errors.New("lost reply") }}
 		if _, err = w.ensure(transfer); err == nil {
 			t.Fatal("missing interruption")
 		}
-		w = worker{db: db, client: c}
+		w = worker{db: &control{db: db}, client: c}
 		if _, err = w.ensure(transfer); err != nil {
 			t.Fatal(err)
 		}
@@ -89,7 +89,7 @@ func TestRefusedBatch(t *testing.T) {
 	}
 	c := &replica{rows: map[tb.Uint128]tb.Transfer{}, refuse: tb.TransferExceedsCredits}
 	hold, _ := fields("north/gbp", approval.Item{ID: "one", Amount: 6000})
-	w := worker{db: db, client: c}
+	w := worker{db: &control{db: db}, client: c}
 	for range 3 {
 		if _, err = w.ensure(hold); !errors.Is(err, mismatch) {
 			t.Fatal("refusal accepted", err)
@@ -113,7 +113,7 @@ func TestSnapshotGuard(t *testing.T) {
 	if _, err = db.Exec("CREATE TABLE events(scope,version INTEGER); CREATE TABLE snapshots(scope,version INTEGER,body); INSERT INTO events VALUES('north/gbp',1)"); err != nil {
 		t.Fatal(err)
 	}
-	h := ledgerAPI(db)
+	h := ledgerAPI(&control{db: db})
 	read := func(scope string, want int) {
 		r := httptest.NewRequest("GET", "/ledger", nil)
 		r.Header.Set("X-Revision", "1")

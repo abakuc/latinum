@@ -119,9 +119,8 @@ func (w *worker) registrationAPI(out http.ResponseWriter, req *http.Request) {
 		if version < 1 || !w.directory.Registrar(scope, person) || ctx.Err() != nil {
 			return false
 		}
-		var raw string
 		var state approval.State
-		err := w.db.QueryRowContext(ctx, "SELECT body FROM events WHERE scope=? ORDER BY version DESC LIMIT 1", scope).Scan(&raw)
+		_, raw, err := w.db.latest(ctx, scope)
 		return err == nil && json.Unmarshal([]byte(raw), &state) == nil && state.Enabled && state.Scope == scope && state.Revision == version && time.Now().UnixMilli() < until
 	}
 	if !current() {

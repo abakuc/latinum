@@ -4,11 +4,9 @@ package main
 import (
 	"bufio"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
-	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -28,24 +26,16 @@ func run(ctx context.Context, home, bin, wasm string, afterSend func(tb.Transfer
 	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
 		return fmt.Errorf("private directory required")
 	}
-	dbpath := filepath.Join(home, "queue.db")
 	file := filepath.Join(home, "sandbox.tigerbeetle")
-	u := url.URL{Scheme: "file", Path: dbpath}
-	db, err := sql.Open("sqlite3", u.String()+"?mode=rw&_busy_timeout=4000&_synchronous=FULL")
+	db, err := openControl(home)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	db.SetMaxOpenConns(1)
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS sends(id TEXT PRIMARY KEY,payload TEXT NOT NULL,phase TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS snapshots(scope TEXT PRIMARY KEY,version INTEGER NOT NULL,body TEXT NOT NULL);
- DELETE FROM snapshots;`)
-	if err != nil {
-		return err
-	}
+	// A missing replica with a populated journal fails closed.
 	if _, err = os.Stat(file); os.IsNotExist(err) {
-		var count int
-		if err = db.QueryRow("SELECT COUNT(*) FROM sends").Scan(&count); err != nil || count != 0 {
+		count, err := db.sends()
+		if err != nil || count != 0 {
 			return mismatch
 		}
 		if err = exec.CommandContext(ctx, bin, "format", "--cluster=7001", "--replica=0", "--replica-count=1", "--development", file).Run(); err != nil {
@@ -98,9 +88,9 @@ func run(ctx context.Context, home, bin, wasm string, afterSend func(tb.Transfer
 	if err != nil {
 		return err
 	}
-	var body string
 	var directory approval.Directory
-	if err = db.QueryRow("SELECT body FROM directory WHERE id=1").Scan(&body); err != nil {
+	body, err := db.directory()
+	if err != nil {
 		return err
 	}
 	if err = json.Unmarshal([]byte(body), &directory); err != nil {
@@ -153,7 +143,7 @@ func run(ctx context.Context, home, bin, wasm string, afterSend func(tb.Transfer
 				return nil
 			}
 			if err = w.sync(ctx, scope); err != nil {
-				_, _ = db.Exec("DELETE FROM snapshots WHERE scope=?", scope)
+				_ = db.withdraw(scope)
 				log.Printf("%s reconciliation incomplete: %v", scope, err)
 			}
 		}

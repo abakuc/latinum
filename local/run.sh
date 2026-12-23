@@ -16,6 +16,9 @@ export DOCKER_HOST=${DOCKER_HOST:-unix:///var/run/docker.sock}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp local/{compose.yaml,store.ts,object.mjs,package.json,package-lock.json,.dockerignore,Dockerfile} "$work/"
+# The postgres socket directory sits inside the private work directory. The
+# server's own user must create its socket there; the work directory is 0700.
+if [[ "$PROFILE" == postgres ]]; then mkdir "$work/control" && chmod 0777 "$work/control"; fi
 mkdir "$work/authority"
 mkdir "$work/comparison"
 cp comparison/{domain,providers}.mjs "$work/comparison/"

@@ -4,6 +4,9 @@ if [[ "$PROFILE" != cloudflare ]]; then services+=("$PROFILE"); fi
 compose up -d --no-build --pull missing "${services[@]}"
 export LATINUM_BROKER
 LATINUM_BROKER=$(compose ps -q broker)
+# On postgres the host gateway keeps its control plane in PostgreSQL, reached
+# through the socket directory that run.sh created in the private work directory.
+if [[ "$PROFILE" == postgres ]]; then export LATINUM_CONTROL_SOCKET="$work/control"; fi
 for i in {1..100}; do
   if compose exec -T store node -e 'fetch("http://127.0.0.1:8888/ready").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'; then break; fi
   sleep 1
@@ -57,6 +60,17 @@ if [[ "$2" == --compare ]]; then
     --mount "type=bind,src=$work/cdc.test,dst=/cdc.test,readonly" \
     -e LATINUM_CDC_PROFILE=1 \
     "$COMPOSE_PROJECT_NAME-fixture" /cdc.test -test.run '^TestConnectedDeadLetters$' -test.v -test.timeout=120s
+  if [[ "$PROFILE" == postgres ]]; then
+    # Guarded control-plane writes raced on the real server, with negative controls.
+    node --test comparison/control.test.mjs
+    # Kill the sender between the uncertain entry and the send, and after the send.
+    docker run --rm --pull=never --network "container:$LATINUM_BROKER" \
+      --label "latinum.project=$COMPOSE_PROJECT_NAME" --cap-drop=ALL --security-opt seccomp=unconfined \
+      --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
+      --mount "type=bind,src=$work/registration.test,dst=/control.test,readonly" \
+      -e LATINUM_CONTROL_PROFILE=1 -e LATINUM_TIGERBEETLE=/app/tigerbeetle -e LATINUM_WASM=/app/decisions.wasm \
+      "$COMPOSE_PROJECT_NAME-fixture" /control.test -test.run '^(TestJournalCrash|TestControlGuards)$' -test.v -test.timeout=180s
+  fi
   node comparison/team.cjs
   compare_ledger
 else
