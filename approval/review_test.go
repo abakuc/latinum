@@ -75,6 +75,7 @@ func TestReviewFloor(t *testing.T) {
 		t.Fatal("single vote released")
 	}
 	step("bob", vote, false)
+	step("bob", Command{ID: "sample", Action: "reject", Seal: state.Items[0].Seal}, false)
 	step("carol", vote, true)
 	step("alice", Command{Action: "submit", ID: "blocked", Amount: "1000000000", Payee: "Supplier"}, false)
 	step("alice", Command{Action: "submit", ID: "quick", Amount: "1", Payee: "Supplier"}, true)
