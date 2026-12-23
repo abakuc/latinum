@@ -1,5 +1,7 @@
 github.com/a-h/templ v0.3.1020 h1:ypAT/L5ySWEnZ6Zft/5yfoWXYYkhFNvEFOeeqecg4tw=
 github.com/a-h/templ v0.3.1020/go.mod h1:A2DlK61v+K+NRoGnhmYbNYVmtYHcFO5/AisMvBdDxTM=
+github.com/abakuc/katra v0.0.0-20261222211400-363cfa069a5b h1:2OZD6IeVkJiMG5YyP37CuAS0Y677uBZZDfXe4s+ASfA=
+github.com/abakuc/katra v0.0.0-20261222211400-363cfa069a5b/go.mod h1:8zZtoT+7GTAfvrTFqm+5aHcJx07Ijly8eEojPo+2AQs=
 github.com/cedar-policy/cedar-go v1.9.4 h1:bNt3ecaB4LIp8mah4Gq15WaIimggjxqC6p+FFqsFWvs=
 github.com/cedar-policy/cedar-go v1.9.4/go.mod h1:xF1pHCQW69SIyMguq5BX1ZP9CwdessfnZELtjUpyW7U=
 github.com/creack/pty v1.1.9/go.mod h1:oKZEueFk5CKHvIhNR5MUki03XCEU+Q6VDXinZuGJ33E=

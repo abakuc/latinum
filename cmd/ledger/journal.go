@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	tb "github.com/tigerbeetle/tigerbeetle-go"
@@ -17,23 +18,26 @@ import (
 
 // A tenant has one bounded prefix of immutable intents. A new slot cannot
 // follow an unfinished intent. The provider claims all three keys atomically.
-const capacity = 64
+const capacity = 1024
 
 var unknown = errors.New("unknown")
 var conflict = errors.New("conflict")
 var mismatch = errors.New("mismatch")
 
 type entry struct {
-	Kind    string `json:"kind"`
-	Request string `json:"requestId"`
-	Ledger  uint32 `json:"ledger"`
-	Asset   string `json:"asset,omitempty"`
-	Account string `json:"account,omitempty"`
-	Normal  string `json:"normal,omitempty"`
-	Debit   string `json:"debit,omitempty"`
-	Credit  string `json:"credit,omitempty"`
-	Amount  string `json:"amount,omitempty"`
-	Pending string `json:"pendingId,omitempty"`
+	SecondDebit  string `json:"secondDebit,omitempty"`
+	SecondCredit string `json:"secondCredit,omitempty"`
+	SecondAmount string `json:"secondAmount,omitempty"`
+	Kind         string `json:"kind"`
+	Request      string `json:"requestId"`
+	Ledger       uint32 `json:"ledger"`
+	Asset        string `json:"asset,omitempty"`
+	Account      string `json:"account,omitempty"`
+	Normal       string `json:"normal,omitempty"`
+	Debit        string `json:"debit,omitempty"`
+	Credit       string `json:"credit,omitempty"`
+	Amount       string `json:"amount,omitempty"`
+	Pending      string `json:"pendingId,omitempty"`
 }
 type store interface {
 	call(context.Context, string, ...string) (string, error)
@@ -105,7 +109,7 @@ func (j journal) commit(ctx context.Context, args ...string) error {
 
 type record struct {
 	entry
-	stamp uint64
+	stamp, second uint64
 }
 
 func (j journal) load(ctx context.Context) ([]record, error) {
@@ -133,13 +137,22 @@ func (j journal) load(ctx context.Context) ([]record, error) {
 			return nil, unknown
 		}
 		if done == "" {
-			return append(rows, record{e, 0}), unknown
+			return append(rows, record{entry: e}), unknown
+		}
+		var second uint64
+		if e.Kind == "linked" {
+			var rest string
+			done, rest, _ = strings.Cut(done, ",")
+			second, err = strconv.ParseUint(rest, 10, 64)
+			if err != nil || strconv.FormatUint(second, 10) != rest {
+				return nil, unknown
+			}
 		}
 		stamp, err := strconv.ParseUint(done, 10, 64)
-		if err != nil || stamp == 0 || strconv.FormatUint(stamp, 10) != done {
+		if err != nil || stamp == 0 || e.Kind == "linked" && second <= stamp || strconv.FormatUint(stamp, 10) != done {
 			return nil, unknown
 		}
-		rows = append(rows, record{e, stamp})
+		rows = append(rows, record{e, stamp, second})
 	}
 	return nil, unknown
 }

@@ -15,6 +15,7 @@ require (
 )
 
 require (
+	github.com/abakuc/katra v0.0.0-20261222211400-363cfa069a5b
 	github.com/go-json-experiment/json v1.27.2 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect

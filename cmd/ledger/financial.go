@@ -20,6 +20,10 @@ func valid(rows []record, e entry) bool {
 	if e.Ledger < 65536 || !name.MatchString(e.Request) {
 		return false
 	}
+	if e.Kind == "linked" {
+		a, b := e.legs()
+		return valid(rows, a) && valid(rows, b)
+	}
 	want := entry{Kind: e.Kind, Request: e.Request, Ledger: e.Ledger}
 	var ledger, debit, credit, account, pending bool
 	var held string
@@ -83,6 +87,22 @@ func valid(rows []record, e entry) bool {
 		return pending && e == want
 	}
 	return false
+}
+
+func (e entry) legs() (entry, entry) {
+	b := entry{Kind: "transfer", Request: e.Request, Ledger: e.Ledger, Debit: e.SecondDebit, Credit: e.SecondCredit, Amount: e.SecondAmount}
+	e.Kind = "transfer"
+	e.SecondDebit = ""
+	e.SecondCredit = ""
+	e.SecondAmount = ""
+	return e, b
+}
+func (e entry) pair(tenant string, rows []record) []tb.Transfer {
+	a, b := e.legs()
+	x, y := a.transfer(tenant, rows), b.transfer(tenant, rows)
+	x.Flags = tb.TransferFlags{Linked: true}.ToUint16()
+	y.ID = engineID(tenant, e.Ledger, "second", e.Request)
+	return []tb.Transfer{x, y}
 }
 
 func (e entry) account(tenant string) tb.Account {
@@ -176,6 +196,18 @@ func (j journal) apply(ctx context.Context, db engine, e entry) error {
 	if err := j.commit(ctx, intent, e.text(), id, slot); err != nil {
 		return err
 	}
+	if e.Kind == "linked" {
+		results, err := db.CreateTransfers(e.pair(j.tenant, rows))
+		if err != nil || len(results) != 2 || results[0].Timestamp == 0 || results[1].Timestamp <= results[0].Timestamp {
+			return unknown
+		}
+		for _, r := range results {
+			if r.Status != tb.TransferCreated && r.Status != tb.TransferExists {
+				return unknown
+			}
+		}
+		return j.commit(ctx, key("done", intent, e.text()), strconv.FormatUint(results[0].Timestamp, 10)+","+strconv.FormatUint(results[1].Timestamp, 10))
+	}
 	stamp, err := dispatch(db, j.tenant, rows, e)
 	if err != nil {
 		return unknown
@@ -197,13 +229,13 @@ type snapshot struct {
 }
 
 func observe(db reader, ledger uint32) (snapshot, error) {
-	q := tb.QueryFilter{Ledger: ledger, Limit: capacity + 1}
+	q := tb.QueryFilter{Ledger: ledger, Limit: 2*capacity + 1}
 	a, err := db.QueryAccounts(q)
 	if err != nil || len(a) > capacity {
 		return snapshot{}, unknown
 	}
 	t, err := db.QueryTransfers(q)
-	if err != nil || len(t) > capacity {
+	if err != nil || len(t) > 2*capacity {
 		return snapshot{}, unknown
 	}
 	return snapshot{a, t}, nil
@@ -216,6 +248,9 @@ func (j journal) inspect(ctx context.Context, db reader, ledger uint32, rows []r
 	b, err := observe(db, ledger)
 	if err != nil || !slices.Equal(a.accounts, b.accounts) || !slices.Equal(a.transfers, b.transfers) {
 		return nil, unknown
+	}
+	if c, ok := j.db.(*prefixStore); ok {
+		c.clear()
 	}
 	again, err := j.load(ctx)
 	if err != nil || !slices.Equal(again, rows) {
@@ -242,6 +277,23 @@ func compare(tenant string, ledger uint32, rows []record, s snapshot) ([]totals,
 		}
 		if index >= len(s.transfers) {
 			return nil, unknown
+		}
+		if r.Kind == "linked" {
+			pair := r.pair(tenant, rows)
+			pair[0].Timestamp = r.stamp
+			pair[1].Timestamp = r.second
+			if index+2 > len(s.transfers) || !slices.Equal(pair, s.transfers[index:index+2]) {
+				return nil, mismatch
+			}
+			index += 2
+			a, b := r.legs()
+			for _, leg := range []entry{a, b} {
+				v, _ := new(big.Int).SetString(leg.Amount, 10)
+				d, c := positions[leg.Debit], positions[leg.Credit]
+				d.dp.Add(&d.dp, v)
+				c.cp.Add(&c.cp, v)
+			}
+			continue
 		}
 		expected := r.transfer(tenant, rows)
 		expected.Timestamp = r.stamp

@@ -29,6 +29,7 @@ type server struct {
 	grants map[[32]byte]grant
 	db     store
 	engine engine
+	access *authority
 }
 
 func respond(w http.ResponseWriter, status int, data any) {
@@ -60,7 +61,7 @@ func parse(r io.Reader) (entry, bool) {
 		return entry{}, false
 	}
 	var e entry
-	fields := map[string]*string{"kind": &e.Kind, "requestId": &e.Request, "asset": &e.Asset, "account": &e.Account, "normal": &e.Normal, "debit": &e.Debit, "credit": &e.Credit, "amount": &e.Amount, "pendingId": &e.Pending}
+	fields := map[string]*string{"secondDebit": &e.SecondDebit, "secondCredit": &e.SecondCredit, "secondAmount": &e.SecondAmount, "kind": &e.Kind, "requestId": &e.Request, "asset": &e.Asset, "account": &e.Account, "normal": &e.Normal, "debit": &e.Debit, "credit": &e.Credit, "amount": &e.Amount, "pendingId": &e.Pending}
 	for d.More() {
 		k, err := d.Token()
 		if err != nil {
@@ -86,12 +87,19 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	auth := r.Header.Get("Authorization")
 	token, ok := strings.CutPrefix(auth, "Bearer ")
 	g, exists := s.grants[sha256.Sum256([]byte(token))]
+	if s.access != nil && ok {
+		g, exists = s.access.check(r, token)
+	}
 	if !ok || !exists || len(r.Header.Values("Authorization")) != 1 {
 		respond(w, 403, "denied")
 		return
 	}
 	j := journal{g.Tenant, s.db}
 	ctx := r.Context()
+	if s.access != nil && r.Method == "GET" && r.URL.Path == "/ready" && r.URL.RawQuery == "" {
+		s.ready(ctx, w, g)
+		return
+	}
 	if r.Method == "POST" {
 		e, ok := parse(r.Body)
 		if !ok || r.URL.RawQuery != "" {
@@ -105,11 +113,21 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "/accounts":
 			allowed = g.Register && e.Kind == "account"
 		case "/transfers":
-			allowed = g.Transfer && (e.Kind == "transfer" || e.Kind == "reserve" || e.Kind == "post" || e.Kind == "partial" || e.Kind == "void")
+			allowed = g.Transfer && (e.Kind == "linked" || e.Kind == "transfer" || e.Kind == "reserve" || e.Kind == "post" || e.Kind == "partial" || e.Kind == "void")
 		}
 		if !allowed {
 			respond(w, 403, "denied")
 			return
+		}
+		if s.access != nil {
+			if err := s.access.permit(ctx, j, token, e); err != nil {
+				if err == denied {
+					respond(w, 403, "denied")
+				} else {
+					fail(w, err)
+				}
+				return
+			}
 		}
 		if err := j.apply(ctx, s.engine, e); err != nil {
 			fail(w, err)
@@ -135,6 +153,9 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, 405, "method")
 		return
 	}
+	if c, ok := j.db.(*prefixStore); ok && r.URL.Path == "/reconciliation" {
+		c.clear()
+	}
 	rows, err := j.load(ctx)
 	if err != nil {
 		fail(w, err)
@@ -151,6 +172,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if v.Kind == "ledger" {
 			l := definition{v.Ledger, v.Asset, 7}
 			ledgers = append(ledgers, l)
+			if r.URL.Path == "/statements" && r.URL.Query().Get("ledger") == strconv.FormatUint(uint64(l.ID), 10) {
+				statement(w, r, rows, l.ID)
+				return
+			}
 			if r.URL.RawQuery == "ledger="+strconv.FormatUint(uint64(l.ID), 10) {
 				selected = l
 			}
@@ -173,6 +198,9 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func run() error {
+	if len(os.Args) == 3 && os.Args[1] == "--consumer" {
+		return consumer(os.Args[2])
+	}
 	if len(os.Args) != 3 {
 		return errors.New("usage: ledger PRIVATE_DIRECTORY REPLICA_PORT")
 	}
