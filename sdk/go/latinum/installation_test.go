@@ -61,7 +61,7 @@ func TestInstallation(t *testing.T) {
 	if e := other.Submit(ctx, pay); !errors.Is(e, l.ErrConflict) {
 		t.Fatal("cross-scope", e)
 	}
-	send(pay)
+	lostAck(t, c, pay)
 	send(pay)
 	changed := pay
 	changed.Amount = "8"
@@ -160,4 +160,5 @@ func TestInstallation(t *testing.T) {
 		t.Fatal("upgrade changed reconciliation", e)
 	}
 	t.Log("82 instructions, 525 posted, no pending after restart and duplicate replay")
+	reviewBoundary(t, dir, c, pay)
 }
