@@ -29,7 +29,7 @@ to POST /ledgers, POST /accounts twice and POST /transfers respectively.
 Use transfer for immediate posting or void to cancel a reservation in full.
 Amounts are positive integer strings at scale seven. The normal side sets
 an account code and allows either side to carry a balance. No automatic
-funding occurs. IDs below 65536 are reserved. Each tenant has up to 64
+funding occurs. IDs below 65536 are reserved. Each tenant has up to 1024
 journal slots across all ledgers. The service serialises requests in one
 process. Use one operator-controlled host per store and replica pair.
 

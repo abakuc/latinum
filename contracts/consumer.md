@@ -2,7 +2,7 @@
 
 This target interface governs an independently installable headless service.
 The existing [headless comparison](../cmd/ledger/README.md) uses a private
-Unix socket with a 64-slot tenant journal. The [browser preview](../local/preview.md)
+Unix socket with a 1024-slot tenant journal. The [browser preview](../local/preview.md)
 uses cookies and a separate ledger. Neither is a network deployment of this
 contract. Never expose either fixture as an external API.
 

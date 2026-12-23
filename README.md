@@ -11,6 +11,8 @@ A self-hosted double-entry ledger project using TigerBeetle and RabbitMQ. The co
 Use `./latinum --desktop` for the [Linux desktop](apps/desktop/README.md). Both clients share the [ledger workspace](local/workspace.md), including transfer drawers, paginated statements and date filters.
 
 [Try a split, refund and reversal](local/programme.md) or start a disposable RabbitMQ lab with `./latinum --profile aws`, `cloudflare`, `gcp` or `postgres`.
+[Authenticated consumer](local/consumer.md) runs through the public Go client against an isolated provider.
+
 [Headless financial comparison](cmd/ledger/README.md) runs independently of business packages, the sandbox and client assets.
 
 [Register a ledger and account](local/registration.md) through the versionless API in a disposable connected provider.
