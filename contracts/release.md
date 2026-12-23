@@ -49,13 +49,13 @@ Candidate CI cannot assert evaluator independence or grant release authority.
 | --- | --- |
 | M3 | G1–G4 for the [frozen recovery profile](m3.md), G5 for its isolation cases and G7 for its evidence chain. G6 and G8 deferred. |
 | M4 | G1 and G3 for financial operations. Trace self-service accounts and ledgers, versioned templates, reconciliation and exceptions first. Extend to FX, recurring and bulk transfers and reporting. |
-| M5 | G1–G5 for a versionless headless API, identical retry and recovery semantics and durable provider storage. No UI, sandbox, PostgreSQL or separate operational database dependency. |
+| M5 | G1–G5 for a versionless headless API, identical retry and recovery semantics and durable provider storage. No UI, sandbox, PostgreSQL beside the provider store (see [specs/postgres](../specs/postgres/README.md)) or separate operational database dependency. |
 | M6 | G1–G5 for Dex, Cedar, passkeys, approval and limits. Revoke identities during approval, race votes, change policy and cross tenant boundaries. |
 | M7 | G1–G7 for the assembled local product on clean machines. Exercise real TigerBeetle and RabbitMQ, persistent provider data, local identity, a bank simulator and web console. |
 
 G7 applies to every packet. For M7, exercise the target interface
 `make up PROVIDER=aws`, `make demo`, `make verify`, `make chaos`,
-`make evidence`, `make down` and repeat with cloudflare and gcp. These are
+`make evidence`, `make down` and repeat with cloudflare, gcp and postgres. These are
 acceptance targets. The current [launcher](../local/connected.md) is separate.
 
 A **developer preview** requires G1–G8 for the advertised local scope.

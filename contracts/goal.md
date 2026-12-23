@@ -44,6 +44,16 @@ checks. Archive identities alone give no evidence of a specific ledger effect.
 | connected-cloudflare | `a7a78876dd72fb74c9c9338a4b55a630eb434b63fb7b621d2ad9b365aece6bcb` |
 | connected-aws | `817b409303b5078b16921818997a100c5ca54da27e18a14c4f96f03f8b9d6266` |
 
+The postgres profile was added after that run (#98). Its archive comes from
+[connected run 51326951591](https://github.com/abakuc/latinum/actions/runs/51326951591)
+on 8147098a8ae2b55ff77b8d7b26717acf2e07430e, where all four profiles passed. It
+is a provider-profile record only: it changes no goal result above, which
+remain bound to the frozen source and run 50793275354.
+
+| Profile | Archive SHA-256 |
+|---|---|
+| connected-postgres | `1c2d6afa614278f2f624d8f967d1c124d7b4f327b0572de9bfb3ae174c84cbac` |
+
 A missing receipt makes its comparison unknown. A contradictory observation
 fails the affected check. A positive result is limited to the checked claim.
 The independent gate remains blocked on #1 even when all local inputs exist.

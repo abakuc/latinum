@@ -11,8 +11,8 @@ contract. Never expose either fixture as an external API.
 A launcher accepts exactly one target. With no external URL it verifies the
 approved distribution digest, allocates an exclusive game namespace, starts
 a private stack, and retains its opaque installation handle. Local profiles
-are aws (Floci DynamoDB), cloudflare (Miniflare Durable Objects) and gcp
-(Floci Firestore). Each isolates TigerBeetle, RabbitMQ, identity and durable
+are aws (Floci DynamoDB), cloudflare (Miniflare Durable Objects), gcp
+(Floci Firestore) and postgres (a pinned PostgreSQL container). Each isolates TigerBeetle, RabbitMQ, identity and durable
 control-plane state. A failed startup is still subject to owned cleanup.
 
 With an external URL, use an operator-approved HTTPS origin with no userinfo,
