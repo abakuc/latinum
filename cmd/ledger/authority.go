@@ -35,6 +35,7 @@ type approvalProof struct {
 	At                                uint64
 }
 type directory struct {
+	Revoked         map[string]bool
 	Generation      uint64
 	Revision, Limit string
 	Dual            *bool
@@ -52,6 +53,25 @@ func (a *authority) read() (directory, bool) {
 	b, e := os.ReadFile(filepath.Join(a.dir, "policy.json"))
 	if e != nil || json.Unmarshal(b, &d) != nil || !name.MatchString(d.Revision) || d.Dual == nil || d.Generation == 0 || !integer.MatchString(d.Limit) {
 		return directory{}, false
+	}
+	if a.profile != "" {
+		sessions, err := os.ReadFile(filepath.Join(a.dir, "sessions.json"))
+		var issued map[string]session
+		if err != nil || json.Unmarshal(sessions, &issued) != nil || len(issued) == 0 {
+			return directory{}, false
+		}
+		if d.Sessions == nil {
+			d.Sessions = map[string]session{}
+		}
+		for k, v := range issued {
+			d.Sessions[k] = v
+		}
+	}
+	for k, v := range d.Sessions {
+		if d.Revoked[v.Subject] || d.Revoked[v.ID] {
+			v.Active = false
+			d.Sessions[k] = v
+		}
 	}
 	return d, true
 }

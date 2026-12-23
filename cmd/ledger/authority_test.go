@@ -110,3 +110,19 @@ func TestRollingLimit(t *testing.T) {
 		t.Fatal("limit boundary")
 	}
 }
+
+func TestBridgeDoesNotOverrideRevocation(t *testing.T) {
+	a := authority{dir: t.TempDir(), profile: "aws"}
+	for file, body := range map[string]string{
+		"policy.json":   `{"generation":2,"revision":"changed","dual":true,"limit":"9","revoked":{"alice":true}}`,
+		"sessions.json": `{"prior":{"subject":"alice","active":true},"next":{"subject":"alice","active":true},"different":{"subject":"bob","active":true}}`,
+	} {
+		if err := os.WriteFile(filepath.Join(a.dir, file), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, ok := a.read()
+	if !ok || d.Sessions["prior"].Active || d.Sessions["next"].Active || !d.Sessions["different"].Active || !*d.Dual || d.Generation != 2 {
+		t.Fatal("policy lost on renewal")
+	}
+}
