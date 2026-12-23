@@ -10,7 +10,7 @@ Owners are Latinum for the connected service and Holodeck for independent observ
 4. Use stable leg IDs and one linked TigerBeetle batch for a split. Persist uncertainty before send. Look up all legs before retry. A partial match or different immutable field stops reconciliation.
 5. Admit a closed set of templates for payment, split, refund and reversal. Refuse arbitrary scripts, force and cross-currency moves. Keep the existing simple reservation and capture route compatible.
 6. Preview has no side effects. Bind approval to exact template revision, scope, postings, metadata and reference. Revalidate at submission, vote and recovery. A changed plan needs new approval.
-7. Compensate by reversing original posting directions and referencing the released original. A reversal covers the entire remainder. Bound cumulative refunds per leg. Serialise competing approvals and never delete history.
+7. Compensate by reversing original posting directions and referencing the released original. A reversal covers the entire remainder. Bound cumulative refunds by what the original credited to each account, not per leg. Serialise competing approvals and never delete history.
 8. Use the transfer ID as the scoped retry key. An identical retry returns its existing effect. Changed content conflicts. Enforce reference uniqueness and bound metadata.
 9. Read account statements and a trial balance from a single reconciled scope revision. Show funding, both sides of every posting and separate debit and credit totals. Require equality with TigerBeetle. Never authorise using reports.
 
