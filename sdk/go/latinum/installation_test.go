@@ -9,6 +9,7 @@ import (
 	l "github.com/abakuc/latinum/sdk/go/latinum"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -109,20 +110,35 @@ func TestInstallation(t *testing.T) {
 	later := pay
 	later.Request = "after"
 	send(later)
-	if err := os.WriteFile(filepath.Join(root, "restart"), nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < 120; i++ {
-		if _, e := os.Stat(filepath.Join(root, "restart")); os.IsNotExist(e) {
-			break
+	restart := func(from, to string, store bool) {
+		t.Helper()
+		if store {
+			if err := os.WriteFile(filepath.Join(root, "restart-store"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
 		}
-		time.Sleep(250 * time.Millisecond)
+		if err := os.Rename(filepath.Join(dir, "api"), filepath.Join(dir, to)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(dir, from), filepath.Join(dir, "api")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "restart"), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 120; i++ {
+			if _, e := os.Stat(filepath.Join(root, "restart")); os.IsNotExist(e) {
+				break
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		if _, e := os.Stat(filepath.Join(root, "restart")); !os.IsNotExist(e) {
+			t.Fatal("no restart")
+		}
+		c = connect(0)
+		send(pay)
 	}
-	if _, e := os.Stat(filepath.Join(root, "restart")); !os.IsNotExist(e) {
-		t.Fatal("no restart")
-	}
-	c = connect(0)
-	send(pay)
+	restart("previous", "current", true)
 	rest, e := c.Statement(ctx, id, page.Next, page.End)
 	if e != nil || rest.Next != page.End {
 		t.Fatal("page recovery", e)
@@ -137,6 +153,11 @@ func TestInstallation(t *testing.T) {
 	result, e := c.Reconcile(ctx, id)
 	if e != nil || len(result.Accounts) != 2 || result.Accounts[0].DebitsPosted != "525" || result.Accounts[1].CreditsPosted != "525" || result.Accounts[1].CreditsPending != "0" {
 		t.Fatal(result, e)
+	}
+	restart("current", "previous", false)
+	upgraded, e := c.Reconcile(ctx, id)
+	if e != nil || !reflect.DeepEqual(upgraded, result) {
+		t.Fatal("upgrade changed reconciliation", e)
 	}
 	t.Log("82 instructions, 525 posted, no pending after restart and duplicate replay")
 }

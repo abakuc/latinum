@@ -24,11 +24,14 @@ if [[ "$PROFILE" != cloudflare ]]; then services+=("$PROFILE"); fi
 compose up -d --no-build --pull missing "${services[@]}"
 broker=$(compose ps -q broker)
 [[ -n "$broker" ]]
+wait_store() {
 for i in {1..100}; do
  if compose exec -T store node -e 'fetch("http://127.0.0.1:8888/ready").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'; then break; fi
  sleep 1
 done
 compose exec -T store node -e 'fetch("http://127.0.0.1:8888/ready").then(r=>process.exit(r.ok?0:1))'
+}
+wait_store
 worker=(docker run --rm --pull=never --network "container:$broker" --label "latinum.project=$COMPOSE_PROJECT_NAME"
  --cap-drop=ALL --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp)
 image="$COMPOSE_PROJECT_NAME-fixture"
@@ -54,6 +57,11 @@ last=$SECONDS
 while [[ ! -f "$control/stop" ]]; do
  if [[ -f "$control/restart" ]]; then
    docker stop -t 5 "$api" >/dev/null
+   if [[ -f "$control/restart-store" ]]; then
+     compose restart -t 5 store
+     wait_store
+     rm "$control/restart-store"
+   fi
    start_api
    rm "$control/restart"
  fi

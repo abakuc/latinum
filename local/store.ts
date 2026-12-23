@@ -18,8 +18,12 @@ async function aws():Promise<Commit> {
   const db = new DynamoDBClient({endpoint:'http://127.0.0.1:4566',region:'us-east-1',
     credentials:{accessKeyId:'test',secretAccessKey:'test'},maxAttempts:1})
   const TableName = 'latinum'
+  try {
   await db.send(new CreateTableCommand({TableName, BillingMode:'PAY_PER_REQUEST',
     KeySchema:[{AttributeName:'id',KeyType:'HASH'}], AttributeDefinitions:[{AttributeName:'id',AttributeType:'S'}]}))
+  } catch (error) {
+    if (process.env.LATINUM_CONSUMER !== '1' || !(error instanceof Error) || error.name !== 'ResourceInUseException') throw error
+  }
   snapshot=async()=>{
     const {Items,Count,ScannedCount,LastEvaluatedKey}=await db.send(new ScanCommand({TableName,ConsistentRead:true,Limit:40}))
     if(LastEvaluatedKey)throw Error("incomplete snapshot")
@@ -158,10 +162,19 @@ const profile=process.argv[2]
 const selected=({aws,gcp,cloudflare,postgres} as const)[profile]
 if(!['aws','gcp','cloudflare','postgres'].includes(profile)) throw Error('unsupported profile')
 const commit=await selected()
+// Store bootstrap exercises create-only fixtures. A warm adapter restart
+// must leave both the fixture and all journal records intact.
+const consumer=process.env.LATINUM_CONSUMER==='1'
+const marker='consumer-bootstrap'
+const prior=consumer ? await commit(marker,'',[]) : ''
+if (prior && prior!==profile) throw Error('wrong consumer profile')
+if (!prior) {
 const receipt=await approve(commit)
 console.log("authority", JSON.stringify(receipt))
 console.log("authority-snapshot",JSON.stringify(await snapshot()))
 await exercise(commit)
+if(consumer && await commit(marker,profile,[marker]) !== "created") throw Error("bootstrap conflict")
+}
 createServer(async(req,res)=>{
   if(req.url==='/ready') return res.end('ready')
   const lookup=req.url==='/lookup'

@@ -38,7 +38,8 @@ cleanup() {
     ids=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
     [[ -z "$ids" ]] || exit 1
   done
-  docker image rm "$COMPOSE_PROJECT_NAME-fixture" >/dev/null
+  if ((status==0)); then docker image rm "$COMPOSE_PROJECT_NAME-fixture" >/dev/null; elif docker image inspect "$COMPOSE_PROJECT_NAME-fixture" >/dev/null 2>&1; then docker image rm "$COMPOSE_PROJECT_NAME-fixture" >/dev/null; fi
+  [[ -z $(docker container ls -aq --filter "label=latinum.project=$COMPOSE_PROJECT_NAME") ]] || exit 1
   rm -rf "$work"
   echo "Cleaned $COMPOSE_PROJECT_NAME"
   exit "$status"
@@ -52,6 +53,7 @@ cp core/target/wasm32-unknown-unknown/release/latinum_decisions.wasm "$work/deci
 cp "$work/decisions.wasm" "$work/comparison/decisions.wasm"
 if [[ ${2:-} == --consumer ]]; then
   sed -i "s/^    build: \.$/    build: {context: ., target: consumer}/" "$work/compose.yaml"
+  sed -i '/^  store:$/a\    environment: {LATINUM_CONSUMER: "1"}' "$work/compose.yaml"
   trap cleanup EXIT
   compose build store
   source local/consumer.sh

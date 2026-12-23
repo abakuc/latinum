@@ -163,7 +163,7 @@ func (a *authority) permit(ctx context.Context, j journal, token string, e entry
 	if err != nil && !replay {
 		return unknown
 	}
-	if !replay && !valid(rows, e) {
+	if !replay && (!valid(rows, e) || len(rows) >= capacity) {
 		return conflict
 	}
 	d, ok := a.read()

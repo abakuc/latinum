@@ -37,6 +37,10 @@ func (s *prefixStore) call(ctx context.Context, path string, args ...string) (st
 }
 
 func statement(w http.ResponseWriter, r *http.Request, rows []record, id uint32) {
+	if r.URL.ForceQuery || r.URL.RawPath != "" {
+		respond(w, 400, "invalid")
+		return
+	}
 	q := r.URL.Query()
 	start, e1 := strconv.Atoi(q.Get("offset"))
 	end, e2 := strconv.Atoi(q.Get("end"))
@@ -57,6 +61,7 @@ func statement(w http.ResponseWriter, r *http.Request, rows []record, id uint32)
 	respond(w, 200, map[string]any{"next": next, "end": end, "entries": all[start:next]})
 }
 func (s *server) ready(ctx context.Context, w http.ResponseWriter, g grant) {
+	w.Header().Set("X-Latinum-Journal-Capacity", strconv.Itoa(capacity))
 	_, err := s.engine.QueryAccounts(tb.QueryFilter{Limit: 1})
 	if err != nil {
 		fail(w, unknown)
