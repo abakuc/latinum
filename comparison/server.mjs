@@ -2,7 +2,7 @@ import { installed } from './installed.mjs'
 import { execFile } from 'node:child_process'
 import { transfers } from './transfers.mjs'
 import { gateway } from './ledger.mjs'
-import { DatabaseSync } from 'node:sqlite'
+import { openControl, statements } from './control.mjs'
 import { createServer } from 'node:http'
 import { readFileSync, writeFileSync, renameSync, mkdirSync, statSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -23,31 +23,9 @@ if (statSync(home).mode & 0o077) throw Error('Use a private directory')
 const configPath = join(home, 'work.json')
 const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath)) : {}
 const anchor = scope => (config[scope] ? digest(JSON.stringify(config[scope])) : null)
-const database = new DatabaseSync(join(home, 'queue.db'))
-database.exec(`
- PRAGMA busy_timeout=5000;
- PRAGMA journal_mode=WAL;
- PRAGMA synchronous=FULL;
- CREATE TABLE IF NOT EXISTS events(scope TEXT,version INTEGER,body TEXT NOT NULL,PRIMARY KEY(scope,version));
- CREATE TABLE IF NOT EXISTS observations(scope TEXT NOT NULL,body TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS directory(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY,invitation TEXT,expires INTEGER,credential TEXT UNIQUE,key TEXT,counter INTEGER);
-`)
-const run = (sql, ...values) => database.prepare(sql).run(...values)
-const get = (sql, ...values) => database.prepare(sql).get(...values)
+const control = await openControl(home)
 function check(ok) {
   if (!ok) throw Error('denied')
-}
-function atomic(fn) {
-  database.exec('BEGIN IMMEDIATE')
-  try {
-    const result = fn()
-    database.exec('COMMIT')
-    return result
-  } catch (error) {
-    database.exec('ROLLBACK')
-    throw error
-  }
 }
 const directoryFile = process.env.LATINUM_CONFIG || fileURLToPath(new URL('../config.yml', import.meta.url))
 const directory = seed(directoryFile)
@@ -78,26 +56,23 @@ function extendsDirectory(old) {
     )
   })
 }
-atomic(() => {
-  const existing = get('SELECT body FROM directory WHERE id=1')
-  const populated = !!get('SELECT 1 FROM users LIMIT 1')
+await control.atomic(async tx => {
+  const existing = await tx.get('SELECT body FROM directory WHERE id=1')
+  const populated = !!(await tx.get('SELECT 1 FROM users LIMIT 1'))
   const pinned = existing?.body ?? (populated ? JSON.stringify(seed('--original')) : encoded)
   const prior = JSON.parse(pinned)
   if (!extendsDirectory(prior))
     throw Error(
       'Team differs from the initial config.yml. Restore the original configuration or run ./latinum with a fresh directory.',
     )
-  if (!existing) run('INSERT INTO directory VALUES(1,?)', encoded)
-  else if (pinned !== encoded) run('UPDATE directory SET body=? WHERE id=1', encoded)
+  if (!existing) await tx.run('INSERT INTO directory VALUES(1,?)', encoded)
+  else if (pinned !== encoded) await tx.run('UPDATE directory SET body=? WHERE id=1', encoded)
   let additions = scopes
   if (populated || existing) {
     const expected = prior.workspaces
       .flatMap(w => w.members.map(m => identityScope(w.scope) + '/' + m.id))
       .sort()
-    const stored = database
-      .prepare('SELECT name FROM users ORDER BY name')
-      .all()
-      .map(x => x.name)
+    const stored = (await tx.all('SELECT name FROM users ORDER BY name')).map(x => x.name)
     check(JSON.stringify(expected) === JSON.stringify(stored))
     additions = scopes.filter(scope => !prior.workspaces.some(w => w.scope === scope))
     if (!additions.length) return
@@ -109,7 +84,7 @@ atomic(() => {
       const name = identityScope(scope) + '/' + person,
         token = random()
       invitations[name] = token
-      run(
+      await tx.run(
         'INSERT INTO users(name,invitation,expires) VALUES(?,?,?)',
         name,
         digest(token),
@@ -122,7 +97,7 @@ atomic(() => {
     mode: 0o600,
   })
   renameSync(temp, file)
-})
+}, { serializable: true })
 useDirectory(directory)
 const rpID = 'localhost'
 const pending = new Map(),
@@ -130,33 +105,34 @@ const pending = new Map(),
   flows = new Map(),
   tested = new Map()
 const nameOf = a => identityScope(a.scope) + '/' + a.person
-function user(a) {
-  return get('SELECT * FROM users WHERE name=?', nameOf(a))
+function user(a, tx = control) {
+  return tx.get('SELECT * FROM users WHERE name=?', nameOf(a))
 }
-function load(scope) {
-  const row = get('SELECT body FROM events WHERE scope=? ORDER BY version DESC LIMIT 1', scope)
+async function load(scope, tx = control) {
+  const row = await tx.get('SELECT body FROM events WHERE scope=? ORDER BY version DESC LIMIT 1', scope)
   return row ? JSON.parse(row.body) : initial(scope)
 }
-function session(sid) {
+async function session(sid) {
   const a = sessions.get(sid)
-  check(a && a.until > Date.now() && a.generation === load(a.scope).generation)
+  check(a && a.until > Date.now() && a.generation === (await load(a.scope)).generation)
   return a
 }
 function connection(a, s) {
   if (!workforce(a.scope).includes(a.person) || !s.enabled || s.active.provider !== 'work') return
   check(s.active.anchor === anchor(s.scope) && a.work === s.active.id && a.workUntil > Date.now())
 }
-function current(a, s = load(a.scope)) {
+async function current(a, s) {
+  s ??= await load(a.scope)
   connection(a, s)
   return view(s, a, Date.now())
 }
-function attest(s, cmd) {
+async function attest(s, cmd) {
   const d = s.draft
   check(d && d.id === cmd.draft)
   for (const person of workforce(s.scope)) {
     const id = { scope: s.scope, person }
     if (d.provider === 'passkey') {
-      check(user(id).credential)
+      check((await user(id)).credential)
       check(
         [...sessions.values()].some(
           a =>
@@ -180,12 +156,12 @@ async function options(sid, cmd) {
     check(typeof cmd.tenant === 'string' && typeof cmd.person === 'string')
     const scope = scopes.find(value => identityScope(value) === cmd.tenant)
     check(scopes.includes(scope) && members(scope).some(m => m.id === cmd.person))
-    a = { scope, person: cmd.person, generation: load(scope).generation }
+    a = { scope, person: cmd.person, generation: (await load(scope)).generation }
   } else {
-    a = session(sid)
-    current(a)
+    a = await session(sid)
+    await current(a)
   }
-  const row = user(a)
+  const row = await user(a)
   let opts
   if (register) {
     check(row.invitation && row.expires > Date.now() && digest(cmd.token) === row.invitation)
@@ -229,7 +205,7 @@ async function complete(sid, packet, res) {
       Object.keys(packet).sort().join(',') === 'credential,ticket',
   )
   const { a, auth, register, cmd, challenge } = entry
-  const row = user(a)
+  const row = await user(a)
   const args = {
     response: packet.credential,
     expectedChallenge: challenge,
@@ -255,32 +231,26 @@ async function complete(sid, packet, res) {
     check(r.verified && r.authenticationInfo.userVerified)
     next = r.authenticationInfo.newCounter
   }
-  return atomic(() => {
+  return control.atomic(async tx => {
     const now = Date.now(),
-      s = load(a.scope)
+      s = await load(a.scope, tx)
     check(now < entry.until && a.generation === s.generation)
     if (register) {
       check(
-        run(
-          'UPDATE users SET invitation=NULL,credential=?,key=?,counter=? WHERE name=? AND invitation=? AND expires>?',
+        (await tx.run(
+          statements.redeem,
           next.id,
           Buffer.from(next.publicKey).toString('base64url'),
           next.counter,
           row.name,
           row.invitation,
           now,
-        ).changes === 1,
+        )).changes === 1,
       )
       return { registered: true }
     }
     check(
-      run(
-        'UPDATE users SET counter=? WHERE name=? AND credential=? AND counter=?',
-        next,
-        row.name,
-        row.credential,
-        row.counter,
-      ).changes === 1,
+      (await tx.run(statements.counter, next, row.name, row.credential, row.counter)).changes === 1,
     )
     if (auth) {
       const key = random()
@@ -289,17 +259,16 @@ async function complete(sid, packet, res) {
       res.setHeader('Set-Cookie', 'lab=' + key + '; Path=/; SameSite=Lax; HttpOnly; Max-Age=900')
       return { signed: true }
     }
-    check(session(sid) === a)
+    check((await session(sid)) === a)
     connection(a, s)
     if (['test', 'activate'].includes(cmd.action) && s.draft?.provider === 'work')
       check(s.draft.anchor === anchor(s.scope))
     const proof =
       cmd.action === 'test'
-        ? { ...attest(s, cmd), anchor: anchor(s.scope) }
+        ? { ...(await attest(s, cmd)), anchor: anchor(s.scope) }
         : { anchor: anchor(s.scope) }
     const after = change(s, a, cmd, now, proof)
-    if (after !== s)
-      run('INSERT INTO events VALUES(?,?,?)', s.scope, after.revision, JSON.stringify(after))
+    if (after !== s) await tx.append(s.scope, after.revision, JSON.stringify(after))
     if (after.generation !== s.generation) return { reauthenticate: true }
     return view(after, a, now)
   })
@@ -335,7 +304,7 @@ createServer(async (req, res) => {
     check('http://' + req.headers.host === origin)
     const sid = /(?:^|; )lab=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1]
     if (req.headers['x-latinum-context']) {
-      const a = session(sid)
+      const a = await session(sid)
       check(req.headers['x-latinum-context'] === a.scope + '|' + a.person + '|' + a.generation)
     }
     const url = new URL(req.url, origin)
@@ -360,18 +329,18 @@ createServer(async (req, res) => {
           req.headers.accept === 'text/event-stream' &&
           (!req.headers.origin || req.headers.origin === origin),
       )
-      const actor = session(sid)
-      const state = load(actor.scope)
+      const actor = await session(sid)
+      const state = await load(actor.scope)
       connection(actor, state)
       check(state.enabled)
       let revision = state.revision
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
       res.write('retry: 4000\n\n')
       let ticks = 0
-      const timer = setInterval(() => {
+      const timer = setInterval(async () => {
         try {
-          check(session(sid) === actor)
-          const next = load(actor.scope)
+          check((await session(sid)) === actor)
+          const next = await load(actor.scope)
           connection(actor, next)
           check(next.enabled)
           if (revision !== next.revision) {
@@ -394,7 +363,7 @@ createServer(async (req, res) => {
           req.headers['x-latinum-context'] &&
           !req.headers.authorization,
       )
-      const actor = session(sid)
+      const actor = await session(sid)
       const data = await ledger.read(sid)
       if (
         !data ||
@@ -417,8 +386,8 @@ createServer(async (req, res) => {
         renderer.stdin.end(JSON.stringify({ account, currency, scale, asOf, available }))
       })
       if (!html) return res.writeHead(503).end()
-      check(session(sid) === actor)
-      const state = load(actor.scope)
+      check((await session(sid)) === actor)
+      const state = await load(actor.scope)
       connection(actor, state)
       check(state.enabled && state.revision === data.revision)
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -427,17 +396,14 @@ createServer(async (req, res) => {
     }
     if (path === '/reconciliation' && req.method === 'GET') {
       check(!url.search && req.headers.authorization === undefined)
-      const a = session(sid)
-      current(a)
-      const checks = database
-        .prepare('SELECT body FROM observations WHERE scope=? ORDER BY rowid DESC')
-        .all(a.scope)
-        .map(r => JSON.parse(r.body))
+      const a = await session(sid)
+      await current(a)
+      const checks = (await control.observations(a.scope)).map(r => JSON.parse(r.body))
       return send({ scope: a.scope, checks })
     }
     if (req.method === 'GET' && path === '/ledgers') {
-      const a = session(sid)
-      current(a)
+      const a = await session(sid)
+      await current(a)
       const [tenant, code] = a.scope.split('/')
       return send({
         ledgers: [
@@ -486,9 +452,9 @@ createServer(async (req, res) => {
       check(!url.search && req.headers.authorization === undefined)
       const snapshot = await ledger.read(sid)
       if (!snapshot) return res.writeHead(503).end('{}')
-      const actor = session(sid)
-      const state = load(actor.scope)
-      const rows = transfers({ ...current(actor, state), revision: state.revision }, snapshot)
+      const actor = await session(sid)
+      const state = await load(actor.scope)
+      const rows = transfers({ ...(await current(actor, state)), revision: state.revision }, snapshot)
       if (!rows) return res.writeHead(503).end('{}')
       if (!lookup[1]) return send({ transfers: rows })
       const row = rows.find(t => t.transferId === lookup[1])
@@ -551,8 +517,8 @@ createServer(async (req, res) => {
           q.get('code') &&
           !q.has('error'),
       )
-      const a = session(sid)
-      const stateAtCallback = load(a.scope)
+      const a = await session(sid)
+      const stateAtCallback = await load(a.scope)
       const target = [stateAtCallback.draft, stateAtCallback.active].find(
         x => x?.id === flow.target,
       )
@@ -564,8 +530,8 @@ createServer(async (req, res) => {
         q.get('code'),
         member(a).role === 'maker' ? target.makers : target.reviewers,
       )
-      check(session(sid) === a && flow.until > Date.now())
-      const s = load(a.scope)
+      check((await session(sid)) === a && flow.until > Date.now())
+      const s = await load(a.scope)
       check([s.active?.id, s.draft?.id].includes(flow.target))
       tested.set(flow.target + '/' + a.person, Date.now() + 300000)
       a.work = flow.target
@@ -573,8 +539,8 @@ createServer(async (req, res) => {
       return res.writeHead(303, { Location: '/' }).end()
     }
     if (req.method === 'GET' && path === '/queue') {
-      const a = session(sid),
-        s = load(a.scope)
+      const a = await session(sid),
+        s = await load(a.scope)
       const canLink = !!config[a.scope] && workforce(a.scope).includes(a.person)
       const work = canLink && s.draft?.provider === 'work'
       if (
@@ -584,7 +550,7 @@ createServer(async (req, res) => {
       )
         return send({ needsLogin: true, work, scope: a.scope, person: a.person })
       return send({
-        ...current(a),
+        ...(await current(a)),
         work,
         revision: s.revision,
         connected: process.argv.includes('--connected'),
@@ -603,19 +569,19 @@ createServer(async (req, res) => {
     const data = JSON.parse(body)
     if (path === '/ledgers' || path === '/accounts') {
       check(!url.search && req.headers.authorization === undefined)
-      const actor = session(sid)
-      check(current(actor).admin && req.headers['x-latinum-context'])
+      const actor = await session(sid)
+      check((await current(actor)).admin && req.headers['x-latinum-context'])
       const result = await ledger.register(sid, path, body)
       if (result?.status === 200) return send(JSON.parse(result.text))
       return res.writeHead([400, 403, 404, 409].includes(result?.status) ? result.status : 503).end('{}')
     }
     if (path === '/reconciliation') {
       check(!url.search && req.headers.authorization === undefined && JSON.stringify(data) === '{}')
-      const a = session(sid),
-        state = load(a.scope)
-      current(a, state)
+      const a = await session(sid),
+        state = await load(a.scope)
+      await current(a, state)
       const d = await ledger.read(sid)
-      check(session(sid) === a && load(a.scope).revision === state.revision)
+      check((await session(sid)) === a && (await load(a.scope)).revision === state.revision)
       const record = { id: random(), time: Date.now(), revision: state.revision, status: 'Unknown' }
       if (d && d.scope === a.scope && d.revision === state.revision && d.debits === d.credits) {
         Object.assign(record, {
@@ -629,13 +595,13 @@ createServer(async (req, res) => {
           receipts: Object.keys(d.receipts ?? {}).length,
         })
       }
-      run('INSERT INTO observations(scope,body) VALUES(?,?)', a.scope, JSON.stringify(record))
+      await control.run('INSERT INTO observations(scope,body) VALUES(?,?)', a.scope, JSON.stringify(record))
       return send(record)
     }
     if (path === '/simulate') {
-      const actor = session(sid),
-        state = load(actor.scope)
-      current(actor, state)
+      const actor = await session(sid),
+        state = await load(actor.scope)
+      await current(actor, state)
       const role = members(actor.scope).find(m => m.id === actor.person)?.role
       check(['admin', 'reviewer'].includes(role) || data.operator === actor.person)
       check(
@@ -668,8 +634,8 @@ createServer(async (req, res) => {
           data.request &&
           Object.keys(data).every(k => ['transferId', 'request', 'templateRevision', 'previewDigest'].includes(k)),
       )
-      const a = session(sid),
-        state = load(a.scope)
+      const a = await session(sid),
+        state = await load(a.scope)
       connection(a, state)
       const cmd = { id: data.transferId, request: data.request }
       if (Object.hasOwn(data, 'templateRevision')) {
@@ -684,7 +650,7 @@ createServer(async (req, res) => {
     }
     if (path === '/pair') {
       check(JSON.stringify(data) === '{}')
-      return send(ledger.pair(sid))
+      return send(await ledger.pair(sid))
     }
     if (path === '/logout') {
       sessions.delete(sid)
@@ -693,8 +659,8 @@ createServer(async (req, res) => {
     if (path === '/begin') return send(await options(sid, data))
     if (path === '/finish') return send(await complete(sid, data, res))
     check(path === '/connect')
-    const a = session(sid),
-      s = load(a.scope),
+    const a = await session(sid),
+      s = await load(a.scope),
       target = data.draft ? s.draft : s.active
     check(target?.provider === 'work' && workforce(a.scope).includes(a.person))
     check(target.anchor === anchor(a.scope))

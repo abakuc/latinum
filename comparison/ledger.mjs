@@ -5,15 +5,15 @@ import { random } from './provider.mjs'
 
 export function gateway(home, session, load, connection, projection) {
   const codes = new Map()
-  function grant(sid) {
-    const actor = session(sid)
-    const state = load(actor.scope)
+  async function grant(sid) {
+    const actor = await session(sid)
+    const state = await load(actor.scope)
     connection(actor, state)
     if (!state.enabled) throw Error('inactive')
     return { actor, revision: state.revision }
   }
-  function pair(sid) {
-    grant(sid)
+  async function pair(sid) {
+    await grant(sid)
     for (const [key, entry] of codes) if (entry.until <= Date.now()) codes.delete(key)
     if (codes.size >= 64) throw Error('busy')
     const code = random()
@@ -28,7 +28,7 @@ export function gateway(home, session, load, connection, projection) {
       if (!entry || sid || entry.until <= Date.now()) throw Error('denied')
       sid = entry.sid
     }
-    const { actor, revision } = grant(sid)
+    const { actor, revision } = await grant(sid)
     const result = await new Promise(resolve => {
       const request = get(
         {
@@ -52,7 +52,7 @@ export function gateway(home, session, load, connection, projection) {
       request.on('error', () => resolve(null))
     })
     const domain = result && includeDomain ? await projection?.(actor) : undefined
-    const current = grant(sid)
+    const current = await grant(sid)
     if (current.actor !== actor || current.revision !== revision) throw Error('stale')
     if (!result) return null
     const snapshot = JSON.parse(result)
@@ -61,7 +61,7 @@ export function gateway(home, session, load, connection, projection) {
     return snapshot
   }
   async function register(sid, path, body) {
-    const { actor, revision } = grant(sid)
+    const { actor, revision } = await grant(sid)
     const result = await new Promise(resolve => {
       const req = request({
         method: 'POST',
@@ -85,7 +85,7 @@ export function gateway(home, session, load, connection, projection) {
       req.on('error', () => resolve(null))
       req.end(body)
     })
-    const after = grant(sid)
+    const after = await grant(sid)
     if (after.actor !== actor || after.revision !== revision) throw Error('stale')
     return result
   }
