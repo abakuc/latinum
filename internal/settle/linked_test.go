@@ -1,6 +1,7 @@
 package settle
 
 import (
+	"errors"
 	"github.com/abakuc/latinum/internal/book"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 	"slices"
@@ -10,16 +11,26 @@ import (
 type replica struct {
 	rows    []tb.Transfer
 	creates int
+	refuse  tb.CreateTransferStatus
 }
 
 func (r *replica) LookupTransfers([]tb.Uint128) ([]tb.Transfer, error) { return r.rows, nil }
 func (r *replica) CreateTransfers(b []tb.Transfer) ([]tb.CreateTransferResult, error) {
 	r.creates++
+	results := make([]tb.CreateTransferResult, len(b))
+	if r.refuse != 0 {
+		for i := range results {
+			results[i].Status = tb.TransferLinkedEventFailed
+		}
+		results[len(b)-1].Status = r.refuse
+		return results, nil
+	}
 	r.rows = slices.Clone(b)
 	for i := range r.rows {
 		r.rows[i].Timestamp = uint64(i + 1)
+		results[i] = tb.CreateTransferResult{Timestamp: uint64(i + 1), Status: tb.TransferCreated}
 	}
-	return nil, nil
+	return results, nil
 }
 func TestLinkedRecovery(t *testing.T) {
 	p, err := book.Build("north/eur7", book.Chart{"asset:cash": "asset", "liability:payable": "liability", "revenue:fee": "revenue"}, book.Request{Template: "split", Reference: "a", Postings: []book.Posting{{Debit: "asset:cash", Credit: "liability:payable", Amount: "10"}, {Debit: "asset:cash", Credit: "revenue:fee", Amount: "1"}}}, nil)
@@ -46,5 +57,32 @@ func TestLinkedRecovery(t *testing.T) {
 		if _, err = Ensure(r, batch, false, nil); err == nil || r.creates != 1 {
 			t.Fatal("partial batch")
 		}
+	}
+}
+
+// A definite refusal is reported as Refused, not as a lost reply, and nothing is
+// recorded as posted.
+func TestLedgerRefusal(t *testing.T) {
+	p, err := book.Build("north/eur7", book.Chart{"asset:cash": "asset", "liability:payable": "liability", "revenue:fee": "revenue"}, book.Request{Template: "split", Reference: "a", Postings: []book.Posting{{Debit: "asset:cash", Credit: "liability:payable", Amount: "10"}, {Debit: "asset:cash", Credit: "revenue:fee", Amount: "1"}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, _ := Batches(p, "one", "seal")
+	for _, status := range []tb.CreateTransferStatus{tb.TransferExceedsCredits, tb.TransferIDAlreadyFailed} {
+		r := &replica{refuse: status}
+		_, err := Ensure(r, h, false, nil)
+		var refused *Refused
+		if !errors.As(err, &refused) || refused.Status[len(h)-1] != status || len(r.rows) != 0 || r.creates != 1 {
+			t.Fatalf("%v: got %v", status, err)
+		}
+		if errors.Is(err, ErrMismatch) {
+			t.Fatal("refusal reported as a lost reply")
+		}
+	}
+	if err := refusal(nil, 2); !errors.Is(err, ErrMismatch) {
+		t.Fatal("missing results accepted")
+	}
+	if err := refusal([]tb.CreateTransferResult{{Status: tb.TransferExists}, {Status: tb.TransferCreated}}, 2); err != nil {
+		t.Fatal("existing transfer treated as refusal", err)
 	}
 }

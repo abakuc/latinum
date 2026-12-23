@@ -114,6 +114,11 @@ func (w *worker) batch(batch []tb.Transfer) ([]tb.Transfer, error) {
 	if err != nil {
 		return nil, err
 	}
+	if phase == "refused" {
+		// Recorded refusal: never send this batch again. The scope stays failed closed
+		// until an operator resolves the release.
+		return nil, fmt.Errorf("%w: batch %s was refused by the ledger", mismatch, token)
+	}
 	if phase != "unknown" && phase != "confirmed" {
 		return nil, mismatch
 	}
@@ -123,6 +128,15 @@ func (w *worker) batch(batch []tb.Transfer) ([]tb.Transfer, error) {
 		}
 	}
 	rows, err := settle.Ensure(w.client, batch, phase == "confirmed", w.afterSend)
+	var refused *settle.Refused
+	if errors.As(err, &refused) {
+		// A definite refusal posted nothing. Record it durably so the worker stops
+		// retrying a batch that cannot succeed.
+		if _, uerr := w.db.Exec("UPDATE sends SET phase='refused' WHERE id=? AND payload=? AND phase='unknown'", token, payload); uerr != nil {
+			return nil, uerr
+		}
+		return nil, fmt.Errorf("%w: batch %s: %v", mismatch, token, err)
+	}
 	if err != nil {
 		return nil, err
 	}

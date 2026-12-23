@@ -6,12 +6,50 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/abakuc/latinum/internal/book"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
 
 var ErrMismatch = errors.New("incomplete or different linked posting")
+
+// Refused reports a batch that TigerBeetle answered with a definite refusal, such
+// as exceeds_credits. Nothing was posted. Unlike a lost reply, sending the same
+// batch again cannot succeed: a transient refusal marks the IDs as failed
+// (id_already_failed), and any other refusal repeats. The caller must record the
+// refusal and stop sending.
+type Refused struct {
+	Status []tb.CreateTransferStatus
+}
+
+func (r *Refused) Error() string {
+	names := make([]string, len(r.Status))
+	for i, s := range r.Status {
+		names[i] = s.String()
+	}
+	return "ledger refused linked posting: " + strings.Join(names, ",")
+}
+
+// refusal returns the refusal in a create response, or nil when every transfer
+// was created or already exists. Only an exact lookup closes the operation.
+func refusal(results []tb.CreateTransferResult, n int) error {
+	if len(results) != n {
+		return ErrMismatch
+	}
+	refused := false
+	status := make([]tb.CreateTransferStatus, n)
+	for i, r := range results {
+		status[i] = r.Status
+		if r.Status != tb.TransferCreated && r.Status != tb.TransferExists {
+			refused = true
+		}
+	}
+	if refused {
+		return &Refused{Status: status}
+	}
+	return nil
+}
 
 type Engine interface {
 	LookupTransfers([]tb.Uint128) ([]tb.Transfer, error)
@@ -63,7 +101,11 @@ func Ensure(client Engine, batch []tb.Transfer, confirmed bool, after func(tb.Tr
 		return nil, err
 	}
 	if len(rows) == 0 && !confirmed {
-		if _, err = client.CreateTransfers(batch); err != nil {
+		results, err := client.CreateTransfers(batch)
+		if err != nil {
+			return nil, err
+		}
+		if err = refusal(results, len(batch)); err != nil {
 			return nil, err
 		}
 		if after != nil {
