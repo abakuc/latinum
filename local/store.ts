@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { Miniflare } from 'miniflare'
 import { Firestore } from '@google-cloud/firestore'
+import pg from "pg"
 import { DynamoDBClient, CreateTableCommand, ScanCommand, GetItemCommand, TransactWriteItemsCommand } from '@aws-sdk/client-dynamodb'
 
 // Empty rows request a read-only lookup. Missing records return the empty string.
@@ -95,10 +96,67 @@ async function cloudflare():Promise<Commit> {
     return r.text()
   }
 }
+// One PostgreSQL schema holds the provider-store records (specs/postgres/README.md).
+// Insert-only under READ COMMITTED: the primary key serialises two inserts of one
+// key, and the loser reads the winner's committed value back. No row is updated.
+async function postgres():Promise<Commit> {
+  const pool = new pg.Pool({host:'127.0.0.1',port:5432,user:'fixture',password:'fixture',database:'latinum',
+    max:4,connectionTimeoutMillis:2000,statement_timeout:5000})
+  let ready=false
+  for (let i=0;i<60 && !ready;i++) {
+    try { await pool.query('SELECT 1'); ready=true } catch { await new Promise(r=>setTimeout(r,1000)) }
+  }
+  if (!ready) throw Error('postgres unavailable')
+  // Acknowledge only durable commits: refuse a server that relaxes them.
+  for (const [name,expected] of [['fsync','on'],['full_page_writes','on'],['synchronous_commit','on'],['default_transaction_isolation','read committed']]) {
+    const {rows:[row]}=await pool.query('SELECT current_setting($1) AS v',[name])
+    if (row.v!==expected) throw Error('postgres '+name+' must be '+expected)
+  }
+  await pool.query('CREATE SCHEMA IF NOT EXISTS store')
+  await pool.query('CREATE TABLE IF NOT EXISTS store.records(id text PRIMARY KEY, payload text NOT NULL)')
+  snapshot=async()=>{
+    const {rows}=await pool.query('SELECT id,payload FROM store.records ORDER BY id LIMIT 41')
+    if(rows.length>40)throw Error("incomplete snapshot")
+    return {rows,count:rows.length}
+  }
+  return async (key,value,rows) => {
+    if (!rows.length) {
+      const {rows:[found]}=await pool.query('SELECT payload FROM store.records WHERE id=$1',[key])
+      return found?.payload ?? ''
+    }
+    const client=await pool.connect()
+    try {
+      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED')
+      const receipt=await client.query('INSERT INTO store.records(id,payload) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id',[key,value])
+      if (receipt.rowCount!==1) {
+        const {rows:[found]}=await client.query('SELECT payload FROM store.records WHERE id=$1',[key])
+        await client.query('ROLLBACK')
+        if (found===undefined) throw Error('receipt vanished')
+        return classify(found.payload,value)
+      }
+      const side=rows.slice(1)
+      if (side.length) {
+        const inserted=await client.query('INSERT INTO store.records(id,payload) SELECT unnest($1::text[]),$2 ON CONFLICT DO NOTHING RETURNING id',[side,value])
+        if (inserted.rowCount!==side.length) {
+          await client.query('ROLLBACK')
+          return 'conflict'
+        }
+      }
+      await client.query('COMMIT')
+      return 'created'
+    } catch(error) {
+      await client.query('ROLLBACK').catch(()=>{})
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+}
+
 
 const profile=process.argv[2]
-const selected=({aws,gcp,cloudflare} as const)[profile]
-if(!['aws','gcp','cloudflare'].includes(profile)) throw Error('unsupported profile')
+const selected=({aws,gcp,cloudflare,postgres} as const)[profile]
+if(!['aws','gcp','cloudflare','postgres'].includes(profile)) throw Error('unsupported profile')
 const commit=await selected()
 const receipt=await approve(commit)
 console.log("authority", JSON.stringify(receipt))

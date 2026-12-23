@@ -53,11 +53,12 @@ On Linux x86-64 with local Docker Compose and the [sandbox prerequisites](connec
 ./latinum --profile aws
 ./latinum --profile cloudflare
 ./latinum --profile gcp
+./latinum --profile postgres
 ```
 
 These commands start a fresh local lab, including TigerBeetle and RabbitMQ. Use the invitation path printed at startup. Stopping the lab discards the profile, including passkeys and ledger data. The default persistent launcher does not start RabbitMQ.
 
-The provider stores release and batch records plus CDC projections with conditional audit and inbox or outbox writes. AWS uses Floci DynamoDB, Cloudflare uses Miniflare Durable Objects and GCP uses Floci Firestore. Identity, approvals and the sender journal still use local SQLite. The connected CI matrix uses the same worker with a disposable test directory. These runs do not exercise hosted services, cloud IAM or disaster recovery.
+The provider stores release and batch records plus CDC projections with conditional audit and inbox or outbox writes. AWS uses Floci DynamoDB, Cloudflare uses Miniflare Durable Objects, GCP uses Floci Firestore and postgres uses a pinned PostgreSQL container. Identity, approvals and the sender journal still use local SQLite. The connected CI matrix uses the same worker with a disposable test directory. These runs do not exercise hosted services, cloud IAM or disaster recovery.
 
 ## Pin a transfer definition
 

@@ -28,7 +28,7 @@ type Readiness struct {
 // CheckReadiness checks a response from an already authenticated origin.
 // Inputs must be supplied independently of the response.
 func CheckReadiness(body []byte, tenant, profile string) error {
-	if len(body) > 16384 || strings.TrimSpace(tenant) == "" || (profile != "aws" && profile != "cloudflare" && profile != "gcp") {
+	if len(body) > 16384 || strings.TrimSpace(tenant) == "" || (profile != "aws" && profile != "cloudflare" && profile != "gcp" && profile != "postgres") {
 		return ErrUnavailable
 	}
 	if !utf8.Valid(body) || !json.Valid(body) || !exactObject(body, "contract", "scale", "tenant", "profile", "synthetic", "ready", "dependencies", "capabilities") {

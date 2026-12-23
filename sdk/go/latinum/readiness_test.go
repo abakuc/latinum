@@ -13,7 +13,7 @@ func TestReadiness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"aws", "cloudflare", "gcp"} {
+	for _, p := range []string{"aws", "cloudflare", "gcp", "postgres"} {
 		doc := strings.Replace(string(raw), "\"aws\"", "\""+p+"\"", 1)
 		if CheckReadiness([]byte(doc), "fixture-one", p) != nil {
 			t.Fatal(p)

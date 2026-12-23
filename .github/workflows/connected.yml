@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        provider: [aws, cloudflare, gcp]
+        provider: [aws, cloudflare, gcp, postgres]
     env:
       GOFLAGS: -p=2
     steps:

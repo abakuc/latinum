@@ -1,7 +1,7 @@
 # Latinum
 
 A self-hosted double-entry ledger project using TigerBeetle and RabbitMQ. The connected sandbox demonstrates escrow. See the [financial core and domain audit](contracts/domain-boundary.md) and [proposed architecture](docs/adr/0001-domain-boundary.md) for the separation in progress.
-[Try the disposable developer preview](local/preview.md) with `make preview PROVIDER=aws`, or select cloudflare or gcp.
+[Try the disposable developer preview](local/preview.md) with `make preview PROVIDER=aws`, or select cloudflare, gcp or postgres.
 
 
 **[Run the connected sandbox](local/connected.md)** with separate GBP, EUR and USD ledgers, seven-place amounts, passkey review, TigerBeetle reservation and settlement, reconciliation and read-only terminal and native viewers.
@@ -10,7 +10,7 @@ A self-hosted double-entry ledger project using TigerBeetle and RabbitMQ. The co
 
 Use `./latinum --desktop` for the [Linux desktop](apps/desktop/README.md). Both clients share the [ledger workspace](local/workspace.md), including transfer drawers, paginated statements and date filters.
 
-[Try a split, refund and reversal](local/programme.md) or start a disposable RabbitMQ lab with `./latinum --profile aws`, `cloudflare` or `gcp`.
+[Try a split, refund and reversal](local/programme.md) or start a disposable RabbitMQ lab with `./latinum --profile aws`, `cloudflare`, `gcp` or `postgres`.
 [Headless financial comparison](cmd/ledger/README.md) runs independently of business packages, the sandbox and client assets.
 
 [Register a ledger and account](local/registration.md) through the versionless API in a disposable connected provider.

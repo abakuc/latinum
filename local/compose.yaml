@@ -20,6 +20,16 @@ services:
     profiles: [gcp]
     image: floci/floci-gcp:0.16.0@sha256:0c739d6decbd18119713e3945c313a1b5bb409ff8aa872a5c11162912e63a921
     network_mode: service:broker
+  postgres:
+    profiles: [postgres]
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    network_mode: service:broker
+    # Synthetic credentials. Loopback only, durable commits, anonymous volume removed by down -v.
+    environment:
+      POSTGRES_USER: fixture
+      POSTGRES_PASSWORD: fixture
+      POSTGRES_DB: latinum
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1", "-c", "fsync=on", "-c", "full_page_writes=on", "-c", "synchronous_commit=on", "-c", "default_transaction_isolation=read committed"]
   upstream:
     image: ghcr.io/dexidp/dex@sha256:ca5daa7da6be22465702e0d93ef74e064231460681093ac253e1479960c829b3
     network_mode: service:broker
