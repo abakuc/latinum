@@ -16,8 +16,9 @@ import (
 
 type replica struct {
 	tb.Client
-	rows map[tb.Uint128]tb.Transfer
-	sent int
+	rows   map[tb.Uint128]tb.Transfer
+	sent   int
+	refuse tb.CreateTransferStatus
 }
 
 func (r *replica) LookupTransfers(ids []tb.Uint128) ([]tb.Transfer, error) {
@@ -28,10 +29,13 @@ func (r *replica) LookupTransfers(ids []tb.Uint128) ([]tb.Transfer, error) {
 }
 func (r *replica) CreateTransfers(rows []tb.Transfer) ([]tb.CreateTransferResult, error) {
 	r.sent++
+	if r.refuse != 0 {
+		return []tb.CreateTransferResult{{Status: r.refuse}}, nil
+	}
 	v := rows[0]
 	v.Timestamp = 1
 	r.rows[v.ID] = v
-	return nil, nil
+	return []tb.CreateTransferResult{{Timestamp: 1, Status: tb.TransferCreated}}, nil
 }
 func TestUnknown(t *testing.T) {
 	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "db"))
@@ -69,6 +73,34 @@ func TestUnknown(t *testing.T) {
 	}
 	if c.sent != 2 {
 		t.Fatal("duplicate send")
+	}
+}
+
+// A definite ledger refusal is journalled once and never sent again, and the
+// release keeps failing closed rather than looking like a lost reply.
+func TestRefusedBatch(t *testing.T) {
+	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("CREATE TABLE sends(id TEXT PRIMARY KEY,payload TEXT,phase TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	c := &replica{rows: map[tb.Uint128]tb.Transfer{}, refuse: tb.TransferExceedsCredits}
+	hold, _ := fields("north/gbp", approval.Item{ID: "one", Amount: 6000})
+	w := worker{db: db, client: c}
+	for range 3 {
+		if _, err = w.ensure(hold); !errors.Is(err, mismatch) {
+			t.Fatal("refusal accepted", err)
+		}
+	}
+	var phase string
+	if err = db.QueryRow("SELECT phase FROM sends").Scan(&phase); err != nil || phase != "refused" {
+		t.Fatal("refusal not journalled", phase, err)
+	}
+	if c.sent != 1 || len(c.rows) != 0 {
+		t.Fatal("refused batch sent again", c.sent)
 	}
 }
 
