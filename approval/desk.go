@@ -343,6 +343,11 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 	}
 	switch c.Action {
 	case "reject":
+		// A reviewer who has already voted cannot then reject on their own, as in
+		// conformance/authority/fixture.mjs: one decision per person.
+		if slices.Contains(item.Votes, a.Person) {
+			return State{}, ErrRefused
+		}
 		item.Status = "rejected"
 	case "cancel":
 		item.Status = "cancelled"
