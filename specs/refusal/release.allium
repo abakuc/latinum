@@ -1,0 +1,59 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { released | refused | closed }
+entity Release {
+    stage: Stage
+    definite: Flag
+    absent: Flag
+    authorised: Flag
+}
+given { item: Release }
+rule Refuse {
+    when: Refuse(definite)
+    requires: item.stage = released
+    requires: definite = yes
+    ensures: item.stage = refused
+    ensures: item.definite = definite
+    ensures: item.absent = item.absent
+    ensures: item.authorised = item.authorised
+}
+rule Close {
+    when: Close(absent, authorised)
+    requires: item.stage = refused
+    requires: absent = yes
+    requires: authorised = yes
+    ensures: item.stage = closed
+    ensures: item.definite = item.definite
+    ensures: item.absent = absent
+    ensures: item.authorised = authorised
+}
+rule Recheck {
+    when: Recheck(absent)
+    requires: item.stage = closed
+    requires: absent = yes
+    ensures: item.stage = closed
+    ensures: item.definite = item.definite
+    ensures: item.absent = absent
+    ensures: item.authorised = item.authorised
+}
+invariant DefiniteBeforeRefused {
+    item.stage = released or item.definite = yes
+}
+invariant AbsentBeforeClosed {
+    item.stage != closed or item.absent = yes
+}
+invariant AuthorisedBeforeClosed {
+    item.stage != closed or item.authorised = yes
+}
+surface ReleaseEvents {
+    facing view: Release
+    exposes:
+        view.stage
+        view.definite
+        view.absent
+        view.authorised
+    provides:
+        Refuse(definite: Flag)
+        Close(absent: Flag, authorised: Flag)
+        Recheck(absent: Flag)
+}
