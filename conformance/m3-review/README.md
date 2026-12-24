@@ -27,6 +27,8 @@ Move the output directory to another machine. Independently obtain the expected 
 
 ## Independent review handoff
 
+Use the [claim and observation map](claims.md) to separate transfer recovery from the wider programme.
+
 An authorised reviewer outside the implementation team should record both revisions, the inventory digest, reviewer identity, procedure, findings, limitations and recommendation. Inspect the model and initial state together. For each claim record the specification clause, required independent observation, evidence reference and any missing evidence.
 
 | Question | Required distinction |
