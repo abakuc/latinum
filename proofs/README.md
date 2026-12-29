@@ -46,3 +46,13 @@ Never merge this proof-only child. Verify the parent, sole changed path,
 identical replacement blob, both run subjects and identical evaluator
 digest before using the pair. Retain both SHAs. A supplemental result
 alone gives no verdict on the candidate.
+
+### Metered delivery and fleet credit
+
+The [energy model](../specs/energy.allium) follows one positive synthetic
+delivery through uncertain credit and matched readback. Admission combines
+scope and metering checks. Dispatch requires confirmed delivery and authority.
+Reconciliation requires identical terms and zero pending. The five controls
+remove each guard separately. The model assumes truthful classifications and
+durable intent. It cannot establish disk persistence, source authenticity,
+physical delivery or atomic settlement across books.

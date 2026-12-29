@@ -1,6 +1,9 @@
 # Latinum
 
 A self-hosted double-entry ledger project using TigerBeetle and RabbitMQ. The connected sandbox demonstrates escrow. See the [financial core and domain audit](contracts/domain-boundary.md) and [proposed architecture](docs/adr/0001-domain-boundary.md) for the separation in progress.
+
+[Compare synthetic charging and fleet credits](specs/energy.md) with the two-book recovery test.
+
 [Try the disposable developer preview](local/preview.md) with `make preview PROVIDER=aws`, or select cloudflare, gcp or postgres.
 
 
