@@ -20,6 +20,11 @@ func (e *Engine) Released(ctx context.Context, s State) ([]Item, error) {
 		}
 		rows[x.ID] = x
 	}
+	for _, c := range s.Closures {
+		if x, ok := rows[c.ID]; !ok || x.Status != "refused" {
+			return nil, ErrRefused
+		}
+	}
 	priorPlans := map[string]book.Plan{}
 	var out []Item
 	for i, intent := range s.Outbox {
@@ -28,7 +33,7 @@ func (e *Engine) Released(ctx context.Context, s State) ([]Item, error) {
 			return nil, ErrRefused
 		}
 		c := s.Charges[i]
-		if !ok || x.Status != "released" || x.Seal != intent.Seal || x.seal(s.Scope) != intent.Seal || c.ID != x.ID || c.Amount != x.Amount ||
+		if !ok || (x.Status != "released" && (x.Status != "refused" || !e.closure(s, x, s.Charges[i]))) || x.Seal != intent.Seal || x.seal(s.Scope) != intent.Seal || c.ID != x.ID || c.Amount != x.Amount ||
 			c.At < x.Created || c.At >= x.Expires || c.At > s.Clock || x.Expires-x.Created != 900000 || x.Generation > s.Generation ||
 			!e.permit(s.Scope, x.Maker, "propose", x) || len(x.Votes) != int(x.Required) || x.Required < 1 || x.Required > 2 {
 			return nil, ErrRefused
@@ -56,7 +61,7 @@ func (e *Engine) Released(ctx context.Context, s State) ([]Item, error) {
 		delete(rows, x.ID)
 	}
 	for _, x := range rows {
-		if x.Status == "released" {
+		if x.Status == "released" || x.Status == "refused" {
 			return nil, ErrRefused
 		}
 	}

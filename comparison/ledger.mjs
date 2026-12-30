@@ -89,5 +89,38 @@ export function gateway(home, session, load, connection, projection) {
     if (after.actor !== actor || after.revision !== revision) throw Error('stale')
     return result
   }
-  return { pair, read, register }
+  // Host facts for closing a refused release, from the sender that owns the
+  // journal and the ledger client. Null on any failure: the close is refused.
+  function refusal(actor, revision, id) {
+    return new Promise(resolve => {
+      const request = get(
+        {
+          agent: false,
+          socketPath: join(home, 'ledger.sock'),
+          path: '/refusal',
+          headers: { 'X-Scope': actor.scope, 'X-Revision': revision, 'X-Transfer': id },
+          signal: AbortSignal.timeout(3000),
+        },
+        response => {
+          let body = ''
+          response.setEncoding('utf8')
+          response.on('data', chunk => {
+            body += chunk
+            if (body.length > 65536) response.destroy(Error('incomplete'))
+          })
+          response.on('error', () => resolve(null))
+          response.on('end', () => {
+            if (response.statusCode !== 200) return resolve(null)
+            try {
+              resolve(JSON.parse(body))
+            } catch {
+              resolve(null)
+            }
+          })
+        },
+      )
+      request.on('error', () => resolve(null))
+    })
+  }
+  return { pair, read, register, refusal }
 }

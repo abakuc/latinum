@@ -1,10 +1,13 @@
 package settle
 
 import (
+	"encoding/json"
 	"errors"
 	"github.com/abakuc/latinum/internal/book"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -84,5 +87,35 @@ func TestLedgerRefusal(t *testing.T) {
 	}
 	if err := refusal([]tb.CreateTransferResult{{Status: tb.TransferExists}, {Status: tb.TransferCreated}}, 2); err != nil {
 		t.Fatal("existing transfer treated as refusal", err)
+	}
+}
+
+// The closure record names refusal statuses in a fixed snake-case form.
+func TestRefusalCodes(t *testing.T) {
+	r := &Refused{Status: []tb.CreateTransferStatus{tb.TransferLinkedEventFailed, tb.TransferExceedsCredits, tb.TransferIDAlreadyFailed, tb.TransferExceedsCredits}}
+	got := strings.Join(r.Codes(), ",")
+	if got != "linked_event_failed,exceeds_credits,id_already_failed" {
+		t.Fatal(got)
+	}
+}
+
+// Every create_transfers status name maps to the TigerBeetle snake-case name.
+func TestRefusalCodeNames(t *testing.T) {
+	raw, err := os.ReadFile("../../conformance/statuses.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inventory map[string]map[string]struct{ Name string }
+	if err = json.Unmarshal(raw, &inventory); err != nil {
+		t.Fatal(err)
+	}
+	rows := inventory["create_transfers"]
+	if len(rows) < 40 {
+		t.Fatal("inventory", len(rows))
+	}
+	for want, row := range rows {
+		if got := snake(strings.TrimPrefix(row.Name, "Transfer")); got != want {
+			t.Errorf("%s: got %s want %s", row.Name, got, want)
+		}
 	}
 }

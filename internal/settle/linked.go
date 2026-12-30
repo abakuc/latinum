@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -129,4 +130,42 @@ func Ensure(client Engine, batch []tb.Transfer, confirmed bool, after func(tb.Tr
 		}
 	}
 	return rows, nil
+}
+
+// Codes names the distinct refusal statuses in snake case, for example
+// exceeds_credits, in the order they first appear.
+func (r *Refused) Codes() []string {
+	var out []string
+	for _, s := range r.Status {
+		name := snake(strings.TrimPrefix(s.String(), "Transfer"))
+		if name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func snake(camel string) string {
+	var b strings.Builder
+	for i, r := range camel {
+		upper := r >= 'A' && r <= 'Z'
+		if r >= '0' && r <= '9' && i > 0 && !(camel[i-1] >= '0' && camel[i-1] <= '9') {
+			b.WriteByte('_')
+		}
+		if upper && i > 0 {
+			prev := rune(camel[i-1])
+			next := rune(0)
+			if i+1 < len(camel) {
+				next = rune(camel[i+1])
+			}
+			if prev >= 'a' && prev <= 'z' || prev >= 'A' && prev <= 'Z' && next >= 'a' && next <= 'z' {
+				b.WriteByte('_')
+			}
+		}
+		if upper {
+			r += 'a' - 'A'
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }

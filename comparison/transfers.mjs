@@ -10,9 +10,17 @@ export function transfers(view, snapshot) {
     const { id: transferId, payee, status } = item
     const amount = String(item.amount)
     const row = posted.get(transferId)
-    if ((status === 'released') !== !!row) return null
     const transfer = { transferId, scope, currency, scale, amount, payee, status, revision, asOf, evidence }
     if (item.plan) transfer.plan = item.plan
+    // A closed refusal is reported as refused, never as settled and never as
+    // missing. It has no reservation or settlement ID.
+    if (status === 'refused') {
+      if (!row || row.status !== 'refused' || row.payee !== payee || row.amount !== amount) return null
+      if (row.reservation || row.settlement || row.postings?.length) return null
+      result.push(transfer)
+      continue
+    }
+    if ((status === 'released') !== !!row || row?.status) return null
     if (row) {
       if (row.payee !== payee || row.amount !== amount) return null
       transfer.status = 'settled'

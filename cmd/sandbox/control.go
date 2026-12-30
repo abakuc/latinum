@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -49,6 +50,7 @@ func openControl(home string) (*control, error) {
 		c := &control{db: db}
 		if _, err = db.Exec(`CREATE TABLE IF NOT EXISTS sends(id TEXT PRIMARY KEY,payload TEXT NOT NULL,phase TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS snapshots(scope TEXT PRIMARY KEY,version INTEGER NOT NULL,body TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS refusals(id TEXT PRIMARY KEY,codes TEXT NOT NULL);
  DELETE FROM snapshots;`); err != nil {
 			db.Close()
 			return nil, err
@@ -95,6 +97,7 @@ func openPostgres(schema string) (*control, error) {
 	// The gateway creates the schema with its own tables before the sender starts.
 	if _, err = db.Exec(`CREATE TABLE IF NOT EXISTS sends(id text PRIMARY KEY,payload text NOT NULL,phase text NOT NULL);
  CREATE TABLE IF NOT EXISTS snapshots(scope text PRIMARY KEY,version bigint NOT NULL,body text NOT NULL);
+ CREATE TABLE IF NOT EXISTS refusals(id text PRIMARY KEY,codes text NOT NULL);
  DELETE FROM snapshots;`); err != nil {
 		db.Close()
 		return nil, err
@@ -198,4 +201,47 @@ func (c *control) snapshot(ctx context.Context, scope string, version int64) (st
 	err := c.db.QueryRowContext(ctx, c.q(`SELECT body FROM snapshots WHERE scope=? AND version=?
  AND version=(SELECT max(version) FROM events WHERE scope=?)`), scope, version, scope).Scan(&data)
 	return data, err
+}
+
+// refuse moves an uncertain entry to refused and records the refusal statuses in
+// one transaction, so a refused phase change records nothing.
+func (c *control) refuse(token, payload string, codes []string) error {
+	tx, err := c.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	r, err := tx.Exec(c.q("UPDATE sends SET phase='refused' WHERE id=? AND payload=? AND phase='unknown'"), token, payload)
+	if err != nil {
+		return err
+	}
+	if n, err := r.RowsAffected(); err != nil || n != 1 {
+		return mismatch
+	}
+	if _, err = tx.Exec(c.q("INSERT INTO refusals(id,codes) VALUES(?,?)"), token, strings.Join(codes, ",")); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// phase reads a batch's journal phase. A batch never journalled has none.
+func (c *control) phase(ctx context.Context, token string) (string, bool, error) {
+	var phase string
+	err := c.db.QueryRowContext(ctx, c.q("SELECT phase FROM sends WHERE id=?"), token).Scan(&phase)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return phase, err == nil, err
+}
+
+// codes reads the refusal statuses recorded for a refused batch.
+func (c *control) codes(ctx context.Context, token string) ([]string, error) {
+	var codes string
+	if err := c.db.QueryRowContext(ctx, c.q("SELECT codes FROM refusals WHERE id=?"), token).Scan(&codes); err != nil {
+		return nil, err
+	}
+	if codes == "" {
+		return nil, mismatch
+	}
+	return strings.Split(codes, ","), nil
 }

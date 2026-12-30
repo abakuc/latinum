@@ -27,3 +27,17 @@ test('only visible transfers are returned and settlement requires matching ledge
   assert.equal(open.status, 'open')
   assert(!('settlementId' in open))
 })
+
+test('a closed refusal is reported as refused with no ledger IDs', () => {
+  const closed = { ...view, items: [{ ...item, status: 'refused' }] }
+  const refused = { operation: 'one', amount: '1000', payee: 'supplier', status: 'refused', postings: [] }
+  const [row] = transfers(closed, { ...snapshot, history: [refused] })
+  assert.equal(row.status, 'refused')
+  assert(!('settlementId' in row) && !('reservationId' in row))
+  for (const history of [
+    [], [leg], [{ ...refused, settlement: '18' }], [{ ...refused, reservation: '17' }],
+    [{ ...refused, postings: [leg] }], [{ ...refused, status: undefined }], [{ ...refused, amount: '1' }],
+  ]) assert.equal(transfers(closed, { ...snapshot, history }), null)
+  // A refused history row never settles a released item.
+  assert.equal(transfers(view, { ...snapshot, history: [{ ...refused }] }), null)
+})

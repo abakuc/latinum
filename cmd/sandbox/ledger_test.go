@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/abakuc/latinum/approval"
+	"github.com/abakuc/latinum/internal/book"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 	"net/http/httptest"
 	"os"
@@ -21,6 +22,7 @@ type replica struct {
 	refuse tb.CreateTransferStatus
 	// refuseID, when set, refuses only the batch whose first transfer has this ID.
 	refuseID tb.Uint128
+	accounts []tb.Account
 }
 
 func (r *replica) LookupTransfers(ids []tb.Uint128) ([]tb.Transfer, error) {
@@ -86,7 +88,7 @@ func TestRefusedBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err = db.Exec("CREATE TABLE sends(id TEXT PRIMARY KEY,payload TEXT,phase TEXT)"); err != nil {
+	if _, err = db.Exec("CREATE TABLE sends(id TEXT PRIMARY KEY,payload TEXT,phase TEXT); CREATE TABLE refusals(id TEXT PRIMARY KEY,codes TEXT NOT NULL)"); err != nil {
 		t.Fatal(err)
 	}
 	c := &replica{rows: map[tb.Uint128]tb.Transfer{}, refuse: tb.TransferExceedsCredits}
@@ -297,12 +299,59 @@ func TestShutdownAfterSend(t *testing.T) {
 	}
 }
 
-// Documents current behaviour for the open question in #102: after the ledger
-// refuses one release, reconciliation stops at that release. Later releases in
-// the same scope are never sent and no snapshot is produced, and repeated
-// reconciliation neither resends the refused batch nor reaches the later one.
-// specs/refusal/README.md proposes how an operator could close the refusal.
-func TestRefusedReleaseBlocksScope(t *testing.T) {
+// LookupAccounts derives posted balances from the stored transfers. Holds are
+// posted by their post-pending transfer, so nothing stays pending.
+func (r *replica) LookupAccounts(ids []tb.Uint128) ([]tb.Account, error) {
+	debits, credits := map[tb.Uint128]uint64{}, map[tb.Uint128]uint64{}
+	for _, t := range r.rows {
+		if (tb.TransferFlags{Pending: true}).ToUint16()&t.Flags != 0 {
+			continue
+		}
+		n := t.Amount.BigInt().Uint64()
+		debits[t.DebitAccountID] += n
+		credits[t.CreditAccountID] += n
+	}
+	var out []tb.Account
+	for _, want := range ids {
+		for _, a := range r.accounts {
+			if a.ID == want {
+				a.Timestamp = 1
+				a.DebitsPosted, a.CreditsPosted = id(debits[want]), id(credits[want])
+				out = append(out, a)
+			}
+		}
+	}
+	return out, nil
+}
+
+// refusalScope releases "one" and "two" in north/gbp, then has the ledger refuse
+// the hold of "one" with exceeds_credits. It returns the worker, the replica and
+// the approved state, stored as the scope's latest event.
+func refusalScope(t *testing.T) (*worker, *replica, approval.State, *sql.DB) {
+	t.Helper()
+	e, s := releasedPair(t)
+	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if _, err = db.Exec("CREATE TABLE sends(id TEXT PRIMARY KEY,payload TEXT,phase TEXT); CREATE TABLE refusals(id TEXT PRIMARY KEY,codes TEXT NOT NULL); CREATE TABLE events(scope TEXT, version INTEGER, body TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := fields(s.Scope, s.Items[0])
+	_, rows, err := chart(s.Scope, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &replica{rows: map[tb.Uint128]tb.Transfer{}, refuse: tb.TransferExceedsCredits, refuseID: first.ID, accounts: rows}
+	w := &worker{db: &control{db: db}, client: c, engine: e}
+	store(t, db, s)
+	return w, c, s, db
+}
+
+// releasedPair approves and releases "one" and "two", 3000 each, in north/gbp.
+func releasedPair(t *testing.T) (*approval.Engine, approval.State) {
+	t.Helper()
 	path := os.Getenv("LATINUM_WASM")
 	if path == "" {
 		t.Skip("requires Rust Wasm")
@@ -316,7 +365,7 @@ func TestRefusedReleaseBlocksScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer e.Close(ctx)
+	t.Cleanup(func() { e.Close(ctx) })
 	s, _ := approval.Initial("north/gbp")
 	apply := func(p string, c approval.Command) {
 		s, err = e.Transition(ctx, s, approval.Actor{Person: p, Scope: s.Scope, Generation: s.Generation}, c, 123456, approval.Evidence{Provider: "passkey", Draft: c.Draft, People: []string{"alice", "bob", "carol"}})
@@ -339,36 +388,276 @@ func TestRefusedReleaseBlocksScope(t *testing.T) {
 	if rows, err := e.Released(ctx, s); err != nil || len(rows) != 2 {
 		t.Fatal("releases not admitted", err)
 	}
-	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "db"))
+	return e, s
+}
+
+func store(t *testing.T, db *sql.DB, s approval.State) {
+	t.Helper()
+	body, err := json.Marshal(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	if _, err = db.Exec("CREATE TABLE sends(id TEXT PRIMARY KEY,payload TEXT,phase TEXT)"); err != nil {
+	if _, err = db.Exec("INSERT INTO events VALUES(?,?,?)", s.Scope, s.Revision, string(body)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// close asks the sender for its host facts and has an administrator close "one".
+func closeRefusal(t *testing.T, w *worker, s approval.State) (approval.State, approval.Refusal) {
+	t.Helper()
+	facts, err := w.facts(context.Background(), s.Scope, s.Revision, "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := w.engine.Transition(context.Background(), s, approval.Actor{Person: "owner", Scope: s.Scope, Generation: s.Generation}, approval.Command{Action: "close", ID: "one", Seal: s.Items[0].Seal}, 123457, approval.Evidence{Refusal: &facts})
+	if err != nil {
+		t.Fatal("close refused", err, facts)
+	}
+	return next, facts
+}
+
+// #102 before and after: a refused release blocks its scope until an
+// administrator closes it. Then the later release settles and the snapshot
+// balances, with the refused release contributing zero.
+func TestRefusedReleaseBlocksScope(t *testing.T) {
+	ctx := context.Background()
+	w, c, s, db := refusalScope(t)
 	first, _ := fields(s.Scope, s.Items[0])
 	second, _ := fields(s.Scope, s.Items[1])
-	c := &replica{rows: map[tb.Uint128]tb.Transfer{}, refuse: tb.TransferExceedsCredits, refuseID: first.ID}
-	w := worker{db: &control{db: db}, client: c, engine: e}
+	// Before closure: reconciliation stops at the refusal, and repeated runs
+	// neither resend the refused batch nor reach the later release.
 	for range 3 {
-		if _, err = w.reconcile(ctx, s); !errors.Is(err, mismatch) {
+		if _, err := w.reconcile(ctx, s); !errors.Is(err, mismatch) {
 			t.Fatal("refused release did not fail closed", err)
 		}
 	}
-	var phase string
-	if err = db.QueryRow("SELECT phase FROM sends WHERE id=?", first.ID.BigInt().String()).Scan(&phase); err != nil || phase != "refused" {
-		t.Fatal("refusal not journalled", phase, err)
+	var phase, codes string
+	if err := db.QueryRow("SELECT s.phase, r.codes FROM sends s JOIN refusals r ON r.id=s.id WHERE s.id=?", first.ID.BigInt().String()).Scan(&phase, &codes); err != nil || phase != "refused" || codes != "exceeds_credits" {
+		t.Fatal("refusal not journalled", phase, codes, err)
 	}
 	if _, sent := c.rows[second.ID]; sent {
 		t.Fatal("later release settled past a refusal")
 	}
 	var later int
-	if err = db.QueryRow("SELECT count(*) FROM sends WHERE id=?", second.ID.BigInt().String()).Scan(&later); err != nil || later != 0 {
+	if err := db.QueryRow("SELECT count(*) FROM sends WHERE id=?", second.ID.BigInt().String()).Scan(&later); err != nil || later != 0 {
 		t.Fatal("later release journalled past a refusal", later, err)
 	}
 	// One send for the funding seed, one for the refused hold, and nothing after.
 	if c.sent != 2 {
 		t.Fatal("unexpected sends", c.sent)
+	}
+
+	// After closure: the second release settles and nothing is sent for the first.
+	closed, facts := closeRefusal(t, w, s)
+	if !facts.Journal || !facts.Definite || !facts.Absent || len(facts.Codes) != 1 || facts.Codes[0] != "exceeds_credits" {
+		t.Fatal("host facts", facts)
+	}
+	snap, err := w.reconcile(ctx, closed)
+	if err != nil {
+		t.Fatal("closed refusal still blocks the scope", err)
+	}
+	if _, sent := c.rows[first.ID]; sent {
+		t.Fatal("closed refusal was sent")
+	}
+	if _, ok := c.rows[second.ID]; !ok || c.sent != 4 {
+		t.Fatal("later release did not settle", c.sent)
+	}
+	if len(snap.History) != 2 || snap.History[0].Status != "refused" || snap.History[0].Reservation != "" || snap.History[0].Settlement != "" || len(snap.History[0].Legs) != 0 || snap.History[1].Status != "" {
+		t.Fatal("history", snap.History)
+	}
+	if snap.Debits != snap.Credits || snap.Received != "3000" {
+		t.Fatal("snapshot does not balance with the refusal at zero", snap.Debits, snap.Credits, snap.Received)
+	}
+	if again, err := w.reconcile(ctx, closed); err != nil || again.Evidence != snap.Evidence || c.sent != 4 {
+		t.Fatal("reconciliation not repeatable", err)
+	}
+}
+
+// Recheck: an ID of a closed refusal that later appears fails reconciliation
+// closed as a discrepancy.
+func TestClosedRefusalAppears(t *testing.T) {
+	ctx := context.Background()
+	w, c, s, _ := refusalScope(t)
+	if _, err := w.reconcile(ctx, s); !errors.Is(err, mismatch) {
+		t.Fatal(err)
+	}
+	closed, _ := closeRefusal(t, w, s)
+	if _, err := w.reconcile(ctx, closed); err != nil {
+		t.Fatal(err)
+	}
+	for _, leg := range []func() tb.Transfer{
+		func() tb.Transfer { h, _ := fields(s.Scope, s.Items[0]); return h },
+		func() tb.Transfer { _, p := fields(s.Scope, s.Items[0]); return p },
+	} {
+		injected := leg()
+		c.rows[injected.ID] = injected
+		if _, err := w.reconcile(ctx, closed); !errors.Is(err, mismatch) {
+			t.Fatal("injected transfer of a closed refusal accepted", err)
+		}
+		delete(c.rows, injected.ID)
+	}
+}
+
+// The host reports each fact the desk needs, and the desk refuses a close
+// whenever a fact is missing.
+func TestRefusalFacts(t *testing.T) {
+	ctx := context.Background()
+	w, c, s, db := refusalScope(t)
+	first, post := fields(s.Scope, s.Items[0])
+	token := first.ID.BigInt().String()
+	// Never journalled: no definite refusal yet.
+	facts, err := w.facts(ctx, s.Scope, s.Revision, "one")
+	if err != nil || !facts.Journal || facts.Definite || !facts.Absent || len(facts.Codes) != 0 {
+		t.Fatal("unjournalled", facts, err)
+	}
+	if _, err := w.facts(ctx, s.Scope, s.Revision-1, "one"); err == nil {
+		t.Fatal("stale revision answered")
+	}
+	if _, err := w.facts(ctx, s.Scope, s.Revision, "missing"); err == nil {
+		t.Fatal("unknown release answered")
+	}
+	// Uncertain journal entry: unknown is not a refusal.
+	if _, err = db.Exec("INSERT INTO sends VALUES(?,?,'unknown')", token, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if facts, _ = w.facts(ctx, s.Scope, s.Revision, "one"); facts.Journal {
+		t.Fatal("unknown phase reported as refusal")
+	}
+	if _, err = db.Exec("UPDATE sends SET phase='confirmed'"); err != nil {
+		t.Fatal(err)
+	}
+	if facts, _ = w.facts(ctx, s.Scope, s.Revision, "one"); facts.Journal {
+		t.Fatal("confirmed phase reported as refusal")
+	}
+	if _, err = db.Exec("DELETE FROM sends"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.reconcile(ctx, s); !errors.Is(err, mismatch) {
+		t.Fatal(err)
+	}
+	// Decision 5: a refused post after a successful hold is out of scope. The
+	// hold is confirmed, so the journal fact fails and the release stays closed.
+	held := s
+	if _, err = db.Exec("UPDATE sends SET phase='confirmed' WHERE id=?", token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("INSERT INTO sends VALUES(?,?,'refused')", post.ID.BigInt().String(), "y"); err != nil {
+		t.Fatal(err)
+	}
+	if facts, _ = w.facts(ctx, held.Scope, held.Revision, "one"); facts.Journal {
+		t.Fatal("refused post after a hold reported as closable")
+	}
+	if _, err = db.Exec("UPDATE sends SET phase='refused' WHERE id=?", token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("DELETE FROM sends WHERE id=?", post.ID.BigInt().String()); err != nil {
+		t.Fatal(err)
+	}
+	// Present in the ledger: not absent, and the desk refuses the close.
+	c.rows[first.ID] = first
+	facts, err = w.facts(ctx, s.Scope, s.Revision, "one")
+	if err != nil || facts.Absent || !facts.Journal || !facts.Definite {
+		t.Fatal("present transfer reported absent", facts, err)
+	}
+	if _, err := w.engine.Transition(ctx, s, approval.Actor{Person: "owner", Scope: s.Scope, Generation: s.Generation}, approval.Command{Action: "close", ID: "one", Seal: s.Items[0].Seal}, 123457, approval.Evidence{Refusal: &facts}); err == nil {
+		t.Fatal("closed while a transfer exists")
+	}
+	delete(c.rows, first.ID)
+}
+
+// A refund released before its original was closed is never sent. It blocks
+// reconciliation until it is closed in the same way, with no refusal of its own.
+func TestClosedOriginalRefund(t *testing.T) {
+	path := os.Getenv("LATINUM_WASM")
+	if path == "" {
+		t.Skip("requires Rust Wasm")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	d, err := approval.Original()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Workspaces[0].Scope = "north/gbp7"
+	e, err := approval.NewWithDirectory(ctx, b, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close(ctx)
+	s, _ := approval.Initial("north/gbp7")
+	now := int64(123456)
+	apply := func(p string, c approval.Command, proof approval.Evidence) {
+		t.Helper()
+		now++
+		s, err = e.Transition(ctx, s, approval.Actor{Person: p, Scope: s.Scope, Generation: s.Generation}, c, now, proof)
+		if err != nil {
+			t.Fatal(c.Action, c.ID, err)
+		}
+	}
+	setup := approval.Evidence{Provider: "passkey", People: []string{"alice", "bob", "carol"}}
+	apply("owner", approval.Command{Action: "draft", Provider: "passkey", Makers: "operations", Reviewers: "treasury"}, approval.Evidence{})
+	setup.Draft = s.Draft.ID
+	apply("owner", approval.Command{Action: "test", Draft: s.Draft.ID}, setup)
+	apply("deputy", approval.Command{Action: "activate", Draft: s.Draft.ID}, approval.Evidence{})
+	for i, r := range []book.Request{
+		{Template: "payment", Reference: "sale-ref", Postings: []book.Posting{{Debit: "escrow", Credit: "beneficiary", Amount: "500"}}},
+		{Template: "refund", Reference: "back-ref", Original: "sale", Postings: []book.Posting{{Debit: "beneficiary", Credit: "escrow", Amount: "200"}}},
+	} {
+		c := approval.Command{ID: []string{"sale", "back"}[i], Action: "submit", Request: &r}
+		preview, err := e.Preview(ctx, s, approval.Actor{Person: "alice", Scope: s.Scope, Generation: s.Generation}, c, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.PreviewDigest = preview.Digest
+		apply("alice", c, approval.Evidence{})
+		apply("bob", approval.Command{Action: "approve", ID: c.ID, Seal: s.Items[i].Seal}, approval.Evidence{})
+	}
+	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("CREATE TABLE sends(id TEXT PRIMARY KEY,payload TEXT,phase TEXT); CREATE TABLE refusals(id TEXT PRIMARY KEY,codes TEXT NOT NULL); CREATE TABLE events(scope TEXT, version INTEGER, body TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	saleHolds, _ := batches(s.Scope, s.Items[0])
+	backHolds, backPosts := batches(s.Scope, s.Items[1])
+	_, rows, _ := chart(s.Scope, nil)
+	c := &replica{rows: map[tb.Uint128]tb.Transfer{}, refuse: tb.TransferExceedsCredits, refuseID: saleHolds[0].ID, accounts: rows}
+	w := &worker{db: &control{db: db}, client: c, engine: e}
+	if _, err = w.reconcile(ctx, s); !errors.Is(err, mismatch) {
+		t.Fatal(err)
+	}
+	store(t, db, s)
+	facts, err := w.facts(ctx, s.Scope, s.Revision, "sale")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply("owner", approval.Command{Action: "close", ID: "sale", Seal: s.Items[0].Seal}, approval.Evidence{Refusal: &facts})
+	for range 2 {
+		if _, err = w.reconcile(ctx, s); !errors.Is(err, mismatch) {
+			t.Fatal("refund of a closed original passed reconciliation", err)
+		}
+	}
+	journalled := func(batch []tb.Transfer) bool {
+		var n int
+		_ = db.QueryRow("SELECT count(*) FROM sends WHERE id=?", batch[0].ID.BigInt().String()).Scan(&n)
+		return n != 0
+	}
+	if journalled(backHolds) || journalled(backPosts) || c.rows[backHolds[0].ID].ID != (tb.Uint128{}) {
+		t.Fatal("refund of a closed original was sent")
+	}
+	store(t, db, s)
+	facts, err = w.facts(ctx, s.Scope, s.Revision, "back")
+	if err != nil || !facts.Journal || facts.Definite || !facts.Absent {
+		t.Fatal("dependant facts", facts, err)
+	}
+	apply("deputy", approval.Command{Action: "close", ID: "back", Seal: s.Items[1].Seal}, approval.Evidence{Refusal: &facts})
+	snap, err := w.reconcile(ctx, s)
+	if err != nil || len(snap.History) != 2 || snap.History[0].Status != "refused" || snap.History[1].Status != "refused" || snap.Received != "0" {
+		t.Fatal("closed original and refund", err, snap.History)
 	}
 }

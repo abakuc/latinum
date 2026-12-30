@@ -38,9 +38,11 @@ type record struct {
 	Operation   string  `json:"operation"`
 	Payee       string  `json:"payee"`
 	Amount      string  `json:"amount"`
-	Reservation string  `json:"reservation"`
-	Settlement  string  `json:"settlement"`
-	Timestamp   string  `json:"timestamp"`
+	Reservation string  `json:"reservation,omitempty"`
+	Settlement  string  `json:"settlement,omitempty"`
+	Timestamp   string  `json:"timestamp,omitempty"`
+	// Status is "refused" for a closed refusal, which has no postings and no IDs.
+	Status string `json:"status,omitempty"`
 }
 type snapshot struct {
 	Provider  string            `json:"provider,omitempty"`
@@ -134,7 +136,7 @@ func (w *worker) batch(batch []tb.Transfer) ([]tb.Transfer, error) {
 	if errors.As(err, &refused) {
 		// A definite refusal posted nothing. Record it durably so the worker stops
 		// retrying a batch that cannot succeed.
-		if uerr := w.db.settle(token, payload, "refused"); uerr != nil {
+		if uerr := w.db.refuse(token, payload, refused.Codes()); uerr != nil {
 			return nil, uerr
 		}
 		return nil, fmt.Errorf("%w: batch %s: %v", mismatch, token, err)

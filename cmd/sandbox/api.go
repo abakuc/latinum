@@ -47,6 +47,7 @@ func serve(home string, db *control, worker *worker) (*http.Server, error) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", ledgerAPI(db))
+	mux.HandleFunc("GET /refusal", worker.refusalAPI)
 	if worker.stream != nil {
 		mux.HandleFunc("POST /accounts", worker.registrationAPI)
 		mux.HandleFunc("POST /ledgers", worker.registrationAPI)
