@@ -72,6 +72,18 @@ if [[ "$2" == --compare ]]; then
       -e LATINUM_CONTROL_PROFILE=1 -e LATINUM_TIGERBEETLE=/app/tigerbeetle -e LATINUM_WASM=/app/decisions.wasm \
       "$COMPOSE_PROJECT_NAME-fixture" /control.test -test.run '^(TestJournalCrash|TestControlGuards|TestRefusalRecord|TestRefusalLedger)$' -test.v -test.timeout=240s
   fi
+  # Refuse, close and settle past a release with the provider event feed
+  # running into this profile's broker and store. The control store is
+  # PostgreSQL on postgres and SQLite otherwise, as for the sender.
+  control=""
+  if [[ "$PROFILE" == postgres ]]; then control=1; fi
+  docker run --rm --pull=never --network "container:$LATINUM_BROKER" \
+    --label "latinum.project=$COMPOSE_PROJECT_NAME" --cap-drop=ALL --security-opt seccomp=unconfined \
+    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
+    --mount "type=bind,src=$work/registration.test,dst=/refusal.test,readonly" \
+    -e LATINUM_CONTROL_PROFILE="$control" -e LATINUM_REFUSAL_PROFILE="$PROFILE" \
+    -e LATINUM_TIGERBEETLE=/app/tigerbeetle -e LATINUM_WASM=/app/decisions.wasm \
+    "$COMPOSE_PROJECT_NAME-fixture" /refusal.test -test.run '^TestRefusalProvider$' -test.v -test.timeout=240s
   node comparison/team.cjs
   compare_ledger
 else
