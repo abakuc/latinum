@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -11,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sync"
 	"syscall"
 	"testing"
@@ -372,166 +370,5 @@ func TestRefusalRecord(t *testing.T) {
 			t.Fatal("confirmed batch recorded as refused", pg, err)
 		}
 		c.Close()
-	}
-}
-
-// startReplica formats and starts a disposable single-replica ledger, as run does.
-func startReplica(t *testing.T, bin string) tb.Client {
-	t.Helper()
-	file := filepath.Join(t.TempDir(), "refusal.tigerbeetle")
-	if out, err := exec.Command(bin, "format", "--cluster=7001", "--replica=0", "--replica-count=1", "--development", file).CombinedOutput(); err != nil {
-		t.Fatal(err, string(out))
-	}
-	replica := exec.Command(bin, "start", "--addresses=127.0.0.1:0", "--development", file)
-	replica.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
-	pipe, err := replica.StderrPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = replica.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = replica.Process.Kill(); _ = replica.Wait() })
-	addresses := make(chan string, 1)
-	go func() {
-		scan := bufio.NewScanner(pipe)
-		re := regexp.MustCompile(`cluster=7001: listening on (127\.0\.0\.1:[0-9]+)$`)
-		for scan.Scan() {
-			if m := re.FindStringSubmatch(scan.Text()); m != nil {
-				addresses <- m[1]
-			}
-		}
-	}()
-	var addr string
-	select {
-	case addr = <-addresses:
-	case <-time.After(30 * time.Second):
-		t.Fatal("replica readiness timeout")
-	}
-	client, err := tb.NewClient(id(7001), addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Close)
-	return client
-}
-
-// #102 on a real disposable ledger: a pending hold leaves too little in the
-// escrow account, so the ledger refuses release "one" with exceeds_credits. The
-// hold is voided, an administrator closes "one", and release "two" settles.
-// Authoritative counters are compared before and after the refusal. The
-// control store is PostgreSQL in the postgres profile and SQLite otherwise.
-func TestRefusalLedger(t *testing.T) {
-	bin := os.Getenv("LATINUM_TIGERBEETLE")
-	if bin == "" && os.Getenv("LATINUM_TOOLS") != "" {
-		bin = filepath.Join(os.Getenv("LATINUM_TOOLS"), "tigerbeetle")
-	}
-	if bin == "" {
-		t.Skip("requires a disposable TigerBeetle binary")
-	}
-	e, s := releasedPair(t)
-	t.Setenv("LATINUM_PROFILE", "")
-	ctx := context.Background()
-	home := t.TempDir()
-	if err := os.Chmod(home, 0700); err != nil {
-		t.Fatal(err)
-	}
-	gatewayTables(t, home, postgresProfile(t))
-	c, err := openControl(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
-	put := func(v approval.State) {
-		body, _ := json.Marshal(v)
-		if _, err := c.db.Exec(c.q("INSERT INTO events VALUES(?,?,?)"), v.Scope, v.Revision, string(body)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	client := startReplica(t, bin)
-	_, rows, err := chart(s.Scope, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = client.CreateAccounts(rows); err != nil {
-		t.Fatal(err)
-	}
-	w := &worker{db: c, client: client, engine: e}
-	empty, _ := approval.Initial(s.Scope)
-	if _, err = w.reconcile(ctx, empty); err != nil {
-		t.Fatal("seed", err)
-	}
-	ids := make([]tb.Uint128, len(rows))
-	for i, a := range rows {
-		ids[i] = a.ID
-	}
-	counters := func() []tb.Account {
-		got, err := client.LookupAccounts(ids)
-		if err != nil || len(got) != len(ids) {
-			t.Fatal(err)
-		}
-		for i := range got {
-			got[i].Timestamp = 0
-		}
-		return got
-	}
-	before := counters()
-	a := accounts(ledger(s.Scope))
-	funding := before[1].CreditsPosted.BigInt().Uint64()
-	drain := tb.Transfer{ID: id(9000001), DebitAccountID: a[1].ID, CreditAccountID: a[0].ID, Amount: id(funding - 2999), Ledger: ledger(s.Scope), Code: 9, Flags: tb.TransferFlags{Pending: true}.ToUint16()}
-	if res, err := client.CreateTransfers([]tb.Transfer{drain}); err != nil || res[0].Status != tb.TransferCreated {
-		t.Fatal("drain", res, err)
-	}
-	put(s)
-	if _, err = w.reconcile(ctx, s); !errors.Is(err, mismatch) {
-		t.Fatal("refusal not failed closed", err)
-	}
-	hold, post := fields(s.Scope, s.Items[0])
-	phase, _, _ := c.phase(ctx, hold.ID.BigInt().String())
-	codes, _ := c.codes(ctx, hold.ID.BigInt().String())
-	if phase != "refused" || len(codes) != 1 || codes[0] != "exceeds_credits" {
-		t.Fatal("refusal record", phase, codes)
-	}
-	second, _ := fields(s.Scope, s.Items[1])
-	if _, journalled, _ := c.phase(ctx, second.ID.BigInt().String()); journalled {
-		t.Fatal("later release journalled past a refusal")
-	}
-	void := drain
-	void.ID, void.PendingID, void.Flags = id(9000002), drain.ID, tb.TransferFlags{VoidPendingTransfer: true}.ToUint16()
-	if res, err := client.CreateTransfers([]tb.Transfer{void}); err != nil || res[0].Status != tb.TransferCreated {
-		t.Fatal("void", res, err)
-	}
-	// The refusal posted nothing and left nothing pending.
-	for i, row := range counters() {
-		if row != before[i] {
-			t.Fatal("refusal changed authoritative counters", row, before[i])
-		}
-	}
-	// The refused ID is burnt: the ledger never accepts it again.
-	if res, err := client.CreateTransfers([]tb.Transfer{hold}); err != nil || res[0].Status != tb.TransferIDAlreadyFailed {
-		t.Fatal("refused ID accepted again", res, err)
-	}
-	facts, err := w.facts(ctx, s.Scope, s.Revision, "one")
-	if err != nil || !facts.Journal || !facts.Definite || !facts.Absent {
-		t.Fatal("host facts", facts, err)
-	}
-	closed, err := e.Transition(ctx, s, approval.Actor{Person: "owner", Scope: s.Scope, Generation: s.Generation}, approval.Command{Action: "close", ID: "one", Seal: s.Items[0].Seal}, 123457, approval.Evidence{Refusal: &facts})
-	if err != nil {
-		t.Fatal("close", err)
-	}
-	put(closed)
-	snap, err := w.reconcile(ctx, closed)
-	if err != nil {
-		t.Fatal("closed refusal still blocks the scope", err)
-	}
-	if snap.Received != "3000" || snap.Debits != snap.Credits || len(snap.History) != 2 || snap.History[0].Status != "refused" {
-		t.Fatal("snapshot", snap.Received, snap.Debits, snap.Credits, snap.History)
-	}
-	if got, err := client.LookupTransfers([]tb.Uint128{hold.ID, post.ID}); err != nil || len(got) != 0 {
-		t.Fatal("closed refusal exists in the ledger", got, err)
-	}
-	after := counters()
-	if after[1].DebitsPosted.BigInt().Uint64() != 3000 || after[2].CreditsPosted.BigInt().Uint64() != 3000 || after[1].DebitsPending != id(0) {
-		t.Fatal("later release did not settle exactly once", after)
 	}
 }

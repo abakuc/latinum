@@ -53,6 +53,14 @@ jobs:
           LATINUM_WASM="$PWD/comparison/decisions.wasm" go test -timeout=60s -count=1 ./cmd/sandbox
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" node comparison/browser.cjs --connected --federated
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" LATINUM_TEST_DESKTOP="$RUNNER_TEMP/window" node comparison/team.cjs
+      - name: Close a refused release through the console with passkeys
+        run: |
+          cd ..
+          export LATINUM_TOOLS="$RUNNER_TEMP/connected"
+          LATINUM_WASM="$PWD/comparison/decisions.wasm" LATINUM_TIGERBEETLE="$LATINUM_TOOLS/tigerbeetle" \
+            go test -count=1 -run '^TestRefusalLedger$' -v ./cmd/sandbox
+          go test -c -o "$LATINUM_TOOLS/refusal.test" ./cmd/sandbox
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" node comparison/refusal.cjs
 
   installed:
     runs-on: ubuntu-24.04
