@@ -585,5 +585,59 @@
     ],
     "source_sha256": "sha256:36be27ed9773af357a466498dcbae6b4fec4d3ba7439c57c84429024bc3a9307",
     "initial_sha256": "sha256:127d240b3a58337ee33906f40e549e1d2351718db1b1851cb7b89008c26df597"
+  },
+  {
+    "name": "latinum-release-refusal",
+    "repo": "latinum",
+    "source": "specs/refusal/release.allium",
+    "initial": "specs/refusal/release.initial.json",
+    "required_yes": {
+      "Refuse": [
+        "definite"
+      ],
+      "Close": [
+        "absent",
+        "authorised"
+      ],
+      "Recheck": [
+        "absent"
+      ]
+    },
+    "required_state": {
+      "Refuse": {
+        "stage": "released"
+      },
+      "Close": {
+        "stage": "refused"
+      },
+      "Recheck": {
+        "stage": "closed"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Refuse",
+        "remove": "    requires: definite = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Close",
+        "remove": "    requires: absent = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Close",
+        "remove": "    requires: authorised = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Recheck",
+        "remove": "    requires: absent = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:d4c08b976f2965455e01458d28ceb8a92a7b2d0927f7e76b3106e98a5f310129",
+    "initial_sha256": "sha256:490d919718c3d22d87d279cdfd2e4e5c1b77dc613ab2fcb51c3289ba8fdf6d5d"
   }
 ]

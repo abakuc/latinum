@@ -19,6 +19,8 @@ type replica struct {
 	rows   map[tb.Uint128]tb.Transfer
 	sent   int
 	refuse tb.CreateTransferStatus
+	// refuseID, when set, refuses only the batch whose first transfer has this ID.
+	refuseID tb.Uint128
 }
 
 func (r *replica) LookupTransfers(ids []tb.Uint128) ([]tb.Transfer, error) {
@@ -29,7 +31,7 @@ func (r *replica) LookupTransfers(ids []tb.Uint128) ([]tb.Transfer, error) {
 }
 func (r *replica) CreateTransfers(rows []tb.Transfer) ([]tb.CreateTransferResult, error) {
 	r.sent++
-	if r.refuse != 0 {
+	if r.refuse != 0 && (r.refuseID == tb.Uint128{} || rows[0].ID == r.refuseID) {
 		return []tb.CreateTransferResult{{Status: r.refuse}}, nil
 	}
 	v := rows[0]
@@ -292,5 +294,81 @@ func TestShutdownAfterSend(t *testing.T) {
 	}
 	if sent != 1 || confirmed != 1 {
 		t.Fatalf("sends %d, verified %d", sent, confirmed)
+	}
+}
+
+// Documents current behaviour for the open question in #102: after the ledger
+// refuses one release, reconciliation stops at that release. Later releases in
+// the same scope are never sent and no snapshot is produced, and repeated
+// reconciliation neither resends the refused batch nor reaches the later one.
+// specs/refusal/README.md proposes how an operator could close the refusal.
+func TestRefusedReleaseBlocksScope(t *testing.T) {
+	path := os.Getenv("LATINUM_WASM")
+	if path == "" {
+		t.Skip("requires Rust Wasm")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	e, err := approval.New(ctx, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close(ctx)
+	s, _ := approval.Initial("north/gbp")
+	apply := func(p string, c approval.Command) {
+		s, err = e.Transition(ctx, s, approval.Actor{Person: p, Scope: s.Scope, Generation: s.Generation}, c, 123456, approval.Evidence{Provider: "passkey", Draft: c.Draft, People: []string{"alice", "bob", "carol"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply("owner", approval.Command{Action: "draft", Provider: "passkey", Makers: "operations", Reviewers: "treasury"})
+	apply("owner", approval.Command{Action: "test", Draft: s.Draft.ID})
+	apply("deputy", approval.Command{Action: "activate", Draft: s.Draft.ID})
+	for i, x := range []string{"one", "two"} {
+		apply("alice", approval.Command{Action: "submit", ID: x, Payee: "supplier", Amount: "3000"})
+		for _, p := range []string{"bob", "carol"} {
+			if s.Items[i].Status == "released" {
+				break
+			}
+			apply(p, approval.Command{Action: "approve", ID: x, Seal: s.Items[i].Seal})
+		}
+	}
+	if rows, err := e.Released(ctx, s); err != nil || len(rows) != 2 {
+		t.Fatal("releases not admitted", err)
+	}
+	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("CREATE TABLE sends(id TEXT PRIMARY KEY,payload TEXT,phase TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := fields(s.Scope, s.Items[0])
+	second, _ := fields(s.Scope, s.Items[1])
+	c := &replica{rows: map[tb.Uint128]tb.Transfer{}, refuse: tb.TransferExceedsCredits, refuseID: first.ID}
+	w := worker{db: &control{db: db}, client: c, engine: e}
+	for range 3 {
+		if _, err = w.reconcile(ctx, s); !errors.Is(err, mismatch) {
+			t.Fatal("refused release did not fail closed", err)
+		}
+	}
+	var phase string
+	if err = db.QueryRow("SELECT phase FROM sends WHERE id=?", first.ID.BigInt().String()).Scan(&phase); err != nil || phase != "refused" {
+		t.Fatal("refusal not journalled", phase, err)
+	}
+	if _, sent := c.rows[second.ID]; sent {
+		t.Fatal("later release settled past a refusal")
+	}
+	var later int
+	if err = db.QueryRow("SELECT count(*) FROM sends WHERE id=?", second.ID.BigInt().String()).Scan(&later); err != nil || later != 0 {
+		t.Fatal("later release journalled past a refusal", later, err)
+	}
+	// One send for the funding seed, one for the refused hold, and nothing after.
+	if c.sent != 2 {
+		t.Fatal("unexpected sends", c.sent)
 	}
 }
