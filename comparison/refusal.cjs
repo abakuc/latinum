@@ -194,7 +194,11 @@ async function run() {
       assert(Number.isSafeInteger(revision))
       await reviewer.click('[data-nav=Overview]')
       await reviewer.click('#refresh')
-      await reviewer.waitForFunction(r => queue?.revision === r, revision)
+      // The console's policy refuses eval, so poll with evaluate.
+      for (let i = 0; (await reviewer.evaluate(() => queue?.revision)) !== revision; i++) {
+        assert(i < 40, 'console never reached revision ' + revision)
+        await new Promise(resolve => setTimeout(resolve, 250))
+      }
       await reviewer.click('[data-nav=Approvals]')
       await reviewer.locator('[data-grid=Approvals] .row-link').filter({ hasText: key }).click()
       await click(reviewer, reviewer.locator('#drawer').getByRole('button', { name: 'Approve', exact: true }))
