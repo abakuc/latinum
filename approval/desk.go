@@ -44,6 +44,31 @@ type Evidence struct {
 	Draft    string
 	Provider string
 	People   []string
+	Refusal  *Refusal `json:",omitempty"`
+}
+
+// Refusal carries the host facts a close action needs (specs/refusal). Only the
+// sender host, which owns the journal and the ledger client, may establish them.
+//   - Journal: every hold and post batch of the release is journalled refused
+//     or has never been journalled.
+//   - Definite: at least one batch was refused by an exact create response.
+//   - Absent: an authoritative lookup of every hold and post ID found nothing.
+type Refusal struct {
+	ID       string
+	Seal     string
+	Journal  bool
+	Definite bool
+	Absent   bool
+	Codes    []string
+}
+
+// Closure is the attributed record of a closed refusal. Nothing is deleted:
+// the item, its charge, votes, seal and outbox entry are kept.
+type Closure struct {
+	ID     string   `json:"id"`
+	Person string   `json:"person"`
+	At     int64    `json:"at"`
+	Codes  []string `json:"codes"`
 }
 type Config struct {
 	AlwaysDual bool   `json:"alwaysDual,omitempty"`
@@ -106,6 +131,7 @@ type State struct {
 	Notices           []Notice       `json:"notices"`
 	Charges           []Charge       `json:"charges"`
 	Outbox            []Intent       `json:"outbox"`
+	Closures          []Closure      `json:"closures,omitempty"`
 	Event             *Event         `json:"event,omitempty"`
 }
 
@@ -247,6 +273,7 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 	s.Notices = slices.Clone(s.Notices)
 	s.Charges = slices.Clone(s.Charges)
 	s.Outbox = slices.Clone(s.Outbox)
+	s.Closures = slices.Clone(s.Closures)
 	s.Clock = now
 	s.Revision++
 	s.Event = &Event{Action: c.Action, Person: a.Person}
@@ -278,6 +305,14 @@ func (e *Engine) Transition(ctx context.Context, before State, a Actor, c Comman
 			item = &s.Items[i]
 			break
 		}
+	}
+	if c.Action == "close" {
+		if item == nil || !e.closable(ctx, before, *item, a.Person, c, proof) {
+			return State{}, ErrRefused
+		}
+		item.Status = "refused"
+		s.Closures = append(s.Closures, Closure{ID: item.ID, Person: a.Person, At: now, Codes: slices.Clone(proof.Refusal.Codes)})
+		return s, nil
 	}
 	if c.Action == "submit" {
 		var plan *book.Plan

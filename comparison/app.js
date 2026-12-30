@@ -140,11 +140,12 @@ const grid = (name, action, headings, rows, dated = false) => ({
   dated,
 })
 const describe = x =>
-  snapshot?.history.some(h => h.operation === x.id)
+  x.status !== 'refused' && snapshot?.history.some(h => h.operation === x.id && !h.status)
     ? 'Settled'
     : ({
         open: 'Awaiting review',
         released: 'Approved · awaiting confirmation',
+        refused: 'Refused by the ledger · closed',
         cancelled: 'Cancelled',
         expired: 'Expired',
         rejected: 'Rejected',
@@ -764,7 +765,8 @@ function inspect(id, evidence = false) {
   list.className = 'timeline'
   add(list, 'li', 'Requested by ' + displayName(x.maker) + ' · ' + stamp(x.created))
   for (const voter of x.votes) add(list, 'li', 'Approved by ' + displayName(voter))
-  if (posted) add(list, 'li', 'Settled · ' + stamp(postedTime(posted)))
+  if (posted && !posted.status) add(list, 'li', 'Settled · ' + stamp(postedTime(posted)))
+  if (x.status === 'refused') add(list, 'li', 'Refused by the ledger · closed by an administrator')
   fact(left, 'Approvals', x.votes.length + ' of ' + x.required)
   if (x.status === 'open') fact(left, 'Review by', stamp(x.expires))
   add(right, 'h3', 'Postings')

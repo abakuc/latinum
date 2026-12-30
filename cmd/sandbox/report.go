@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -73,13 +74,25 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 		if err = ctx.Err(); err != nil {
 			return result, err
 		}
-		hold, post := fields(s.Scope, x)
-		holds, posts := []tb.Transfer{hold}, []tb.Transfer{post}
+		holds, posts := batches(s.Scope, x)
 		amount := strconv.Itoa(int(x.Amount))
 		legs := []book.Posting{escrow.Quick(amount)}
 		if x.Plan != nil {
-			holds, posts = settle.Batches(*x.Plan, x.ID, x.Seal)
 			legs = x.Plan.Postings
+		}
+		if approval.Closed(x) {
+			// Recheck: a closed refusal must stay absent from the ledger. It
+			// contributes nothing to any account and is reported as refused.
+			if err = w.absent(append(holds, posts...)); err != nil {
+				return result, err
+			}
+			result.History = append(result.History, record{Operation: x.ID, Payee: x.Payee, Amount: amount, Status: "refused", Legs: []entry{}})
+			continue
+		}
+		if approval.DependsOnClosed(s, x) {
+			// A refund or reversal of a closed refusal is never sent. It must be
+			// closed in the same way before reconciliation passes it.
+			return result, fmt.Errorf("%w: release %s depends on a closed refusal", mismatch, x.ID)
 		}
 		if _, err = w.batch(holds); err != nil {
 			return result, err
@@ -155,4 +168,27 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 	result.Evidence = result.digest()
 	result.AsOf = time.Now().UnixMilli()
 	return result, nil
+}
+
+// batches derives a release's hold and post batches from its sealed item.
+func batches(scope string, x approval.Item) ([]tb.Transfer, []tb.Transfer) {
+	if x.Plan != nil {
+		return settle.Batches(*x.Plan, x.ID, x.Seal)
+	}
+	hold, post := fields(scope, x)
+	return []tb.Transfer{hold}, []tb.Transfer{post}
+}
+
+// absent looks up every ID with exact lookups and fails closed if any exists.
+func (w *worker) absent(rows []tb.Transfer) error {
+	for _, t := range rows {
+		got, err := w.client.LookupTransfers([]tb.Uint128{t.ID})
+		if err != nil {
+			return err
+		}
+		if len(got) != 0 {
+			return fmt.Errorf("%w: closed refusal %s exists in the ledger", mismatch, t.ID.BigInt().String())
+		}
+	}
+	return nil
 }

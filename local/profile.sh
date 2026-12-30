@@ -64,12 +64,13 @@ if [[ "$2" == --compare ]]; then
     # Guarded control-plane writes raced on the real server, with negative controls.
     node --test comparison/control.test.mjs
     # Kill the sender between the uncertain entry and the send, and after the send.
+    # Then refuse, close and settle past a release on a real disposable ledger.
     docker run --rm --pull=never --network "container:$LATINUM_BROKER" \
       --label "latinum.project=$COMPOSE_PROJECT_NAME" --cap-drop=ALL --security-opt seccomp=unconfined \
       --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
       --mount "type=bind,src=$work/registration.test,dst=/control.test,readonly" \
       -e LATINUM_CONTROL_PROFILE=1 -e LATINUM_TIGERBEETLE=/app/tigerbeetle -e LATINUM_WASM=/app/decisions.wasm \
-      "$COMPOSE_PROJECT_NAME-fixture" /control.test -test.run '^(TestJournalCrash|TestControlGuards)$' -test.v -test.timeout=180s
+      "$COMPOSE_PROJECT_NAME-fixture" /control.test -test.run '^(TestJournalCrash|TestControlGuards|TestRefusalRecord|TestRefusalLedger)$' -test.v -test.timeout=240s
   fi
   node comparison/team.cjs
   compare_ledger

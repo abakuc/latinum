@@ -160,6 +160,12 @@ async function options(sid, cmd) {
   } else {
     a = await session(sid)
     await current(a)
+    if (cmd.action === 'close')
+      check(
+        Object.keys(cmd).sort().join() === 'action,id,seal' &&
+          typeof cmd.id === 'string' &&
+          typeof cmd.seal === 'string',
+      )
   }
   const row = await user(a)
   let opts
@@ -231,6 +237,14 @@ async function complete(sid, packet, res) {
     check(r.verified && r.authenticationInfo.userVerified)
     next = r.authenticationInfo.newCounter
   }
+  // Closing a refused release needs host facts from the sender. Read them before
+  // the transaction and bind them to the revision they describe.
+  let refusal
+  if (cmd.action === 'close') {
+    const before = await load(a.scope)
+    refusal = { revision: before.revision, facts: await ledger.refusal(a, before.revision, cmd.id) }
+    check(refusal.facts)
+  }
   return control.atomic(async tx => {
     const now = Date.now(),
       s = await load(a.scope, tx)
@@ -263,10 +277,13 @@ async function complete(sid, packet, res) {
     connection(a, s)
     if (['test', 'activate'].includes(cmd.action) && s.draft?.provider === 'work')
       check(s.draft.anchor === anchor(s.scope))
+    if (refusal) check(s.revision === refusal.revision)
     const proof =
       cmd.action === 'test'
         ? { ...(await attest(s, cmd)), anchor: anchor(s.scope) }
-        : { anchor: anchor(s.scope) }
+        : refusal
+          ? { anchor: anchor(s.scope), refusal: refusal.facts }
+          : { anchor: anchor(s.scope) }
     const after = change(s, a, cmd, now, proof)
     if (after !== s) await tx.append(s.scope, after.revision, JSON.stringify(after))
     if (after.generation !== s.generation) return { reauthenticate: true }

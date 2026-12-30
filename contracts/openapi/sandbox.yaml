@@ -510,7 +510,11 @@ components:
                   settlementId: { $ref: '#/components/schemas/Decimal' }
                   reservationId: { $ref: '#/components/schemas/Decimal' }
                   timestamp: { $ref: '#/components/schemas/Decimal' }
-        status: { enum: [open, expired, rejected, cancelled, superseded, settled] }
+        status:
+          enum: [open, expired, rejected, cancelled, superseded, settled, refused]
+          description: >-
+            A refused transfer was definitely refused by the ledger and then closed by an
+            administrator. It has no reservation or settlement ID and changes no balance.
         revision: { type: integer }
         asOf: { type: integer, description: Ledger snapshot time in UTC milliseconds }
         evidence: { type: string, description: Digest of the reconciled ledger snapshot }
