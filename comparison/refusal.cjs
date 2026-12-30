@@ -179,15 +179,20 @@ async function run() {
   await stopSender()
   fixture('drain', '1000000')
   await startSender()
-  const pay = async key => {
+  const compose = async (key, amount) => {
     await maker.click('#refresh')
     await maker.click('#new')
     await maker.selectOption('#template', 'quick')
     await maker.fill('#key', key)
     await maker.fill('#payee', 'Paperworks')
-    await maker.fill('#legs input', '60.0001')
+    await maker.fill('#legs input', amount)
+  }
+  const pay = async (key, amount, composed = false) => {
+    if (!composed) await compose(key, amount)
     await click(maker, maker.locator('#submit'))
     for (const reviewer of [first, last]) {
+      // The quorum depends on the amount and the day's charges.
+      if ((await queue(reviewer)).items.find(x => x.id === key)?.status === 'released') break
       // Wait until the console holds the current revision before opening the
       // instruction. The ledger view may be unavailable while escrow is drained.
       const revision = (await queue(reviewer)).revision
@@ -204,7 +209,7 @@ async function run() {
       await click(reviewer, reviewer.locator('#drawer').getByRole('button', { name: 'Approve', exact: true }))
     }
   }
-  await pay('invoice-1')
+  await pay('invoice-1', '60.0001')
   for (let i = 0; !log.join('').includes('was refused by the ledger'); i++) {
     assert(i < 120, 'the ledger never refused the release')
     await new Promise(resolve => setTimeout(resolve, 250))
@@ -249,8 +254,19 @@ async function run() {
   const report = await read(admin, '/transfers/invoice-1')
   assert.equal(report.status, 200)
   assert.equal(report.body.status, 'refused')
+  // The refused charge still counts toward the 100 EUR daily limit (decision 3),
+  // so a second 60.0001 EUR instruction is refused. 30 EUR fits.
+  await compose('invoice-2', '60.0001')
+  const [limited] = await Promise.all([
+    maker.waitForResponse(r => /\/(begin|finish)$/.test(r.url()) && r.request().method() === 'POST' && !r.ok()),
+    maker.click('#submit'),
+  ])
+  assert(!limited.ok())
+  await maker.locator('body[aria-busy]').waitFor({ state: 'detached' })
+  assert.match(await maker.locator('#feedback').innerText(), /remaining limit/)
   // A later release in the same scope settles exactly once.
-  await pay('invoice-2')
+  await maker.fill('#legs input', '30')
+  await pay('invoice-2', '30', true)
   let settled
   for (let i = 0; i < 120; i++) {
     const view = (await read(maker, '/ledger')).body
@@ -261,7 +277,7 @@ async function run() {
     await new Promise(resolve => setTimeout(resolve, 250))
   }
   assert(settled, 'later release never settled')
-  assert.equal(settled.received, '600001000')
+  assert.equal(settled.received, '300000000')
   assert.equal(settled.history.filter(h => h.operation === 'invoice-2').length, 1)
   assert.equal(settled.history.find(h => h.operation === 'invoice-1').status, 'refused')
   console.log('Verified refused release closed through the console with passkeys: maker, reviewer and repeat close refused, nothing deleted, later release settled once')
