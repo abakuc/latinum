@@ -2,8 +2,11 @@ package batch
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math/big"
+	"strconv"
+	"strings"
 	"time"
 
 	tb "github.com/tigerbeetle/tigerbeetle-go"
@@ -28,6 +31,54 @@ type View struct {
 }
 
 const page = 8000
+
+// Check refuses a journal in the format before batches.
+func (v View) Check(ctx context.Context) error {
+	if got, err := v.Store.Get(ctx, oldSlot(v.Tenant)); err != nil || got != "" && got != marker {
+		return ErrUnknown
+	}
+	return nil
+}
+
+// Ledger returns the customer's definition of a ledger, and whether there is one.
+func (v View) Ledger(ctx context.Context, id uint32) (Instruction, bool, error) {
+	text, err := v.Store.Get(ctx, ledgerKey(id))
+	if err != nil {
+		return Instruction{}, false, ErrUnknown
+	}
+	rest, mine := strings.CutPrefix(text, strconv.Quote(v.Tenant))
+	if !mine {
+		return Instruction{}, false, nil
+	}
+	var e Instruction
+	if json.Unmarshal([]byte(rest), &e) != nil || e.text() != rest || e.Kind != "ledger" || e.Ledger != id {
+		return Instruction{}, false, ErrUnknown
+	}
+	return e, true, nil
+}
+
+// Ledgers lists the customer's ledgers in the order of registration.
+func (v View) Ledgers(ctx context.Context) ([]Instruction, error) {
+	var out []Instruction
+	for {
+		text, err := v.Store.Get(ctx, v.writer().listKey(len(out)))
+		if err != nil {
+			return nil, ErrUnknown
+		}
+		if text == "" {
+			return out, nil
+		}
+		id, err := strconv.ParseUint(text, 10, 32)
+		if err != nil {
+			return nil, ErrUnknown
+		}
+		e, ok, err := v.Ledger(ctx, uint32(id))
+		if err != nil || !ok {
+			return nil, ErrUnknown
+		}
+		out = append(out, e)
+	}
+}
 
 // Point returns the last batch with a result.
 func (v View) Point(ctx context.Context) (uint64, error) {
@@ -359,6 +410,18 @@ func (v View) Statement(ctx context.Context, ledger uint32, from Position, to ui
 			got := b.out.Results[i]
 			if (len(got.Codes) > 0) != refusals {
 				continue
+			}
+			if repeated(got.Codes) {
+				// List a refusal once, where it was first recorded. The same code also
+				// stands for a first refusal whose own reason was lost with a host.
+				text, err := v.Store.Get(ctx, v.writer().refusalKey(e.Request))
+				kept, ok := readRefusal(text)
+				if err != nil || !ok {
+					return false, ErrUnknown
+				}
+				if kept.Batch != b.Number {
+					continue
+				}
 			}
 			if len(lines) == linesAtOnce {
 				next = Position{b.Number, i}

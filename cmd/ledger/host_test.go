@@ -96,7 +96,7 @@ func host(db store, eng engine) *server {
 	}
 	return &server{grants: grants, db: db, engine: eng}
 }
-func call(t *testing.T, s *server, token, path, body string, want int) string {
+func call(t *testing.T, s http.Handler, token, path, body string, want int) string {
 	t.Helper()
 	method := "GET"
 	if body != "" {
@@ -122,7 +122,7 @@ const (
 	check   = "/reconciliation?ledger=80001"
 )
 
-func start(t *testing.T, s *server) {
+func start(t *testing.T, s http.Handler) {
 	call(t, s, "bad", "/ledgers", "", 403)
 	call(t, s, "viewer", "/ledgers", ledger, 403)
 	call(t, s, "admin", "/ledgers", ledger, 200)
@@ -229,6 +229,7 @@ func TestConnected(t *testing.T) {
 	neverMinus(t, db, profile{}, "gamma", 80011, 60)
 	olderAccounts(t, db, profile{}, "delta", 80012)
 	overflow(&bench{t: t, db: db, store: profile{}, tenant: "epsilon", ledger: 80013})
+	connectedBatches(t, db)
 }
 func replica(t *testing.T) (tb.Client, string) {
 	const bin = "/app/tigerbeetle"
@@ -236,7 +237,7 @@ func replica(t *testing.T) (tb.Client, string) {
 	if out, err := exec.Command(bin, "format", "--cluster=7001", "--replica=0", "--replica-count=1", "--development", file).CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)
 	}
-	cmd := exec.Command(bin, "start", "--addresses=127.0.0.1:0", "--development", file)
+	cmd := exec.Command(bin, "start", "--addresses=127.0.0.1:0", "--development", "--experimental", "--limit-request=1MiB", file)
 	pipe, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)

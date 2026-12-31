@@ -28,6 +28,8 @@ compare_ledger() {
   mkdir -p "$neutral/cmd"
   cp go.mod go.sum "$neutral/"
   cp -R cmd/ledger "$neutral/cmd/"
+  mkdir "$neutral/internal"
+  cp -R internal/batch "$neutral/internal/"
   (
     cd "$neutral"
     export GOWORK=off

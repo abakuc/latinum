@@ -54,6 +54,9 @@ type Instruction struct {
 	SettledAt string `json:"settledAt,omitempty"`
 }
 
+// Text is the identity of an instruction, for approvals.
+func (i Instruction) Text() string { return i.text() }
+
 func (i Instruction) text() string { b, _ := json.Marshal(i); return string(b) }
 
 func (i Instruction) registration() bool { return i.Kind == "ledger" || i.Kind == "account" }
@@ -206,6 +209,9 @@ func key(kind string, args ...any) string {
 	return fmt.Sprintf("b1-%s-%x", kind, hash(append([]any{kind}, args...)...))
 }
 
+// ReviewKey is where a used approval is kept. It is used up for every customer.
+func ReviewKey(id string) string { return key("review", id) }
+
 func engineID(args ...any) tb.Uint128 {
 	sum := hash(args...)
 	// Never zero and never the maximum, which the engine reserves.
@@ -220,6 +226,14 @@ func transferID(tenant, request string, leg int) tb.Uint128 {
 }
 func accountID(tenant string, ledger uint32, name string) tb.Uint128 {
 	return engineID("account", tenant, ledger, name)
+}
+
+const marker = "latinum-batch-1"
+
+// oldSlot is where the format before batches keeps its first entry.
+func oldSlot(tenant string) string {
+	b, _ := json.Marshal([]any{tenant, 0})
+	return fmt.Sprintf("reg-slot-%x", sha256.Sum256(append([]byte("ledger/"), b...)))
 }
 
 func digest(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
