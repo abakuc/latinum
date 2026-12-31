@@ -44,13 +44,13 @@ func TestConnectedBridge(t *testing.T) {
 		t.Skip("provider profile only")
 	}
 	const bin, ledger = "/app/tigerbeetle", 778
-	client, addr := replicaAt(t)
-	defer client.Close()
+	first, addr := replicaAt(t)
+	defer first.Close()
 	accounts := []tb.Account{{ID: tb.ToUint128(1), Ledger: ledger, Code: 1}, {ID: tb.ToUint128(2), Ledger: ledger, Code: 1}}
-	if res, err := client.CreateAccounts(accounts); err != nil || len(res) != 2 || res[0].Status != tb.AccountCreated || res[1].Status != tb.AccountCreated {
+	if res, err := first.CreateAccounts(accounts); err != nil || len(res) != 2 || res[0].Status != tb.AccountCreated || res[1].Status != tb.AccountCreated {
 		t.Fatal(res, err)
 	}
-	s := newStream("profile", client, map[uint32]string{ledger: "north"}, func() {})
+	s := newStream("profile", first, map[uint32]string{ledger: "north"}, func() {})
 	if err := s.open(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -114,6 +114,15 @@ func TestConnectedBridge(t *testing.T) {
 			t.Fatal("refused position lost", name, n)
 		}
 	}
+
+	// Every start above registered a client, and the engine evicts the oldest
+	// when it has too many. Go on with a new one.
+	client, err := tb.NewClient(tb.ToUint128(7001), addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	s.client = client
 
 	// Kill the bridge around and during batches. Every transfer still arrives.
 	store(t, s, amqp.Table{"release": "0.18.2", "timestamp": base})
