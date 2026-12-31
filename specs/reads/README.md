@@ -1,8 +1,12 @@
 # Reading the journal together, revision 1
 
-Status: proposed for [#125](https://github.com/abakuc/latinum/issues/125),
-the first part of [speed and scale](https://github.com/abakuc/latinum/issues/129).
-Nothing here is built until the owner approves it. Synthetic data only.
+Status: the owner
+[approved](https://github.com/abakuc/latinum/pull/137#issuecomment-8264397826)
+revision 1 on 31 December 2026 for
+[#125](https://github.com/abakuc/latinum/issues/125), the first part of
+[speed and scale](https://github.com/abakuc/latinum/issues/129). Building it
+found two mistakes in the table of bad reads. The corrected rows are marked and
+are not approved yet. Synthetic data only.
 
 ## The rule
 
@@ -41,10 +45,11 @@ seconds and none is retried. The store and its records do not change.
 | Error, timeout or malformed reply | `unknown`. Cancel the other reads |
 | Empty slot with only empty slots after it in the group | The end of the journal |
 | Empty slot with an entry after it | `unknown`. Today this is not noticed |
+| **Corrected:** empty slot that is the last in its group | Read one slot more. If that holds an entry, `unknown` |
 | Missing or different intent or identity | `unknown` |
 | Missing result on the last entry | An unfinished instruction, as today. Only the identical one can continue |
 | Missing result with an entry after it | `unknown`, and nothing can continue. Today this is not noticed |
-| Reply that belongs to another record | `unknown`, because the entry no longer matches its keys or its place |
+| **Corrected:** reply that belongs to another record | `unknown` if the entry no longer matches its keys, or if payments are out of the engine's time order. A result borrowed from a refused neighbour is well formed, so the load accepts it, as today. The comparison with the engine then reports a `mismatch` |
 | An entry in slot 1024 | `unknown`, as today |
 
 ## What stays the same

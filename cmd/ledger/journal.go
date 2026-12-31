@@ -9,8 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	tb "github.com/tigerbeetle/tigerbeetle-go"
@@ -45,7 +43,7 @@ type store interface {
 }
 type profile struct{}
 
-var client = &http.Client{Transport: &http.Transport{}, Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var client = &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: readsAtOnce}, Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 func (profile) call(ctx context.Context, path string, args ...string) (string, error) {
 	data, _ := json.Marshal(args)
@@ -120,59 +118,3 @@ type record struct {
 
 const protectedMark = ",protected"
 const refusedMark = "refused:"
-
-func (j journal) load(ctx context.Context) ([]record, error) {
-	rows := []record{}
-	for n := 0; n <= capacity; n++ {
-		raw, err := j.read(ctx, key("slot", j.tenant, n))
-		if err != nil {
-			return nil, unknown
-		}
-		if raw == "" {
-			return rows, nil
-		}
-		var e entry
-		if n == capacity || json.Unmarshal([]byte(raw), &e) != nil || raw != e.text() || !valid(rows, e) {
-			return nil, unknown
-		}
-		intent, identity, _ := e.keys(j.tenant, n)
-		for _, k := range []string{intent, identity} {
-			if v, err := j.read(ctx, k); err != nil || v != raw {
-				return nil, unknown
-			}
-		}
-		done, err := j.read(ctx, key("done", intent, raw))
-		if err != nil {
-			return nil, unknown
-		}
-		if done == "" {
-			return append(rows, record{entry: e}), unknown
-		}
-		if codes, ok := strings.CutPrefix(done, refusedMark); ok {
-			if e.Kind == "ledger" || e.Kind == "account" || !recordable(codes, e.Kind == "linked") {
-				return nil, unknown
-			}
-			rows = append(rows, record{entry: e, codes: codes})
-			continue
-		}
-		protected := false
-		if e.Kind == "account" {
-			done, protected = strings.CutSuffix(done, protectedMark)
-		}
-		var second uint64
-		if e.Kind == "linked" {
-			var rest string
-			done, rest, _ = strings.Cut(done, ",")
-			second, err = strconv.ParseUint(rest, 10, 64)
-			if err != nil || strconv.FormatUint(second, 10) != rest {
-				return nil, unknown
-			}
-		}
-		stamp, err := strconv.ParseUint(done, 10, 64)
-		if err != nil || stamp == 0 || e.Kind == "linked" && second <= stamp || strconv.FormatUint(stamp, 10) != done {
-			return nil, unknown
-		}
-		rows = append(rows, record{entry: e, stamp: stamp, second: second, protected: protected})
-	}
-	return nil, unknown
-}

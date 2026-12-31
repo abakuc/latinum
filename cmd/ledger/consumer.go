@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/abakuc/katra"
@@ -22,17 +23,31 @@ import (
 // Missing records, errors and incomplete admissions always go to the provider.
 type prefixStore struct {
 	store
+	mu    sync.Mutex
 	cache map[string]string
 }
 
-func (s *prefixStore) clear() { s.cache = map[string]string{} }
+func (s *prefixStore) clear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cache = map[string]string{}
+}
+func (s *prefixStore) remembered(k string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cache[k]
+}
 func (s *prefixStore) call(ctx context.Context, path string, args ...string) (string, error) {
-	if path == "lookup" && s.cache[args[0]] != "" {
-		return s.cache[args[0]], nil
+	if path == "lookup" {
+		if v := s.remembered(args[0]); v != "" {
+			return v, nil
+		}
 	}
 	v, err := s.store.call(ctx, path, args...)
 	if err == nil && path == "lookup" && v != "" {
+		s.mu.Lock()
 		s.cache[args[0]] = v
+		s.mu.Unlock()
 	}
 	return v, err
 }
