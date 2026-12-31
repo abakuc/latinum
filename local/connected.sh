@@ -3,13 +3,19 @@ set -euo pipefail
 umask 077
 if [[ $# -gt 0 ]]; then set -- "$(realpath -m "$1")"; fi
 cd "$(dirname "$0")/.."
-home=${1:-"$HOME/.latinum-scale7"}
+home=${1:-"$HOME/.latinum-sandbox"}
 mkdir -p "$home"
 home=$(realpath "$home")
 [[ $(stat -c %u:%a "$home") == "$(id -u):700" ]] || { echo 'Use a private directory with mode 0700' >&2; exit 2; }
 if [[ ! -f "$home/.connected" ]]; then
   [[ -z $(ls -A "$home") ]] || { echo 'Start with a new directory' >&2; exit 2; }
-  touch "$home/.connected"
+  echo protected > "$home/.connected"
+fi
+# The engine cannot protect accounts that already exist, so an older sandbox
+# would accept no new transfer. Never change or remove it here.
+if [[ $(cat "$home/.connected") != protected ]]; then
+  echo "$home was made before every account was kept out of minus. Move it away or give a new directory. See local/connected.md." >&2
+  exit 2
 fi
 exec 9>"$home/lock"
 flock -n 9 || exit 2

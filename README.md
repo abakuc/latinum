@@ -20,7 +20,7 @@ Use `./latinum --desktop` for the [Linux desktop](apps/desktop/README.md). Both 
 
 [Register a ledger and account](local/registration.md) through the versionless API in a disposable connected provider.
 
-For an existing pence sandbox, [use a separate directory](local/connected.md#currency-ledgers-and-upgrades). Open [localhost:8791](http://localhost:8791) once the ledger is ready. [Configure the team](config.yml) before the first launch or use the [default roles and payment walkthrough](local/connected.md#who-does-what).
+A sandbox from an earlier release [needs a new directory](local/connected.md#currency-ledgers-and-upgrades). Open [localhost:8791](http://localhost:8791) once the ledger is ready. [Configure the team](config.yml) before the first launch or use the [default roles and payment walkthrough](local/connected.md#who-does-what).
 
 
 **[Open the Abakuc ledger lab](showcase/README.md)** to explore 34 lessons, a reusable Unimatrix proof and an offline OCAF recovery assessment.
