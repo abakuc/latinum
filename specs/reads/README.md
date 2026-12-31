@@ -5,8 +5,9 @@ Status: the owner
 revision 1 on 31 December 2026 for
 [#125](https://github.com/abakuc/latinum/issues/125), the first part of
 [speed and scale](https://github.com/abakuc/latinum/issues/129). Building it
-found two mistakes in the table of bad reads. The corrected rows are marked and
-are not approved yet. Synthetic data only.
+found two mistakes in the table of bad reads. The corrected rows are marked, and
+the owner [approved](https://github.com/abakuc/latinum/pull/139#issuecomment-8264767250)
+them the same day. Synthetic data only.
 
 ## The rule
 
