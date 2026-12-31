@@ -82,7 +82,13 @@ func total(t *testing.T, w *Writer, name string) string {
 
 // suite holds the decisions that must be the same on the double and on the
 // real engine.
-func suite(t *testing.T, db Engine, shelves func() Store) {
+// both is an engine that can be written and compared.
+type both interface {
+	Engine
+	History
+}
+
+func suite(t *testing.T, db both, shelves func() Store) {
 	defer func(n uint32) { book = n }(book)
 	t.Run("decisions", func(t *testing.T) {
 		book++
@@ -189,6 +195,43 @@ func suite(t *testing.T, db Engine, shelves func() Store) {
 			t.Fatal(got)
 		}
 	})
+	t.Run("reconciled", func(t *testing.T) {
+		book++
+		st := shelves()
+		w := opening(t, "reconciled", st, db)
+		v := View{"reconciled", st, db}
+		paid := ask("transfer", "1", "issuer", "alice", "100")
+		paid.SettledAt = "2024-03-01"
+		want(t, w, []Instruction{paid, ask("transfer", "2", "bob", "alice", "1")}, "ok refused")
+		want(t, w, []Instruction{ask("reserve", "3", "alice", "bob", "30"), ask("linked", "4", "alice", "bob", "5", "issuer", "alice", "7")}, "ok ok")
+		early, err := v.Point(ctx)
+		if err != nil || early != 6 {
+			t.Fatal(early, err)
+		}
+		want(t, w, []Instruction{ask("partial", "5", "3", "20"), ask("reserve", "6", "alice", "bob", "2")}, "ok ok")
+		want(t, w, []Instruction{ask("void", "7", "6"), ask("post", "8", "3")}, "ok refused")
+		// The earlier point keeps its answer after later payments.
+		for to, expected := range map[uint64]string{
+			early: "[{issuer debit 107 0 0 0} {alice credit 5 107 30 0} {bob credit 0 5 0 30}]",
+			8:     "[{issuer debit 107 0 0 0} {alice credit 25 107 0 0} {bob credit 0 25 0 0}]",
+		} {
+			if got, err := v.Reconcile(ctx, book, to); err != nil || fmt.Sprint(got) != expected {
+				t.Fatal(to, got, err)
+			}
+		}
+		lines, next, err := v.Statement(ctx, book, Position{}, 8, false)
+		if err != nil || len(lines) != 10 || next != (Position{9, 0}) {
+			t.Fatal(lines, next, err)
+		}
+		recorded, err := time.Parse(time.RFC3339Nano, lines[4].RecordedAt)
+		if err != nil || lines[4].SettledAt != "2024-03-01" || time.Since(recorded) > 10*time.Minute || lines[5].SettledAt != "" {
+			t.Fatal(lines[4], lines[5])
+		}
+		lines, _, err = v.Statement(ctx, book, Position{}, 8, true)
+		if err != nil || len(lines) != 2 || lines[0].Codes[0] != "exceeds_credits" || lines[1].RecordedAt != "" {
+			t.Fatal(lines, err)
+		}
+	})
 	t.Run("largest", func(t *testing.T) {
 		book++
 		w := opening(t, "largest", shelves(), db)
@@ -215,6 +258,9 @@ func suite(t *testing.T, db Engine, shelves func() Store) {
 		want(t, next, full[:1], Done)
 		if got := total(t, next, long); got != fmt.Sprint("0 ", len(full), " 0 0") {
 			t.Fatal(got)
+		}
+		if _, err := (View{"largest", w.Store, db}).Reconcile(ctx, book, next.number); err != nil {
+			t.Fatal(err)
 		}
 	})
 	// Lose every call of one batch in turn, before and after it took effect.
@@ -244,6 +290,9 @@ func suite(t *testing.T, db Engine, shelves func() Store) {
 				}
 				got, err := next.Submit(ctx, batch)
 				if err != nil {
+					t.Fatal(at, after, err)
+				}
+				if _, err := (View{tenant, st, db}).Reconcile(ctx, book, next.number); err != nil {
 					t.Fatal(at, after, err)
 				}
 				if s := words(got) + total(t, next, "alice") + total(t, next, "bob"); answers == "" {

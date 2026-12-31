@@ -1,6 +1,7 @@
 package batch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"math/big"
@@ -81,6 +82,7 @@ type double struct {
 	accounts  map[tb.Uint128]*tb.Account
 	transfers map[tb.Uint128]tb.Transfer
 	order     []tb.Uint128
+	history   map[tb.Uint128][]tb.AccountBalance
 	failed    map[tb.Uint128]bool
 	resolved  map[tb.Uint128]tb.CreateTransferStatus
 	clock     uint64
@@ -89,7 +91,7 @@ type double struct {
 }
 
 func newDouble() *double {
-	return &double{accounts: map[tb.Uint128]*tb.Account{}, transfers: map[tb.Uint128]tb.Transfer{}, failed: map[tb.Uint128]bool{},
+	return &double{history: map[tb.Uint128][]tb.AccountBalance{}, accounts: map[tb.Uint128]*tb.Account{}, transfers: map[tb.Uint128]tb.Transfer{}, failed: map[tb.Uint128]bool{},
 		resolved: map[tb.Uint128]tb.CreateTransferStatus{}, clock: uint64(time.Now().UnixNano())}
 }
 func (d *double) enter(work func()) error {
@@ -135,9 +137,35 @@ func (d *double) LookupTransfers(ids []tb.Uint128) (out []tb.Transfer, err error
 }
 func (d *double) QueryTransfers(q tb.QueryFilter) (out []tb.Transfer, err error) {
 	err = d.enter(func() {
-		for _, id := range slices.Backward(d.order) {
-			if t := d.transfers[id]; t.Ledger == q.Ledger && len(out) < int(q.Limit) {
+		order := slices.Clone(d.order)
+		if q.QueryFilterFlags().Reversed {
+			slices.Reverse(order)
+		}
+		for _, id := range order {
+			if t := d.transfers[id]; t.Ledger == q.Ledger && t.Timestamp >= q.TimestampMin && (q.TimestampMax == 0 || t.Timestamp <= q.TimestampMax) && len(out) < int(q.Limit) {
 				out = append(out, t)
+			}
+		}
+	})
+	return
+}
+func (d *double) QueryAccounts(q tb.QueryFilter) (out []tb.Account, err error) {
+	err = d.enter(func() {
+		for _, a := range d.accounts {
+			if a.Ledger == q.Ledger && a.Timestamp >= q.TimestampMin && a.Timestamp <= q.TimestampMax {
+				out = append(out, *a)
+			}
+		}
+		slices.SortFunc(out, func(a, b tb.Account) int { return cmp.Compare(a.Timestamp, b.Timestamp) })
+		out = out[:min(len(out), int(q.Limit))]
+	})
+	return
+}
+func (d *double) GetAccountBalances(q tb.AccountFilter) (out []tb.AccountBalance, err error) {
+	err = d.enter(func() {
+		for _, b := range slices.Backward(d.history[q.AccountID]) {
+			if b.Timestamp <= q.TimestampMax && len(out) < int(q.Limit) {
+				out = append(out, b)
 			}
 		}
 	})
@@ -206,6 +234,10 @@ func (d *double) one(t tb.Transfer) tb.CreateTransferStatus {
 	t.Timestamp = d.clock
 	d.transfers[t.ID] = t
 	d.order = append(d.order, t.ID)
+	for _, a := range []*tb.Account{debit, credit} {
+		d.history[a.ID] = append(d.history[a.ID], tb.AccountBalance{DebitsPending: a.DebitsPending, DebitsPosted: a.DebitsPosted,
+			CreditsPending: a.CreditsPending, CreditsPosted: a.CreditsPosted, Timestamp: t.Timestamp})
+	}
 	return tb.TransferCreated
 }
 
@@ -236,6 +268,9 @@ func (d *double) CreateTransfers(rows []tb.Transfer) (out []tb.CreateTransferRes
 					d.order = d.order[:len(d.order)-1]
 					for id, a := range before {
 						*d.accounts[id] = a
+						if h := d.history[id]; len(h) > 0 && h[len(h)-1].Timestamp == d.clock {
+							d.history[id] = h[:len(h)-1]
+						}
 					}
 				}
 			}
