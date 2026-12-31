@@ -348,12 +348,12 @@ func (s *server) list(w http.ResponseWriter, r *http.Request, c *customer, id ui
 		return
 	}
 	if q.Has("batch") {
-		at := batch.Position{Batch: number("batch"), Place: int(number("place"))}
-		to := number("to")
-		if !same("batch", "place", "to") || to > last || at.Place >= batch.MaxInstructions {
+		place, to := number("place"), number("to")
+		if !same("batch", "place", "to") || to > last || place >= batch.MaxInstructions {
 			respond(w, 400, "invalid")
 			return
 		}
+		at := batch.Position{Batch: number("batch"), Place: int(place)}
 		if to == 0 {
 			to = last
 		}

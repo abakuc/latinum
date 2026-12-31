@@ -350,7 +350,8 @@ func (s shifted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // connectedBatches runs both hosts on the real engine and this profile's
-// store. A ledger belongs to one customer, so each host gets other ledgers.
+// store. A ledger belongs to one customer, so each host gets ledgers that no
+// other test in this store uses.
 func connectedBatches(t *testing.T, db tb.Client) {
 	t.Helper()
 	remote := batch.Remote{URL: "http://127.0.0.1:8888"}
@@ -361,6 +362,6 @@ func connectedBatches(t *testing.T, db tb.Client) {
 		}
 		return s
 	}
-	sameAnswers(t, shifted{moved(host(profile{}, db), "old"), "810"}, shifted{moved(batchHost(t, remote, db), "new"), "820"}, 1, 60)
-	batchesAndPositions(t, shifted{moved(batchHost(t, remote, db), "pages"), "830"})
+	sameAnswers(t, shifted{moved(host(profile{}, db), "old"), "970"}, shifted{moved(batchHost(t, remote, db), "new"), "980"}, 1, 60)
+	batchesAndPositions(t, shifted{moved(batchHost(t, remote, db), "pages"), "990"})
 }
