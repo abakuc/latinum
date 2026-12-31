@@ -1,0 +1,70 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { open | compared | sealed | stopped }
+entity Segment {
+    stage: Stage
+    finished: Flag
+    agreed: Flag
+    holds: Flag
+    chained: Flag
+}
+given { item: Segment }
+rule Compare {
+    when: Compare(finished, agreed)
+    requires: item.stage = open
+    requires: finished = yes
+    requires: agreed = yes
+    ensures: item.stage = compared
+    ensures: item.finished = finished
+    ensures: item.agreed = agreed
+    ensures: item.holds = no
+    ensures: item.chained = no
+}
+rule Seal {
+    when: Seal(holds, chained)
+    requires: item.stage = compared
+    requires: holds = yes
+    requires: chained = yes
+    ensures: item.stage = sealed
+    ensures: item.finished = item.finished
+    ensures: item.agreed = item.agreed
+    ensures: item.holds = holds
+    ensures: item.chained = chained
+}
+rule Stop {
+    when: Stop()
+    requires: item.stage = open or item.stage = compared
+    ensures: item.stage = stopped
+    ensures: item.finished = no
+    ensures: item.agreed = no
+    ensures: item.holds = no
+    ensures: item.chained = no
+}
+invariant FinishedWhenSealed {
+    item.stage != sealed or item.finished = yes
+}
+invariant AgreedWhenSealed {
+    item.stage != sealed or item.agreed = yes
+}
+invariant HoldsWhenSealed {
+    item.stage != sealed or item.holds = yes
+}
+invariant ChainedWhenSealed {
+    item.stage != sealed or item.chained = yes
+}
+invariant NothingAgreedWhenStopped {
+    item.stage != stopped or item.agreed = no
+}
+surface SegmentEvents {
+    facing view: Segment
+    exposes:
+        view.stage
+        view.finished
+        view.agreed
+        view.holds
+        view.chained
+    provides:
+        Compare(finished: Flag, agreed: Flag)
+        Seal(holds: Flag, chained: Flag)
+        Stop()
+}
