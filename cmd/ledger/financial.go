@@ -247,6 +247,25 @@ func recordable(text string, linked bool) bool {
 	return len(codes) == 1 && causes == 1
 }
 
+// storedPair returns the engine's own times for a pair that it already holds.
+// Both halves must be there, in order, with every field as sent.
+func storedPair(db engine, batch []tb.Transfer, ids []tb.Uint128) (string, error) {
+	found, err := db.LookupTransfers(ids)
+	if err != nil || len(found) != 2 {
+		return "", unknown
+	}
+	for i, want := range batch {
+		want.Timestamp = found[i].Timestamp
+		if found[i] != want {
+			return "", unknown
+		}
+	}
+	if found[0].Timestamp == 0 || found[1].Timestamp <= found[0].Timestamp {
+		return "", unknown
+	}
+	return strconv.FormatUint(found[0].Timestamp, 10) + "," + strconv.FormatUint(found[1].Timestamp, 10), nil
+}
+
 // dispatch returns the exact result to record for one claimed instruction.
 func dispatch(db engine, tenant string, prior []record, e entry) (string, error) {
 	switch e.Kind {
@@ -275,6 +294,12 @@ func dispatch(db engine, tenant string, prior []record, e entry) (string, error)
 			return "", unknown
 		}
 		return refusedMark + codes, nil
+	}
+	// An exact retry of a stored pair stops at its first half, so the engine
+	// answers exists and linked_event_failed. The answer alone does not show that
+	// the second half exists.
+	if len(batch) == 2 && results[0].Status == tb.TransferExists && results[1].Status == tb.TransferLinkedEventFailed {
+		return storedPair(db, batch, ids)
 	}
 	stamps := make([]string, len(results))
 	last := uint64(0)
