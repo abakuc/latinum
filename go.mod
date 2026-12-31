@@ -9,7 +9,7 @@ require (
 	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/tetratelabs/wazero v1.9.0
-	github.com/tigerbeetle/tigerbeetle-go v0.18.1
+	github.com/tigerbeetle/tigerbeetle-go v0.18.2
 	go.yaml.in/yaml/v3 v3.0.4
 	golang.org/x/term v0.49.0
 )

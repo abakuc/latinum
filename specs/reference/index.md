@@ -1,6 +1,6 @@
 # Reference index
 
-All 16 reference pages and 19 language-independent coding pages in the navigation reviewed on 18 December 2026. The [source baseline](https://github.com/tigerbeetle/tigerbeetle/tree/6966f637c9d38cf1d07d46e701b6952ec3c89eaa/docs) matches the 0.18.1 test client. Each row identifies a related projection and its selected obligation. A link alone makes no claim of complete formalisation. Client tutorials, operations and the distributed consensus implementation are outside this index.
+All 16 reference pages and 19 language-independent coding pages in the navigation reviewed on 18 December 2026. The [source baseline](https://github.com/tigerbeetle/tigerbeetle/tree/45b27bacd72db46881371549109d09e43a7057f1/docs) matches the 0.18.2 test client. That review read 0.18.1. The [differences to 0.18.2](https://github.com/tigerbeetle/tigerbeetle/compare/0.18.1...0.18.2) were read on 31 December 2026. They change formatting in four pages and no rule. Each row identifies a related projection and its selected obligation. A link alone makes no claim of complete formalisation. Client tutorials, operations and the distributed consensus implementation are outside this index.
 
 | Official page | Model | Selected obligation |
 |---|---|---|
