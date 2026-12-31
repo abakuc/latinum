@@ -1,0 +1,61 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | kept | paid }
+entity Memory {
+    stage: Stage
+    readback: Flag
+    checked: Flag
+    free: Flag
+}
+given { item: Memory }
+rule Keep {
+    when: Keep(readback, checked)
+    requires: item.stage = empty or item.stage = paid
+    requires: readback = yes
+    requires: checked = yes
+    ensures: item.stage = kept
+    ensures: item.readback = readback
+    ensures: item.checked = checked
+    ensures: item.free = no
+}
+rule Pay {
+    when: Pay(free)
+    requires: item.stage = kept
+    requires: free = yes
+    ensures: item.stage = paid
+    ensures: item.readback = item.readback
+    ensures: item.checked = item.checked
+    ensures: item.free = free
+}
+rule Doubt {
+    when: Doubt()
+    requires: item.stage = kept or item.stage = paid
+    ensures: item.stage = empty
+    ensures: item.readback = no
+    ensures: item.checked = no
+    ensures: item.free = no
+}
+invariant ReadBackWhenUsed {
+    item.stage = empty or item.readback = yes
+}
+invariant CheckedWhenUsed {
+    item.stage = empty or item.checked = yes
+}
+invariant FreeWhenPaid {
+    item.stage != paid or item.free = yes
+}
+invariant NothingKeptWhenEmpty {
+    item.stage != empty or item.readback = no
+}
+surface MemoryEvents {
+    facing view: Memory
+    exposes:
+        view.stage
+        view.readback
+        view.checked
+        view.free
+    provides:
+        Keep(readback: Flag, checked: Flag)
+        Pay(free: Flag)
+        Doubt()
+}
