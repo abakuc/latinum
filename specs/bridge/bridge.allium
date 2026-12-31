@@ -1,0 +1,49 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { stopped | running | unavailable }
+entity Bridge {
+    stage: Stage
+    checked: Flag
+    exact: Flag
+}
+given { item: Bridge }
+rule Start {
+    when: Start(checked, exact)
+    requires: item.stage = stopped
+    requires: checked = yes
+    requires: exact = yes
+    ensures: item.stage = running
+    ensures: item.checked = checked
+    ensures: item.exact = exact
+}
+rule Die {
+    when: Die()
+    requires: item.stage = running
+    ensures: item.stage = stopped
+    ensures: item.checked = no
+    ensures: item.exact = no
+}
+rule GiveUp {
+    when: GiveUp()
+    requires: item.stage = stopped
+    ensures: item.stage = unavailable
+    ensures: item.checked = no
+    ensures: item.exact = no
+}
+invariant CheckedWhileRunning {
+    item.stage != running or item.checked = yes
+}
+invariant ExactWhileRunning {
+    item.stage != running or item.exact = yes
+}
+surface BridgeEvents {
+    facing view: Bridge
+    exposes:
+        view.stage
+        view.checked
+        view.exact
+    provides:
+        Start(checked: Flag, exact: Flag)
+        Die()
+        GiveUp()
+}
