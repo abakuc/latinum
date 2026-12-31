@@ -10,17 +10,25 @@ no gate, no product code and no frozen [M3 input](m3.md).
 The M3 evidence covers sources frozen before 31 December 2026. Since then every account is
 [kept out of minus](../specs/limits/README.md), an engine refusal is a final
 answer, and the engine is TigerBeetle 0.18.2. The M3 profile says that later
-changes need their own evidence, so this is a third subject beside the first
+changes need their own evidence, so this adds a subject beside the first
 two. It replaces neither and inherits nothing from them.
 
 | Subject | Commit | Tree | Role |
 | --- | --- | --- | --- |
 | Original | `9361b961991306ef1d0b86d860b81d23bf634578` | `40444a7af97838e455ee6e0b04c49815e1616bb0` | Frozen, unchanged |
 | Repair | `fb512c94a36064b493fe7c2faa13894c8e2f78eb` | `27c6e9b83cdc558778562381c1e5c49cc79ae4e5` | Frozen, unchanged |
-| Demonstration | `bc3bb589c5d4c03a61a34f1b14fc2dea1f109cdb` | `22ac2e39d18356cbe312ec2935d36c43e744810d` | New, defined here |
+| First demonstration | `bc3bb589c5d4c03a61a34f1b14fc2dea1f109cdb` | `22ac2e39d18356cbe312ec2935d36c43e744810d` | Failed Part B, replaced |
+| Demonstration | `cbc7ba4515e43a5285de490363cfb96bcc572288` | `1d6d51738d2a6e853cc2e48714112886c5146520` | Current |
 
 A failure is kept and reported. A fix makes a new subject with a new commit,
 and both parts run again.
+
+The first demonstration subject [failed Part
+B](https://github.com/abakuc/holodeck/actions/runs/53010242438) on every
+profile. A linked pair could not recover when the host died after the engine
+answered and before the result was stored
+([#133](https://github.com/abakuc/latinum/issues/133)). The current subject has
+the fix.
 
 ## Claim
 
