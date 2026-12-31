@@ -12,7 +12,7 @@ npm ci --prefix comparison --ignore-scripts --no-audit --no-fund
 npm run --prefix comparison build
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL --retry 3 -o "$tmp/tb.zip" https://github.com/tigerbeetle/tigerbeetle/releases/download/0.18.1/tigerbeetle-x86_64-linux.zip
-echo "9e8f2cd6e0e4b80a846caf73ec3e881cc3dae92f1196e136caab358124d29a49  $tmp/tb.zip" | sha256sum -c -
+curl -fsSL --retry 3 -o "$tmp/tb.zip" https://github.com/tigerbeetle/tigerbeetle/releases/download/0.18.2/tigerbeetle-x86_64-linux.zip
+echo "96b2ae5a306d6df8972b8c28b701d5384573c049c30d2e6d77641b8e33634aca  $tmp/tb.zip" | sha256sum -c -
 unzip -p "$tmp/tb.zip" tigerbeetle > "$tmp/tigerbeetle"
 install -m 0755 "$tmp/tigerbeetle" "$tools/tigerbeetle"
