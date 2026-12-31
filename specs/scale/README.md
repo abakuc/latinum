@@ -93,8 +93,9 @@ host then reads the refusal record and gives the original answer, or a
 conflict if the terms differ. The repeat stays in the journal and has no effect.
 
 This works only for reasons that the engine remembers. It remembers a lack of
-funds. It does not remember that a hold was already captured or cancelled, so
-the same request ID could later post other terms. After such a refusal the host
+funds, but not in two cases: a hold that was already captured or cancelled, and
+the first half of a linked pair whose second half failed. The same request ID
+could then later post other terms. After such a refusal the host
 therefore **uses up the ID**: it sends a transfer with that ID between two
 accounts that never exist. The engine refuses it, remembers the ID and moves
 nothing. This happens after the refusal record and before the result, so it is
@@ -321,7 +322,7 @@ the journal. They belong to part 3.
 Planted faults, each of which must fail a test: post before the claim, seal
 with an unfinished batch, omit an open hold, skip the engine's newest transfer
 when finding the end, show a quick result as full, accept a repeated ID with
-other terms, forget the ID of a refused capture, show the recorded time as the
+other terms, forget the ID of a refused capture or linked pair, show the recorded time as the
 settled one, let one refusal stop a batch, and drop a transfer that is only in the
 engine.
 
