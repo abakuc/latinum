@@ -1,8 +1,9 @@
 # Ledger recovery demonstration, revision 1
 
-Status: proposed for [#118](https://github.com/abakuc/latinum/issues/118). No
-run counts as evidence until a person approves this page. It changes no gate,
-no product code and no frozen [M3 input](m3.md).
+Status: [approved](https://github.com/abakuc/latinum/pull/130#issuecomment-8260719118)
+by the owner on 31 December 2026 for
+[#118](https://github.com/abakuc/latinum/issues/118). Not yet run. It changes
+no gate, no product code and no frozen [M3 input](m3.md).
 
 ## Why a new candidate
 
@@ -16,7 +17,7 @@ two. It replaces neither and inherits nothing from them.
 | --- | --- | --- | --- |
 | Original | `9361b961991306ef1d0b86d860b81d23bf634578` | `40444a7af97838e455ee6e0b04c49815e1616bb0` | Frozen, unchanged |
 | Repair | `fb512c94a36064b493fe7c2faa13894c8e2f78eb` | `27c6e9b83cdc558778562381c1e5c49cc79ae4e5` | Frozen, unchanged |
-| Demonstration | `bc3bb589c5d4c03a61a34f1b14fc2dea1f109cdb` | `22ac2e39d18356cbe312ec2935d36c43e744810d` | Proposed here |
+| Demonstration | `bc3bb589c5d4c03a61a34f1b14fc2dea1f109cdb` | `22ac2e39d18356cbe312ec2935d36c43e744810d` | New, defined here |
 
 A failure is kept and reported. A fix makes a new subject with a new commit,
 and both parts run again.
