@@ -30,10 +30,29 @@ says that it does not know.
 ## Part A: payment and event recovery
 
 Run the nine M3 schedules on aws, cloudflare and gcp against the demonstration
-subject, 27 cells. Use the Holodeck driver, observer, [fault
-schedule](../conformance/rig.md) and time limits that ran the repair, changing
-only the subject. Part A shows recovery of one payment through sending, change
-events and the projection. Its program is `cmd/demo`.
+subject, 27 cells. Use the Holodeck driver, [fault
+schedule](../conformance/rig.md) and time limits that ran the repair. Part A
+shows recovery of one payment through sending, change events and the
+projection. Its program is `cmd/demo`.
+
+One part of the test must change first. Holodeck's ledger reader creates the
+accounts for most cells and compares every account field exactly. It knows only
+accounts without the protection flag. A [trial
+run](https://github.com/abakuc/holodeck/actions/runs/53002304719) showed two
+consequences: it refuses the demonstration subject whenever `cmd/demo` creates
+its own accounts, and the cells that pass use unprotected accounts, so they
+do not test the rule.
+
+The reader therefore gets a second, explicit mode. This changes the evaluator,
+so it is a separate Holodeck pull request with its own review.
+
+- For the demonstration subject it creates all three accounts with the flag for
+  their side, and requires exactly those flags on every read.
+- For the frozen subjects it does what it does today and requires no flags.
+- The test plan names the mode. The reader never works it out from what it sees,
+  and an account in the wrong mode fails the cell.
+- No other comparison changes. The repair runs again with the new reader and
+  must give the same results as before.
 
 Both existing faulty builds, the early acknowledgement and the omitted commit,
 must still be caught. They run on aws only, as today.
@@ -122,5 +141,6 @@ capacity or release decision.
 ## Order of work
 
 1. Approve this page.
-2. Build the Part B driver and faulty builds in Holodeck, with its own tests.
-3. Run both parts, then record the results on #118.
+2. Add the reader's second mode in Holodeck and run the repair again.
+3. Build the Part B driver and faulty builds in Holodeck, with its own tests.
+4. Run both parts, then record the results on #118.
