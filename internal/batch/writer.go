@@ -39,9 +39,9 @@ type Writer struct {
 	Tenant string
 	Store  Store
 	Engine Engine
-	// Limit is the most that may be spent on one ledger in an hour, or nil.
-	Limit *big.Int
-	Now   func() time.Time
+	// Hourly keeps running totals of the last hour, for guards with a limit.
+	Hourly bool
+	Now    func() time.Time
 
 	ready    bool
 	number   uint64 // the last batch
@@ -51,6 +51,20 @@ type Writer struct {
 	accounts map[string]bool
 	spent    []spending // oldest first
 	totals   map[uint32]*big.Int
+}
+
+// Guard decides whether one request may go ahead. The writer asks it when the
+// instruction's turn comes, so that a decision is never older than the last
+// payment.
+type Guard interface {
+	// Allow is asked first, and also for a repeat.
+	Allow(context.Context, Instruction) bool
+	// Limit is the most that may be spent on one ledger in an hour, or nil.
+	Limit() *big.Int
+	// Reviews reports whether a second person must have approved a payment.
+	Reviews() bool
+	// Reviewed uses up that approval. A repeat may use the same one again.
+	Reviewed(ctx context.Context, e Instruction, repeat bool) bool
 }
 
 type spending struct {
@@ -94,6 +108,11 @@ func (w *Writer) Open(ctx context.Context) error {
 	w.ready = false
 	w.accounts = map[string]bool{}
 	w.ledgers, w.spent, w.totals = nil, nil, map[uint32]*big.Int{}
+	// The first slot of the old format holds a marker. An older host cannot read
+	// it and stops, and an old journal is refused here.
+	if err := w.put(ctx, oldSlot(w.Tenant), marker); err != nil {
+		return err
+	}
 	if err := w.room(); err != nil {
 		return err
 	}
@@ -280,7 +299,7 @@ func (w *Writer) recall(ctx context.Context, n uint64) error {
 			newest = max(newest, p.o.newest())
 		}
 		// Without a limit only the newest time is needed.
-		if newest != 0 && (w.Limit == nil || newest < since) {
+		if newest != 0 && (!w.Hourly || newest < since) {
 			break
 		}
 	}
@@ -305,9 +324,10 @@ func (o outcome) newest() uint64 {
 func (w *Writer) count(r record, o outcome) {
 	newest := o.newest()
 	w.stamp = max(w.stamp, newest)
-	if w.Limit == nil {
+	if !w.Hourly {
 		return
 	}
+	w.expire()
 	sums := map[uint32]*big.Int{}
 	for i, e := range r.Instructions {
 		if v := e.exposure(); len(o.Results[i].Codes) == 0 && v.Sign() > 0 {
@@ -327,12 +347,13 @@ func (w *Writer) count(r record, o outcome) {
 }
 
 // Submit carries out one batch and answers every instruction in order. With an
-// error nothing about the batch is known, and Open must run again.
-func (w *Writer) Submit(ctx context.Context, batch []Instruction) ([]Answer, error) {
+// error nothing about the batch is known, and Open must run again. There is
+// either no guard or one for each instruction.
+func (w *Writer) Submit(ctx context.Context, batch []Instruction, guards ...Guard) ([]Answer, error) {
 	if !w.ready {
 		return nil, ErrUnknown
 	}
-	answers, err := w.submit(ctx, batch)
+	answers, err := w.submit(ctx, batch, guards)
 	if err != nil {
 		w.ready = false
 		return nil, err
@@ -340,7 +361,7 @@ func (w *Writer) Submit(ctx context.Context, batch []Instruction) ([]Answer, err
 	return answers, nil
 }
 
-func (w *Writer) submit(ctx context.Context, batch []Instruction) ([]Answer, error) {
+func (w *Writer) submit(ctx context.Context, batch []Instruction, guards []Guard) ([]Answer, error) {
 	answers := make([]Answer, len(batch))
 	if !fits(batch) {
 		for i := range answers {
@@ -348,7 +369,13 @@ func (w *Writer) submit(ctx context.Context, batch []Instruction) ([]Answer, err
 		}
 		return answers, nil
 	}
+	if len(guards) != 0 && len(guards) != len(batch) {
+		return nil, ErrUnknown
+	}
 	if batch[0].registration() {
+		if len(guards) > 0 && guards[0] != nil && !guards[0].Allow(ctx, batch[0]) {
+			return []Answer{{Outcome: Denied}}, nil
+		}
 		return w.register(ctx, batch[0])
 	}
 	if err := w.screen(ctx, batch, answers); err != nil {
@@ -359,7 +386,11 @@ func (w *Writer) submit(ctx context.Context, batch []Instruction) ([]Answer, err
 			answers[i].Outcome = Invalid
 		}
 	}
-	w.limit(batch, answers)
+	if len(guards) > 0 {
+		if err := w.admit(ctx, batch, guards, answers); err != nil {
+			return nil, err
+		}
+	}
 	r := record{Tenant: w.Tenant, Number: w.number + 1, Previous: w.previous}
 	var at []int
 	for i, e := range batch {
@@ -488,21 +519,33 @@ func (w *Writer) known(ctx context.Context, ledger uint32, name string) (bool, e
 	return true, nil
 }
 
-// limit denies, in order, what would spend too much within an hour.
-func (w *Writer) limit(batch []Instruction, answers []Answer) {
-	if w.Limit == nil {
-		return
-	}
+// expire takes what is more than an hour old out of the running totals.
+func (w *Writer) expire() {
 	since := w.hourAgo()
 	for len(w.spent) > 0 && w.spent[0].stamp < since {
 		s := w.spent[0]
 		w.totals[s.ledger].Sub(w.totals[s.ledger], s.sum)
 		w.spent = w.spent[1:]
 	}
+}
+
+// admit asks each guard, in order. A repeat needs permission too, but spends
+// nothing new.
+func (w *Writer) admit(ctx context.Context, batch []Instruction, guards []Guard, answers []Answer) error {
+	w.expire()
 	totals := map[uint32]*big.Int{}
 	for i, e := range batch {
-		v := e.exposure()
-		if answers[i].Outcome != "" || v.Sign() == 0 {
+		g := guards[i]
+		seen := answers[i].Outcome == Done
+		if g == nil || answers[i].Outcome != "" && !seen {
+			continue
+		}
+		if !g.Allow(ctx, e) {
+			answers[i].Outcome = Denied
+			continue
+		}
+		sum := e.exposure()
+		if sum.Sign() == 0 {
 			continue
 		}
 		if totals[e.Ledger] == nil {
@@ -511,12 +554,36 @@ func (w *Writer) limit(batch []Instruction, answers []Answer) {
 				totals[e.Ledger].Set(t)
 			}
 		}
-		if v.Add(v, totals[e.Ledger]).Cmp(w.Limit) > 0 {
+		sum.Add(sum, totals[e.Ledger])
+		// The lookup does not show a repeat of a refusal. Its record does, and is
+		// read only where the answer depends on it.
+		over := !seen && g.Limit() != nil && sum.Cmp(g.Limit()) > 0
+		if !seen && (over || g.Reviews()) {
+			text, err := w.Store.Get(ctx, w.refusalKey(e.Request))
+			if err != nil {
+				return ErrUnknown
+			}
+			if text != "" {
+				kept, ok := readRefusal(text)
+				if !ok {
+					return ErrUnknown
+				}
+				if kept.Instruction != e {
+					answers[i].Outcome = Conflict
+					continue
+				}
+				seen = true
+			}
+		}
+		if over && !seen || g.Reviews() && !g.Reviewed(ctx, e, seen) {
 			answers[i].Outcome = Denied
 			continue
 		}
-		totals[e.Ledger] = v
+		if !seen {
+			totals[e.Ledger] = sum
+		}
 	}
+	return nil
 }
 
 // claim stores the next batch and carries it out. From here on, anything but

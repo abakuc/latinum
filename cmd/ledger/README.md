@@ -109,3 +109,25 @@ the first half and `linked_event_failed` for the second, which alone does not
 show that both exist. The host reads both back and records the result only if
 every field is as sent. Otherwise the outcome stays unknown. It never sends a
 replacement or half a pair.
+
+### The batch journal
+
+With `LATINUM_BATCHES=1` the host uses the journal of
+[the scale design](../../specs/scale/README.md). It is not the default yet. The
+two formats never share a customer: each host refuses the other's journal. The
+engine must accept requests of 1 MB, so a development replica needs
+`--experimental --limit-request=1MiB`.
+
+- There is no limit of 1024 entries, and one customer never waits for another.
+- An instruction that moves money may carry `settledAt`: a UTC time such as
+  `2026-12-30T16:00:00Z`, or only a date. It says when the money moved outside.
+- POST /batches takes `{"entries":[...]}` with up to 1,000 instructions that move
+  money, and answers each one: `ok`, `refused`, `conflict`, `denied`, `invalid`
+  or `unknown`. None may depend on another in the same batch.
+- GET /statements?ledger=80001&batch=0&place=0&to=0 lists lines with both times,
+  `recordedAt` and `settledAt`. Continue from `next` with the returned `to` until
+  `complete` is true. GET /refusals takes the same form. A page can be empty
+  although more follow. The form with offset and end works as before.
+- A second capture or cancellation is `refused`. It was a `conflict`.
+- After an unknown answer the host itself finishes the stored batch. Send the
+  same instruction again to learn its outcome.

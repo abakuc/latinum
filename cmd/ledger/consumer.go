@@ -90,7 +90,12 @@ func statement(w http.ResponseWriter, r *http.Request, rows []record, id uint32)
 	respond(w, 200, map[string]any{"next": next, "end": end, "entries": all[start:next]})
 }
 func (s *server) ready(ctx context.Context, w http.ResponseWriter, g grant) {
-	w.Header().Set("X-Latinum-Journal-Capacity", strconv.Itoa(capacity))
+	capabilities := []string{"register", "transfer", "reserve", "post", "partial", "void", "reconcile", "linked", "statements", "never-minus"}
+	if s.batches != nil {
+		capabilities = append(capabilities, "batches", "settled-at", "statement-positions")
+	} else {
+		w.Header().Set("X-Latinum-Journal-Capacity", strconv.Itoa(capacity))
+	}
 	_, err := s.engine.QueryAccounts(tb.QueryFilter{Limit: 1})
 	if err != nil {
 		fail(w, unknown)
@@ -125,7 +130,7 @@ func (s *server) ready(ctx context.Context, w http.ResponseWriter, g grant) {
 		fail(w, unknown)
 		return
 	}
-	respond(w, 200, map[string]any{"contract": "latinum.synthetic.v1", "tenant": g.Tenant, "profile": s.access.profile, "scale": 7, "synthetic": true, "ready": true, "dependencies": map[string]bool{"ledger": true, "broker": true, "store": true, "identity": true, "policy": true}, "capabilities": []string{"register", "transfer", "reserve", "post", "partial", "void", "reconcile", "linked", "statements", "never-minus"}})
+	respond(w, 200, map[string]any{"contract": "latinum.synthetic.v1", "tenant": g.Tenant, "profile": s.access.profile, "scale": 7, "synthetic": true, "ready": true, "dependencies": map[string]bool{"ledger": true, "broker": true, "store": true, "identity": true, "policy": true}, "capabilities": capabilities})
 }
 func consumer(dir string) error {
 	p := os.Getenv("PROFILE")
@@ -153,7 +158,7 @@ func consumer(dir string) error {
 	cache := &prefixStore{store: profile{}}
 	cache.clear()
 	a := &authority{dir: dir, profile: p, engine: auth}
-	s := &server{db: cache, engine: db, access: a}
+	s := &server{db: cache, engine: db, access: a, batches: batches(db, true)}
 	listener, err := net.Listen("unix", filepath.Join(dir, "api.sock"))
 	if err != nil {
 		return err

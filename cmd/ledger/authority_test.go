@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"github.com/abakuc/katra"
+	"github.com/abakuc/latinum/internal/batch/doubles"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -26,9 +27,19 @@ func TestCurrentAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer engine.Close(t.Context())
-	db := &memory{data: map[string]string{}}
-	f := &fake{}
-	s := host(db, f)
+	t.Run("entries", func(t *testing.T) {
+		f := &fake{}
+		currentAuthority(t, engine, host(&memory{data: map[string]string{}}, f), func() int { return len(f.transfers) })
+	})
+	t.Run("batches", func(t *testing.T) {
+		f := doubles.NewEngine()
+		s := batchHost(t, doubles.NewStore(), f)
+		s.batches.hourly = true
+		currentAuthority(t, engine, s, func() int { return len(f.Transfers) })
+	})
+}
+
+func currentAuthority(t *testing.T, engine *katra.Engine, s *server, effects func() int) {
 	a := &authority{dir: t.TempDir(), engine: engine}
 	s.access = a
 	token := strings.Repeat("a", 32)
@@ -95,7 +106,7 @@ func TestCurrentAuthority(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if len(f.transfers) != 1 {
+	if effects() != 1 {
 		t.Fatal("duplicate or missing effect")
 	}
 	maker.Active = false

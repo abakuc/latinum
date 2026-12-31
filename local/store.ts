@@ -201,7 +201,9 @@ createServer(async(req,res)=>{
     if (lookup) return res.end(await commit(key,'',[]))
     // One record, created once. The answer is what the key holds afterwards.
     if (record) {
-      if(!/^b1-(batch|result|refusal|registered|account|ledger|ledgers)-[a-f0-9]{64}$/.test(key) || Buffer.byteLength(value)>1<<18) throw Error('record')
+      // The marker takes the first slot of the format before batches.
+      const marker=/^reg-slot-[a-f0-9]{64}$/.test(key) && value==='latinum-batch-1'
+      if(!marker && !/^b1-(batch|result|refusal|registered|account|ledger|ledgers|review)-[a-f0-9]{64}$/.test(key) || Buffer.byteLength(value)>1<<18) throw Error('record')
       return res.end(await commit(key,value,[key])==='conflict' ? await commit(key,'',[]) : value)
     }
     if (/^reg-(intent|pending|done)-[a-f0-9]{64}$/.test(key)) {

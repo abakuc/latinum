@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/abakuc/latinum/internal/batch"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
 
@@ -37,6 +38,16 @@ type server struct {
 	db     store
 	engine engine
 	access *authority
+	// batches replaces the journal of single entries, db, if it is set.
+	batches *service
+}
+
+func (s *server) grant(r *http.Request, token string, ok bool) (grant, bool) {
+	if s.access != nil && ok {
+		return s.access.check(r, token)
+	}
+	g, exists := s.grants[sha256.Sum256([]byte(token))]
+	return g, exists
 }
 
 func respond(w http.ResponseWriter, status int, data any) {
@@ -91,14 +102,15 @@ func parse(r io.Reader) (entry, bool) {
 	return e, err == nil && d.Decode(new(any)) == io.EOF
 }
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.batches != nil {
+		s.batched(w, r)
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	auth := r.Header.Get("Authorization")
 	token, ok := strings.CutPrefix(auth, "Bearer ")
-	g, exists := s.grants[sha256.Sum256([]byte(token))]
-	if s.access != nil && ok {
-		g, exists = s.access.check(r, token)
-	}
+	g, exists := s.grant(r, token, ok)
 	if !ok || !exists || len(r.Header.Values("Authorization")) != 1 {
 		respond(w, 403, "denied")
 		return
@@ -257,12 +269,22 @@ func run() error {
 	}
 	defer db.Close()
 	s.engine = db
+	s.batches = batches(db, false)
 	listener, err := net.Listen("unix", filepath.Join(dir, "ledger.sock"))
 	if err != nil {
 		return err
 	}
 	defer listener.Close()
 	return (&http.Server{Handler: s, ReadTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 4096}).Serve(listener)
+}
+
+// batches selects the batch journal. Until the two are compared, the old one
+// stays the default.
+func batches(db tb.Client, hourly bool) *service {
+	if os.Getenv("LATINUM_BATCHES") != "1" {
+		return nil
+	}
+	return &service{store: batch.Remote{URL: "http://127.0.0.1:8888"}, engine: db, hourly: hourly}
 }
 func main() {
 	if err := run(); err != nil {

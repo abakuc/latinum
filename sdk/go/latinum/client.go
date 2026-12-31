@@ -51,6 +51,9 @@ type Instruction struct {
 	SecondDebit  string `json:"secondDebit,omitempty"`
 	SecondCredit string `json:"secondCredit,omitempty"`
 	SecondAmount string `json:"secondAmount,omitempty"`
+	// SettledAt is when the money moved outside, as a UTC time or only a date.
+	// Set it only on a host with the "settled-at" capability.
+	SettledAt string `json:"settledAt,omitempty"`
 }
 type Balance struct {
 	Account, Normal                                            string

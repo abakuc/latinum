@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/abakuc/latinum/internal/batch/doubles"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
 
@@ -275,14 +276,14 @@ func suite(t *testing.T, db both, shelves func() Store) {
 				w := opening(t, tenant, st, db)
 				want(t, w, []Instruction{ask("transfer", "0", "issuer", "alice", "50"), ask("reserve", "H", "alice", "bob", "3")}, "ok ok")
 				want(t, w, []Instruction{ask("post", "P", "H")}, Done)
-				f := &fault{at: at, after: after}
+				f := &doubles.Fault{At: at, After: after}
 				w.Store, w.Engine = weakStore{st, f}, weakEngine{db, f}
 				batch := batchOf(10)
 				if _, err := w.Submit(ctx, batch); (err != nil) != (at > 0) {
 					t.Fatal(at, after, err)
 				}
 				if at == 0 {
-					calls = f.calls
+					calls = f.Calls
 				}
 				next := &Writer{Tenant: tenant, Store: st, Engine: db}
 				if err := next.Open(ctx); err != nil {
@@ -309,17 +310,17 @@ func suite(t *testing.T, db both, shelves func() Store) {
 // weakStore and weakEngine lose one call of the store and engine they wrap.
 type weakStore struct {
 	Store
-	*fault
+	*doubles.Fault
 }
 
 func (s weakStore) Get(c context.Context, k string) (v string, err error) {
-	if lost := s.around(func() { v, err = s.Store.Get(c, k) }); lost != nil {
+	if lost := s.Around(func() { v, err = s.Store.Get(c, k) }); lost != nil {
 		return "", lost
 	}
 	return
 }
 func (s weakStore) Create(c context.Context, k, value string) (v string, err error) {
-	if lost := s.around(func() { v, err = s.Store.Create(c, k, value) }); lost != nil {
+	if lost := s.Around(func() { v, err = s.Store.Create(c, k, value) }); lost != nil {
 		return "", lost
 	}
 	return
@@ -327,23 +328,25 @@ func (s weakStore) Create(c context.Context, k, value string) (v string, err err
 
 type weakEngine struct {
 	Engine
-	*fault
+	*doubles.Fault
 }
 
 func (e weakEngine) LookupTransfers(ids []tb.Uint128) (v []tb.Transfer, err error) {
-	if lost := e.around(func() { v, err = e.Engine.LookupTransfers(ids) }); lost != nil {
+	if lost := e.Around(func() { v, err = e.Engine.LookupTransfers(ids) }); lost != nil {
 		return nil, lost
 	}
 	return
 }
 func (e weakEngine) CreateTransfers(rows []tb.Transfer) (v []tb.CreateTransferResult, err error) {
-	if lost := e.around(func() { v, err = e.Engine.CreateTransfers(rows) }); lost != nil {
+	if lost := e.Around(func() { v, err = e.Engine.CreateTransfers(rows) }); lost != nil {
 		return nil, lost
 	}
 	return
 }
 
-func TestDouble(t *testing.T) { suite(t, newDouble(), func() Store { return newShelf() }) }
+func TestDouble(t *testing.T) {
+	suite(t, doubles.NewEngine(), func() Store { return doubles.NewStore() })
+}
 
 // TestEngine runs the same cases on a private development replica on loopback,
 // and on the provider store that LATINUM_STORE names, if any.
@@ -353,14 +356,14 @@ func TestEngine(t *testing.T) {
 		t.Skip("LATINUM_ENGINE does not name a TigerBeetle binary")
 	}
 	small := replica(t, bin)
-	if err := (&Writer{Tenant: "small", Store: newShelf(), Engine: small}).Open(ctx); err != ErrEngine {
+	if err := (&Writer{Tenant: "small", Store: doubles.NewStore(), Engine: small}).Open(ctx); err != ErrEngine {
 		t.Fatal("a request limit that is too low was accepted", err)
 	}
 	small.Close()
 	// Development mode takes only 32 KB in one request. Production takes 1 MB.
 	db := replica(t, bin, "--experimental", "--limit-request=1MiB")
 	defer db.Close()
-	shelves := func() Store { return newShelf() }
+	shelves := func() Store { return doubles.NewStore() }
 	if url := os.Getenv("LATINUM_STORE"); url != "" {
 		shelves = func() Store { return Remote{url} }
 	}
@@ -439,23 +442,23 @@ func TestEveryFailure(t *testing.T) {
 }
 
 func everyFailure(t *testing.T, size int) {
-	run := func(t *testing.T, f *fault) (string, string) {
-		st, db := newShelf(), newDouble()
+	run := func(t *testing.T, f *doubles.Fault) (string, string) {
+		st, db := doubles.NewStore(), doubles.NewEngine()
 		w := opening(t, "t", st, db)
 		want(t, w, []Instruction{ask("transfer", "0", "issuer", "alice", "5000"), ask("reserve", "H", "alice", "bob", "3")}, "ok ok")
 		want(t, w, []Instruction{ask("post", "P", "H")}, Done)
 		batch := batchOf(size)
-		st.fault, db.fault = f, f
+		st.Fault, db.Fault = f, f
 		first, err := w.Submit(ctx, batch)
 		if err != nil {
 			if _, again := w.Submit(ctx, batch); again == nil {
 				t.Fatal("a writer went on after an unknown outcome")
 			}
 		}
-		if f != nil && f.at > 0 && f.fired != (err != nil) {
-			t.Fatal(size, f.at, f.after, "a lost call was not reported")
+		if f != nil && f.At > 0 && f.Fired != (err != nil) {
+			t.Fatal(size, f.At, f.After, "a lost call was not reported")
 		}
-		st.fault, db.fault = nil, nil
+		st.Fault, db.Fault = nil, nil
 		next := &Writer{Tenant: "t", Store: st, Engine: db}
 		if err := next.Open(ctx); err != nil {
 			t.Fatal(size, f, err)
@@ -466,32 +469,32 @@ func everyFailure(t *testing.T, size int) {
 		}
 		return words(second), total(t, next, "alice") + "/" + total(t, next, "bob")
 	}
-	counter := &fault{}
+	counter := &doubles.Fault{}
 	answers, totals := run(t, counter)
 	step := 1
-	if counter.calls > 60 {
-		step = counter.calls / 40 // The refusal records are all alike.
+	if counter.Calls > 60 {
+		step = counter.Calls / 40 // The refusal records are all alike.
 	}
 	points := 0
-	for at := 1; at <= counter.calls; at++ {
-		if at > 12 && at < counter.calls-12 && at%step != 0 {
+	for at := 1; at <= counter.Calls; at++ {
+		if at > 12 && at < counter.Calls-12 && at%step != 0 {
 			continue
 		}
 		for _, after := range []bool{false, true} {
 			points++
 			t.Run(fmt.Sprint("call ", at, " after ", after), func(t *testing.T) {
 				t.Parallel()
-				if a, b := run(t, &fault{at: at, after: after}); a != answers || b != totals {
+				if a, b := run(t, &doubles.Fault{At: at, After: after}); a != answers || b != totals {
 					t.Fatalf("%s, want %s", b, totals)
 				}
 			})
 		}
 	}
-	t.Logf("batches of %d: %d calls, %d failures", size, counter.calls, points)
+	t.Logf("batches of %d: %d calls, %d failures", size, counter.Calls, points)
 }
 
 func TestSecondHost(t *testing.T) {
-	st, db := newShelf(), newDouble()
+	st, db := doubles.NewStore(), doubles.NewEngine()
 	old := opening(t, "t", st, db)
 	want(t, old, []Instruction{ask("transfer", "1", "issuer", "alice", "10")}, Done)
 	fresh := &Writer{Tenant: "t", Store: st, Engine: db}
@@ -512,35 +515,35 @@ func TestSecondHost(t *testing.T) {
 }
 
 func TestLostRecords(t *testing.T) {
-	st, db := newShelf(), newDouble()
+	st, db := doubles.NewStore(), doubles.NewEngine()
 	w := opening(t, "t", st, db)
 	for i := range 5 {
 		want(t, w, []Instruction{ask("transfer", fmt.Sprint(i), "issuer", "alice", "10")}, Done)
 	}
 	last := w.number
 	for name, k := range map[string]string{"last batch": w.batchKey(last), "previous batch": w.batchKey(last - 1), "previous result": w.resultKey(last - 1)} {
-		for _, value := range []string{"", "{}", strings.Replace(st.data[k], `"10"`, `"11"`, 1)} {
-			kept := st.data[k]
+		for _, value := range []string{"", "{}", strings.Replace(st.Data[k], `"10"`, `"11"`, 1)} {
+			kept := st.Data[k]
 			if value == kept {
 				continue
 			}
-			st.data[k] = value
+			st.Data[k] = value
 			if err := (&Writer{Tenant: "t", Store: st, Engine: db}).Open(ctx); err == nil {
 				t.Errorf("%s changed to %.40q was not noticed", name, value)
 			}
-			st.data[k] = kept
+			st.Data[k] = kept
 		}
 	}
 	// Losing only the last result is what a stopped host leaves behind.
-	kept := st.data[w.resultKey(last)]
-	delete(st.data, w.resultKey(last))
-	if err := (&Writer{Tenant: "t", Store: st, Engine: db}).Open(ctx); err != nil || st.data[w.resultKey(last)] != kept {
+	kept := st.Data[w.resultKey(last)]
+	delete(st.Data, w.resultKey(last))
+	if err := (&Writer{Tenant: "t", Store: st, Engine: db}).Open(ctx); err != nil || st.Data[w.resultKey(last)] != kept {
 		t.Fatal(err)
 	}
 }
 
 func TestCustomersAreSeparate(t *testing.T) {
-	st, db := newShelf(), newDouble()
+	st, db := doubles.NewStore(), doubles.NewEngine()
 	opening(t, "one", st, db)
 	two := &Writer{Tenant: "two", Store: st, Engine: db}
 	if err := two.Open(ctx); err != nil {
@@ -551,12 +554,30 @@ func TestCustomersAreSeparate(t *testing.T) {
 	want(t, two, []Instruction{ask("transfer", "1", "issuer", "alice", "1")}, Conflict)
 }
 
+// limited allows everything up to a limit.
+type limited int64
+
+func (l limited) Allow(context.Context, Instruction) bool          { return true }
+func (l limited) Limit() *big.Int                                  { return big.NewInt(int64(l)) }
+func (l limited) Reviews() bool                                    { return false }
+func (l limited) Reviewed(context.Context, Instruction, bool) bool { return false }
+
 func TestHourlyLimit(t *testing.T) {
-	st, db := newShelf(), newDouble()
+	want := func(t *testing.T, w *Writer, batch []Instruction, answers string) {
+		t.Helper()
+		guards := make([]Guard, len(batch))
+		for i := range guards {
+			guards[i] = limited(100)
+		}
+		if got, err := w.Submit(ctx, batch, guards...); err != nil || words(got) != answers {
+			t.Fatalf("%v: %q %v, want %q", batch[0], words(got), err, answers)
+		}
+	}
+	st, db := doubles.NewStore(), doubles.NewEngine()
 	now := time.Now()
 	opening(t, "t", st, db)
 	open := func() *Writer {
-		w := &Writer{Tenant: "t", Store: st, Engine: db, Limit: big.NewInt(100), Now: func() time.Time { return now }}
+		w := &Writer{Tenant: "t", Store: st, Engine: db, Hourly: true, Now: func() time.Time { return now }}
 		if err := w.Open(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -572,13 +593,20 @@ func TestHourlyLimit(t *testing.T) {
 	late.SettledAt = "2020-01-01T00:00:00Z"
 	want(t, w, []Instruction{late}, Denied)
 	now = now.Add(2 * time.Hour)
-	db.clock = uint64(now.UnixNano())
+	db.Clock = uint64(now.UnixNano())
 	want(t, w, []Instruction{late}, Done)
 	want(t, open(), []Instruction{ask("transfer", "7", "issuer", "alice", "100")}, Denied)
+	// Refused now, and still refused when the limit is used up.
+	over := ask("transfer", "8", "bob", "alice", "50")
+	want(t, w, []Instruction{over}, Refused)
+	want(t, w, []Instruction{ask("transfer", "9", "issuer", "alice", "99")}, Done)
+	want(t, w, []Instruction{over}, Refused)
+	over.Amount = "51"
+	want(t, w, []Instruction{over}, Conflict)
 }
 
 func TestInvalidBatches(t *testing.T) {
-	w := opening(t, "t", newShelf(), newDouble())
+	w := opening(t, "t", doubles.NewStore(), doubles.NewEngine())
 	pay := ask("transfer", "1", "issuer", "alice", "1")
 	big1 := ask("transfer", "2", "issuer", "alice", new(big.Int).Add(maxAmount, big.NewInt(1)).String())
 	extra := pay
@@ -597,45 +625,45 @@ func TestInvalidBatches(t *testing.T) {
 }
 
 func TestQueue(t *testing.T) {
-	st, db := newShelf(), newDouble()
+	st, db := doubles.NewStore(), doubles.NewEngine()
 	q := NewQueue(&Writer{Tenant: "t", Store: st, Engine: db})
 	for _, i := range []Instruction{ask("ledger", "L"), ask("account", "A1", "issuer", "debit"), ask("account", "A2", "alice", "credit")} {
-		if a := q.One(ctx, i); a.Outcome != Done {
+		if a := q.One(ctx, i, nil); a.Outcome != Done {
 			t.Fatal(a)
 		}
 	}
-	before := db.requests
+	before := db.Requests
 	var wait sync.WaitGroup
 	for i := range 2000 {
 		wait.Go(func() {
 			// Every request is sent twice, and has one effect.
-			if a := q.One(ctx, ask("transfer", fmt.Sprint(i/2), "issuer", "alice", "1")); a.Outcome != Done {
+			if a := q.One(ctx, ask("transfer", fmt.Sprint(i/2), "issuer", "alice", "1"), nil); a.Outcome != Done {
 				t.Error(a)
 			}
 		})
 	}
 	wait.Wait()
-	t.Log("2000 requests took", db.requests-before, "engine requests")
-	if a := q.Batch(ctx, []Instruction{ask("reserve", "H", "issuer", "alice", "5"), ask("transfer", "Z", "alice", "issuer", "5000")}); words(a) != "ok refused" {
+	t.Log("2000 requests took", db.Requests-before, "engine requests")
+	if a := q.Batch(ctx, []Instruction{ask("reserve", "H", "issuer", "alice", "5"), ask("transfer", "Z", "alice", "issuer", "5000")}, nil); words(a) != "ok refused" {
 		t.Fatal(a)
 	}
 	q.Close()
-	if a := q.One(ctx, ask("transfer", "late", "issuer", "alice", "1")); a.Outcome != Unknown {
+	if a := q.One(ctx, ask("transfer", "late", "issuer", "alice", "1"), nil); a.Outcome != Unknown {
 		t.Fatal(a)
 	}
-	if a := db.accounts[accountID("t", book, "alice")]; a.CreditsPosted != tb.ToUint128(1000) {
+	if a := db.Accounts[accountID("t", book, "alice")]; a.CreditsPosted != tb.ToUint128(1000) {
 		t.Fatal(a.CreditsPosted)
 	}
 }
 
 // TestFlat checks that the work of a payment does not grow with the journal.
 func TestFlat(t *testing.T) {
-	st, db := newShelf(), newDouble()
+	st, db := doubles.NewStore(), doubles.NewEngine()
 	w := opening(t, "t", st, db)
 	cost := func(i int) string {
-		g, p, r := st.gets, st.puts, db.requests
+		g, p, r := st.Gets, st.Puts, db.Requests
 		want(t, w, []Instruction{ask("transfer", fmt.Sprint(i), "issuer", "alice", "1")}, Done)
-		return fmt.Sprint(st.gets-g, st.puts-p, db.requests-r)
+		return fmt.Sprint(st.Gets-g, st.Puts-p, db.Requests-r)
 	}
 	cost(0)
 	first := cost(1)
@@ -645,9 +673,9 @@ func TestFlat(t *testing.T) {
 	if last := cost(5000); last != first {
 		t.Fatal(first, last)
 	}
-	g := st.gets
+	g := st.Gets
 	if err := (&Writer{Tenant: "t", Store: st, Engine: db}).Open(ctx); err != nil {
 		t.Fatal(err)
 	}
-	t.Log("a payment makes reads, writes, engine requests:", first, "and a start after 5000 makes", st.gets-g, "reads")
+	t.Log("a payment makes reads, writes, engine requests:", first, "and a start after 5000 makes", st.Gets-g, "reads")
 }

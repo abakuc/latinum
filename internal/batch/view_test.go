@@ -7,48 +7,49 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/abakuc/latinum/internal/batch/doubles"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
 
 // TestMismatch changes one side only. Each change must be found.
 func TestMismatch(t *testing.T) {
-	stray := func(d *double, batch uint32) {
+	stray := func(d *doubles.Engine, batch uint32) {
 		x := tb.Transfer{ID: tb.ToUint128(99), Ledger: book, Code: 1, Amount: tb.ToUint128(1), UserData32: batch,
 			DebitAccountID: accountID("t", book, "issuer"), CreditAccountID: accountID("t", book, "alice")}
-		if d.one(x) != tb.TransferCreated {
+		if d.One(x) != tb.TransferCreated {
 			t.Fatal("no stray transfer")
 		}
 	}
-	for name, change := range map[string]func(*shelf, *double, *Writer){
-		"a transfer only in the engine":      func(_ *shelf, d *double, _ *Writer) { stray(d, 0) },
-		"one that claims a later batch":      func(_ *shelf, d *double, _ *Writer) { stray(d, 900) },
-		"one that names an earlier batch":    func(_ *shelf, d *double, _ *Writer) { stray(d, 5) },
-		"a transfer missing from the engine": func(_ *shelf, d *double, _ *Writer) { d.order = slices.Delete(d.order, 1, 2) },
-		"another amount": func(_ *shelf, d *double, _ *Writer) {
-			x := d.transfers[d.order[1]]
+	for name, change := range map[string]func(*doubles.Store, *doubles.Engine, *Writer){
+		"a transfer only in the engine":      func(_ *doubles.Store, d *doubles.Engine, _ *Writer) { stray(d, 0) },
+		"one that claims a later batch":      func(_ *doubles.Store, d *doubles.Engine, _ *Writer) { stray(d, 900) },
+		"one that names an earlier batch":    func(_ *doubles.Store, d *doubles.Engine, _ *Writer) { stray(d, 5) },
+		"a transfer missing from the engine": func(_ *doubles.Store, d *doubles.Engine, _ *Writer) { d.Order = slices.Delete(d.Order, 1, 2) },
+		"another amount": func(_ *doubles.Store, d *doubles.Engine, _ *Writer) {
+			x := d.Transfers[d.Order[1]]
 			x.Amount = tb.ToUint128(9)
-			d.transfers[d.order[1]] = x
+			d.Transfers[d.Order[1]] = x
 		},
-		"another settled time": func(_ *shelf, d *double, _ *Writer) {
-			x := d.transfers[d.order[1]]
+		"another settled time": func(_ *doubles.Store, d *doubles.Engine, _ *Writer) {
+			x := d.Transfers[d.Order[1]]
 			x.UserData64 = 9
-			d.transfers[d.order[1]] = x
+			d.Transfers[d.Order[1]] = x
 		},
-		"another total": func(_ *shelf, d *double, _ *Writer) {
-			h := d.history[accountID("t", book, "alice")]
+		"another total": func(_ *doubles.Store, d *doubles.Engine, _ *Writer) {
+			h := d.History[accountID("t", book, "alice")]
 			h[len(h)-1].CreditsPosted = tb.ToUint128(9)
 		},
-		"an account only in the engine": func(_ *shelf, d *double, _ *Writer) {
+		"an account only in the engine": func(_ *doubles.Store, d *doubles.Engine, _ *Writer) {
 			id := tb.ToUint128(98)
-			d.accounts[id] = &tb.Account{ID: id, Ledger: book, Code: 1, Timestamp: d.transfers[d.order[0]].Timestamp}
+			d.Accounts[id] = &tb.Account{ID: id, Ledger: book, Code: 1, Timestamp: d.Transfers[d.Order[0]].Timestamp}
 		},
-		"a lost batch in the middle":  func(s *shelf, _ *double, w *Writer) { delete(s.data, w.batchKey(6)) },
-		"a lost result in the middle": func(s *shelf, _ *double, w *Writer) { delete(s.data, w.resultKey(6)) },
-		"a changed batch": func(s *shelf, _ *double, w *Writer) {
-			s.data[w.batchKey(6)] = strings.Replace(s.data[w.batchKey(6)], `"10"`, `"11"`, 1)
+		"a lost batch in the middle":  func(s *doubles.Store, _ *doubles.Engine, w *Writer) { delete(s.Data, w.batchKey(6)) },
+		"a lost result in the middle": func(s *doubles.Store, _ *doubles.Engine, w *Writer) { delete(s.Data, w.resultKey(6)) },
+		"a changed batch": func(s *doubles.Store, _ *doubles.Engine, w *Writer) {
+			s.Data[w.batchKey(6)] = strings.Replace(s.Data[w.batchKey(6)], `"10"`, `"11"`, 1)
 		},
 	} {
-		st, db := newShelf(), newDouble()
+		st, db := doubles.NewStore(), doubles.NewEngine()
 		w := opening(t, "t", st, db)
 		for i := range 5 {
 			want(t, w, []Instruction{ask("transfer", fmt.Sprint(i), "issuer", "alice", "10")}, Done)
@@ -66,13 +67,13 @@ func TestMismatch(t *testing.T) {
 
 // TestLostTail loses the end of the journal, which a search cannot see.
 func TestLostTail(t *testing.T) {
-	st, db := newShelf(), newDouble()
+	st, db := doubles.NewStore(), doubles.NewEngine()
 	w := opening(t, "t", st, db)
 	for i := range 5 {
 		want(t, w, []Instruction{ask("transfer", fmt.Sprint(i), "issuer", "alice", "10")}, Done)
 	}
 	v := View{"t", st, db}
-	delete(st.data, w.batchKey(w.number))
+	delete(st.Data, w.batchKey(w.number))
 	n, err := v.Point(ctx)
 	if err != nil || n != w.number-1 {
 		t.Fatal(n, err)
@@ -84,7 +85,7 @@ func TestLostTail(t *testing.T) {
 
 // TestReadWhilePaying compares and lists while payments continue.
 func TestReadWhilePaying(t *testing.T) {
-	st, db := newShelf(), newDouble()
+	st, db := doubles.NewStore(), doubles.NewEngine()
 	w := opening(t, "t", st, db)
 	v := View{"t", st, db}
 	q := NewQueue(w)
@@ -99,7 +100,7 @@ func TestReadWhilePaying(t *testing.T) {
 					return
 				default:
 				}
-				if a := q.One(ctx, ask("transfer", fmt.Sprint(p, "-", i), "issuer", "alice", "1")); a.Outcome != Done {
+				if a := q.One(ctx, ask("transfer", fmt.Sprint(p, "-", i), "issuer", "alice", "1"), nil); a.Outcome != Done {
 					t.Error(a)
 				}
 			}
@@ -138,8 +139,8 @@ func TestReadWhilePaying(t *testing.T) {
 		}
 		at = next
 	}
-	if len(seen) != len(db.order)+4 {
-		t.Fatal(len(seen), len(db.order))
+	if len(seen) != len(db.Order)+4 {
+		t.Fatal(len(seen), len(db.Order))
 	}
 	t.Log(len(seen), "instructions in", pages, "pages")
 }

@@ -7,6 +7,7 @@ import (
 type request struct {
 	ctx    context.Context
 	batch  []Instruction
+	guard  Guard
 	client bool // the client chose this batch, so it stays together
 	answer chan []Answer
 }
@@ -32,23 +33,23 @@ func NewQueue(w *Writer) *Queue {
 func (q *Queue) Close() { q.stop(); <-q.done }
 
 // One carries out a single instruction.
-func (q *Queue) One(ctx context.Context, e Instruction) Answer {
-	return q.submit(ctx, []Instruction{e}, false)[0]
+func (q *Queue) One(ctx context.Context, e Instruction, g Guard) Answer {
+	return q.submit(ctx, []Instruction{e}, g, false)[0]
 }
 
 // Batch carries out the client's own batch. Each instruction has its own answer.
-func (q *Queue) Batch(ctx context.Context, batch []Instruction) []Answer {
+func (q *Queue) Batch(ctx context.Context, batch []Instruction, g Guard) []Answer {
 	if !fits(batch) {
 		return all(len(batch), Invalid)
 	}
-	return q.submit(ctx, batch, true)
+	return q.submit(ctx, batch, g, true)
 }
 
-func (q *Queue) submit(ctx context.Context, batch []Instruction, client bool) []Answer {
+func (q *Queue) submit(ctx context.Context, batch []Instruction, g Guard, client bool) []Answer {
 	if !fits(batch) {
 		return all(len(batch), Invalid)
 	}
-	r := &request{ctx, batch, client, make(chan []Answer, 1)}
+	r := &request{ctx, batch, g, client, make(chan []Answer, 1)}
 	select {
 	case q.in <- r:
 	case <-ctx.Done():
@@ -109,8 +110,12 @@ func (q *Queue) run(ctx context.Context, w *Writer) {
 			continue
 		}
 		var batch []Instruction
+		var guards []Guard
 		for _, r := range now {
 			batch = append(batch, r.batch...)
+			for range r.batch {
+				guards = append(guards, r.guard)
+			}
 		}
 		// A client that gives up does not stop a batch that others share. Closing
 		// the queue waits for it.
@@ -121,7 +126,7 @@ func (q *Queue) run(ctx context.Context, w *Writer) {
 			err = w.Open(work)
 		}
 		if err == nil {
-			answers, err = w.Submit(work, batch)
+			answers, err = w.Submit(work, batch, guards...)
 		}
 		if err != nil {
 			answers = all(len(batch), Unknown)
