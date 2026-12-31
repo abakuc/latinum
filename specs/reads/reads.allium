@@ -1,0 +1,49 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { reading | known | unknown }
+entity Load {
+    stage: Stage
+    complete: Flag
+    ended: Flag
+    agreed: Flag
+}
+given { item: Load }
+rule Accept {
+    when: Accept(complete, ended, agreed)
+    requires: item.stage = reading
+    requires: complete = yes
+    requires: ended = yes
+    requires: agreed = yes
+    ensures: item.stage = known
+    ensures: item.complete = complete
+    ensures: item.ended = ended
+    ensures: item.agreed = agreed
+}
+rule Reject {
+    when: Reject()
+    requires: item.stage = reading
+    ensures: item.stage = unknown
+    ensures: item.complete = no
+    ensures: item.ended = no
+    ensures: item.agreed = no
+}
+invariant CompleteWhenKnown {
+    item.stage != known or item.complete = yes
+}
+invariant EndedWhenKnown {
+    item.stage != known or item.ended = yes
+}
+invariant AgreedWhenKnown {
+    item.stage != known or item.agreed = yes
+}
+surface LoadEvents {
+    facing view: Load
+    exposes:
+        view.stage
+        view.complete
+        view.ended
+        view.agreed
+    provides:
+        Accept(complete: Flag, ended: Flag, agreed: Flag)
+        Reject()
+}
