@@ -75,7 +75,7 @@ func Position(ctx context.Context, conn *amqp.Connection, bin string, cluster ui
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", errPosition, err)
 	}
-	d, found, err := ch.Get(fmt.Sprintf("tigerbeetle.internal.progress.%d", cluster), false)
+	d, found, err := ch.Get(fmt.Sprintf("tigerbeetle.internal.progress.%d", cluster), true)
 	var missing *amqp.Error
 	if errors.As(err, &missing) && missing.Code == amqp.NotFound {
 		return nil, nil
