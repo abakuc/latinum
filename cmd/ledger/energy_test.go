@@ -14,42 +14,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	tb "github.com/tigerbeetle/tigerbeetle-go"
+	"github.com/abakuc/latinum/internal/batch"
+	"github.com/abakuc/latinum/internal/batch/doubles"
 )
 
-// A two-book test double for the existing headless HTTP handler.
-type twoBooks struct{ fake }
-
-func (f *twoBooks) QueryAccounts(q tb.QueryFilter) (out []tb.Account, err error) {
-	for _, a := range f.accounts {
-		if a.Ledger == q.Ledger {
-			out = append(out, a)
-		}
-	}
-	return
-}
-func (f *twoBooks) QueryTransfers(q tb.QueryFilter) (out []tb.Transfer, err error) {
-	for _, a := range f.transfers {
-		if a.Ledger == q.Ledger {
-			out = append(out, a)
-		}
-	}
-	return
-}
-func (f *twoBooks) CreateTransfers(rows []tb.Transfer) ([]tb.CreateTransferResult, error) {
-	r := rows[0]
-	for i, a := range f.accounts {
-		if a.ID == r.DebitAccountID {
-			f.accounts[i].DebitsPosted = r.Amount
-		}
-		if a.ID == r.CreditAccountID {
-			f.accounts[i].CreditsPosted = r.Amount
-		}
-	}
-	return f.fake.CreateTransfers(rows)
-}
 func TestScopedRegistration(t *testing.T) {
-	s := host(&memory{data: map[string]string{}}, new(twoBooks))
+	s := batchHost(t, doubles.NewStore(), doubles.NewEngine())
 	token := sha256.Sum256([]byte("meter"))
 	s.grants[token] = grant{"alpha", true, true, &scope{80001, "KWH", 7}}
 	call(t, s, "meter", "/ledgers", ledger, 403)
@@ -82,12 +52,12 @@ func exerciseEV01(t *testing.T, binary string, raw []byte, drop int32) {
 	if err = os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	s := &server{db: &memory{data: map[string]string{}}, engine: new(twoBooks), grants: map[[32]byte]grant{}}
+	s := batchHost(t, doubles.NewStore(), doubles.NewEngine())
+	s.grants = map[[32]byte]grant{}
 	if os.Getenv("LATINUM_NEUTRAL_PROFILE") == "1" {
 		db, _ := replica(t)
 		defer db.Close()
-		s.db = profile{}
-		s.engine = db
+		s.batches.store, s.batches.engine = batch.Remote{URL: "http://127.0.0.1:8888"}, db
 	}
 	var access []map[string]any
 	for i, asset := range []string{"KWH", "GBP"} {

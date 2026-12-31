@@ -236,9 +236,9 @@ func (s *server) submit(w http.ResponseWriter, r *http.Request, c *customer, g g
 	}
 }
 
-// batched serves one request from the batch journal. Reads use a fixed point
-// and do not wait for the writer.
-func (s *server) batched(w http.ResponseWriter, r *http.Request) {
+// ServeHTTP answers one request. Reads use a fixed point and do not wait for
+// the writer.
+func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	g, exists := s.grant(r, token, ok)
 	if !ok || !exists || len(r.Header.Values("Authorization")) != 1 {

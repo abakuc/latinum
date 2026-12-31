@@ -5,17 +5,17 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"math/big"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	"github.com/abakuc/katra"
 	cedar "github.com/cedar-policy/cedar-go"
 )
 
-var denied = fmt.Errorf("denied")
+var integer = regexp.MustCompile("^[1-9][0-9]{0,38}$")
 
 const issuer = "http://127.0.0.1:5556"
 const admission = `
@@ -118,83 +118,4 @@ func (a *authority) check(r *http.Request, token string) (grant, bool) {
 	}
 	f := facts(d, s, action, digest(r.URL.RequestURI()), uint64(time.Now().UnixMilli()))
 	return grant{Tenant: s.Tenant, Register: true, Transfer: true}, name.MatchString(s.Tenant) && a.engine.Authorize(r.Context(), f, rolePolicy(s.Role), nil) == nil
-}
-
-func exposure(e entry) *big.Int {
-	sum := new(big.Int)
-	switch e.Kind {
-	case "transfer", "reserve", "linked":
-		sum.SetString(e.Amount, 10)
-		if e.Kind == "linked" {
-			v, _ := new(big.Int).SetString(e.SecondAmount, 10)
-			sum.Add(sum, v)
-		}
-	}
-	return sum
-}
-
-// The writer lock serialises limit admission with the journal claim.
-// TigerBeetle timestamps are in nanoseconds. Resolution spends no new limit.
-func within(rows []record, e entry, now time.Time, limit string) bool {
-	max, ok := new(big.Int).SetString(limit, 10)
-	if !ok {
-		return false
-	}
-	total := exposure(e)
-	for _, r := range rows {
-		// A refused instruction has no stamp, so it never counts.
-		if r.Ledger != e.Ledger || r.stamp < uint64(now.Add(-time.Hour).UnixNano()) {
-			continue
-		}
-		total.Add(total, exposure(r.entry))
-	}
-	return total.Cmp(max) <= 0
-}
-func (a *authority) permit(ctx context.Context, j journal, token string, e entry) error {
-	rows, err := j.load(ctx)
-	replay := false
-	for _, r := range rows {
-		if r.Request == e.Request {
-			if r.entry != e {
-				return conflict
-			}
-			replay = true
-		}
-	}
-	if err != nil && !replay {
-		return unknown
-	}
-	if !replay && (!valid(rows, e) || !usable(rows, e) || len(rows) >= capacity) {
-		return conflict
-	}
-	d, ok := a.read()
-	if !ok {
-		return denied
-	}
-	now := time.Now()
-	s := d.Sessions[digest(token)]
-	op := digest(j.tenant + "/" + e.text())
-	if s.Tenant != j.tenant || a.engine.Authorize(ctx, facts(d, s, "submit", op, uint64(now.UnixMilli())), rolePolicy(s.Role), nil) != nil {
-		return denied
-	}
-	if !replay && !within(rows, e, now, d.Limit) {
-		return denied
-	}
-	if !*d.Dual || exposure(e).Sign() == 0 {
-		return nil
-	}
-	p, ok := d.Reviews[op]
-	reviewer := d.Sessions[p.Reviewer]
-	if !ok || reviewer.Tenant != s.Tenant || reviewer.Subject == s.Subject || p.Revision != d.Revision || p.Operation != op {
-		return denied
-	}
-	f := facts(d, reviewer, "approve", op, uint64(now.UnixMilli()))
-	f.Proof = &katra.Proof{Binding: f.Expected, Session: reviewer.ID, Generation: reviewer.Generation, Request: f.Request, ID: p.ID, Verified: true, At: p.At}
-	if a.engine.Authorize(ctx, f, rolePolicy(reviewer.Role), func(ctx context.Context, id string) (bool, error) {
-		value, err := j.db.call(ctx, "commit", key("done", "review", id), op)
-		return value == "created" || value == "duplicate" && replay, err
-	}) != nil {
-		return denied
-	}
-	return nil
 }

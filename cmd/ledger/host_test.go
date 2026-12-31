@@ -89,12 +89,12 @@ func (f *fake) CreateTransfers(rows []tb.Transfer) ([]tb.CreateTransferResult, e
 	f.transfers = append(f.transfers, r)
 	return []tb.CreateTransferResult{{Timestamp: r.Timestamp, Status: tb.TransferCreated}}, nil
 }
-func host(db store, eng engine) *server {
+func host(db store, eng engine) *entryHost {
 	grants := map[[32]byte]grant{}
 	for token, g := range map[string]grant{"admin": {"alpha", true, false, nil}, "operator": {"alpha", false, true, nil}, "viewer": {"alpha", false, false, nil}, "other": {"beta", true, false, nil}} {
 		grants[sha256.Sum256([]byte(token))] = g
 	}
-	return &server{grants: grants, db: db, engine: eng}
+	return &entryHost{server: server{grants: grants}, db: db, engine: eng}
 }
 func call(t *testing.T, s http.Handler, token, path, body string, want int) string {
 	t.Helper()
@@ -219,17 +219,14 @@ func TestConnected(t *testing.T) {
 	call(t, s, "operator", "/transfers", settle, 200)
 	call(t, s, "operator", "/transfers", strings.Replace(settle, `"P"`, `"P2"`, 1), 409)
 	verify("9007199254741000", "0")
-	restart(t, port, "9007199254741000")
 	call(t, s, "operator", "/transfers", strings.Replace(reserve, `"R"`, `"R2"`, 1), 200)
 	call(t, s, "operator", "/transfers", `{"kind":"void","ledger":80001,"requestId":"V","pendingId":"R2"}`, 200)
 	verify("9007199254741000", "0")
-	restart(t, port, "9007199254741000")
 	comparePartial(t, s, db, verify)
-	restart(t, port, "9007199254741041")
 	neverMinus(t, db, profile{}, "gamma", 80011, 60)
 	olderAccounts(t, db, profile{}, "delta", 80012)
 	overflow(&bench{t: t, db: db, store: profile{}, tenant: "epsilon", ledger: 80013})
-	connectedBatches(t, db)
+	connectedBatches(t, db, port)
 }
 func replica(t *testing.T) (tb.Client, string) {
 	const bin = "/app/tigerbeetle"
@@ -264,7 +261,7 @@ func replica(t *testing.T) (tb.Client, string) {
 	t.Fatal("replica unavailable")
 	return nil, ""
 }
-func restart(t *testing.T, port, posted string) {
+func restart(t *testing.T, port, tenant, path string, status int, want string) {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "ledger-")
 	if err != nil {
@@ -272,7 +269,7 @@ func restart(t *testing.T, port, posted string) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	token := strings.Repeat("a", 40)
-	data := []byte(`[{"tenant":"alpha","token":"` + token + `"}]`)
+	data := []byte(`[{"tenant":"` + tenant + `","token":"` + token + `"}]`)
 	if err := os.WriteFile(filepath.Join(dir, "access.json"), data, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +290,7 @@ func restart(t *testing.T, port, posted string) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 	}}}
 	defer c.CloseIdleConnections()
-	req, _ := http.NewRequest("GET", "http://local"+check, nil)
+	req, _ := http.NewRequest("GET", "http://local"+path, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	res, err := c.Do(req)
 	if err != nil {
@@ -301,8 +298,8 @@ func restart(t *testing.T, port, posted string) {
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(res.Body)
-	if err != nil || res.StatusCode != 200 || !strings.Contains(string(b), `"debitsPosted":"`+posted+`"`) {
+	if err != nil || res.StatusCode != status || !strings.Contains(string(b), want) {
 		t.Fatalf("restart: %d %s %v", res.StatusCode, b, err)
 	}
-	t.Log("separate ledger process recovered", string(b))
+	t.Log("separate ledger process answered", res.StatusCode, string(b))
 }

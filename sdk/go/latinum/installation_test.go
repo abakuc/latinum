@@ -27,8 +27,8 @@ func TestInstallation(t *testing.T) {
 	if e != nil || !pool.AppendCertsFromPEM(b) {
 		t.Fatal("certificate")
 	}
-	connect := func(i int) *l.Client {
-		c, e := l.ConnectLocal(ctx, l.Config{URL: "https://localhost", AllowedOrigin: "https://localhost", RootCAs: pool, Profile: os.Getenv("PROFILE"), Tenant: fmt.Sprintf("synthetic-%d", i+1), Token: func(context.Context) (string, error) {
+	try := func(i int) (*l.Client, error) {
+		return l.ConnectLocal(ctx, l.Config{URL: "https://localhost", AllowedOrigin: "https://localhost", RootCAs: pool, Profile: os.Getenv("PROFILE"), Tenant: fmt.Sprintf("synthetic-%d", i+1), Token: func(context.Context) (string, error) {
 			b, e := os.ReadFile(filepath.Join(dir, "tokens.json"))
 			var tokens []string
 			if e != nil || json.Unmarshal(b, &tokens) != nil || len(tokens) <= i {
@@ -36,6 +36,9 @@ func TestInstallation(t *testing.T) {
 			}
 			return tokens[i], nil
 		}}, filepath.Join(dir, "api.sock"))
+	}
+	connect := func(i int) *l.Client {
+		c, e := try(i)
 		if e != nil {
 			t.Fatal("connect", e)
 		}
@@ -179,8 +182,14 @@ func TestInstallation(t *testing.T) {
 	if _, e := c.Reconcile(ctx, id); !errors.Is(e, l.ErrUnknown) {
 		t.Fatal("older host reconciled a newer journal", e)
 	}
-	// A second tenant has no journal yet, so the older host can write one.
-	upgrade(t, func() *l.Client { return connect(1) }, func() { restart("newest", "previous", false) })
+	// A second tenant has no journal yet, so the older host can write one. The
+	// current host refuses that tenant and still serves the first.
+	olderJournal(t, connect(1))
+	restart("newest", "previous", false)
+	if c, e := try(1); e == nil {
+		c.Close()
+		t.Fatal("the current host accepted an older journal")
+	}
 	again, e := c.Reconcile(ctx, id)
 	if e != nil || !reflect.DeepEqual(again, result) {
 		t.Fatal("rollback changed reconciliation", e)
@@ -242,50 +251,29 @@ func neverMinus(t *testing.T, c *l.Client) {
 		t.Fatal(got, e)
 	}
 	t.Log("exact funds held, one unit more refused, tenant continued")
+	if e := c.Requires(ctx, "settled-at"); e != nil {
+		t.Fatal(e)
+	}
+	paid := l.Instruction{Kind: "transfer", Request: "bank", Ledger: id, Debit: "a", Credit: "b", Amount: "1", SettledAt: "2024-03-01"}
+	if e := c.Submit(ctx, paid); e != nil {
+		t.Fatal(e)
+	}
+	list, e := c.Statement(ctx, id, 0, 0)
+	if e != nil || list.Entries[len(list.Entries)-1] != paid {
+		t.Fatal("settled date", list, e)
+	}
 }
 
-// upgrade writes a journal with the older host, then reads it with the current one.
-func upgrade(t *testing.T, connect func() *l.Client, install func()) {
+// olderJournal writes a journal with the older host.
+func olderJournal(t *testing.T, c *l.Client) {
 	t.Helper()
-	ctx := t.Context()
 	const id = uint32(90002)
-	c := connect()
-	pay := l.Instruction{Kind: "transfer", Request: "old-pay", Ledger: id, Debit: "a", Credit: "b", Amount: "9"}
-	hold := pay
-	hold.Kind, hold.Request, hold.Amount = "reserve", "old-hold", "4"
 	for _, v := range []l.Instruction{
 		{Kind: "ledger", Asset: "GBP", Request: "L", Ledger: id},
 		{Kind: "account", Account: "a", Normal: "debit", Request: "A", Ledger: id},
-		{Kind: "account", Account: "b", Normal: "credit", Request: "B", Ledger: id}, pay, hold,
 	} {
-		if e := c.Submit(ctx, v); e != nil {
+		if e := c.Submit(t.Context(), v); e != nil {
 			t.Fatal("older host", v.Request, e)
 		}
 	}
-	before, e := c.Reconcile(ctx, id)
-	if e != nil {
-		t.Fatal(e)
-	}
-	install()
-	c = connect()
-	after, e := c.Reconcile(ctx, id)
-	if e != nil || !reflect.DeepEqual(after, before) {
-		t.Fatal("upgrade changed reconciliation", after, e)
-	}
-	if e := c.Submit(ctx, pay); e != nil {
-		t.Fatal("older receipt", e)
-	}
-	next := pay
-	next.Request = "new-pay"
-	if e := c.Submit(ctx, next); !errors.Is(e, l.ErrConflict) {
-		t.Fatal("unprotected account used", e)
-	}
-	if e := c.Submit(ctx, l.Instruction{Kind: "post", Request: "old-post", Pending: "old-hold", Ledger: id}); e != nil {
-		t.Fatal("existing hold", e)
-	}
-	done, e := c.Reconcile(ctx, id)
-	if e != nil || done.Accounts[1].CreditsPosted != "13" || done.Accounts[1].CreditsPending != "0" {
-		t.Fatal(done, e)
-	}
-	t.Log("journal of the older host reconciles, its hold resolves and new transfers are refused")
 }

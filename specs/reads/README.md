@@ -1,5 +1,8 @@
 # Reading the journal together, revision 1
 
+**Replaced.** The service now uses the journal of [the scale design](../scale/README.md).
+This page describes the earlier host, which remains only as a test reference.
+
 Status: the owner
 [approved](https://github.com/abakuc/latinum/pull/137#issuecomment-8264397826)
 revision 1 on 31 December 2026 for

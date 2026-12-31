@@ -3,10 +3,11 @@
 Status: revision 1 was [approved](https://github.com/abakuc/latinum/pull/143#issuecomment-8266691592)
 on 31 December 2026 for [#127](https://github.com/abakuc/latinum/issues/127),
 [#128](https://github.com/abakuc/latinum/issues/128) and
-[#140](https://github.com/abakuc/latinum/issues/140). Revision 2 is proposed. It
+[#140](https://github.com/abakuc/latinum/issues/140). Revision 2
 adds [two times for each payment](#10-two-times) and corrects how a refused
-request ID is kept. Until the owner approves it, revision 1 applies. Synthetic data
-only. Terms: a **customer** is a tenant, and the **engine** is TigerBeetle.
+request ID is kept. It was [approved](https://github.com/abakuc/latinum/pull/144#issuecomment-8266955113)
+the same day. Part 1 is built, apart from the comparison in Ferenginar. Parts 2 to 5
+are not. Synthetic data only. Terms: a **customer** is a tenant, and the **engine** is TigerBeetle.
 
 ## Target
 

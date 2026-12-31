@@ -3,17 +3,12 @@ package main
 import (
 	"context"
 	"math/big"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
-
-var name = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
-var unit = regexp.MustCompile("^[A-Z][A-Z0-9]{1,15}$")
-var integer = regexp.MustCompile("^[1-9][0-9]{0,38}$")
 
 // Reject irrelevant fields, even on recovery. A normal side does not grant
 // authority. The engine keeps a protected account out of minus on that side.

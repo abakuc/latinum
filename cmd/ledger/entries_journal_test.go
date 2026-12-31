@@ -1,11 +1,13 @@
 package main
 
+// The files entries_*_test.go are the host before batches, with its journal of
+// single entries. It is not shipped. It is the reference for the comparison.
+
 import (
 	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,11 +19,6 @@ import (
 // A tenant has one bounded prefix of immutable intents. A new slot cannot
 // follow an unfinished intent. The provider claims all three keys atomically.
 const capacity = 1024
-
-var unknown = errors.New("unknown")
-var conflict = errors.New("conflict")
-var mismatch = errors.New("mismatch")
-var refused = errors.New("refused")
 
 type entry struct {
 	SecondDebit  string `json:"secondDebit,omitempty"`
@@ -43,7 +40,7 @@ type store interface {
 }
 type profile struct{}
 
-var client = &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: readsAtOnce}, Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var entriesClient = &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: readsAtOnce}, Timeout: 2 * time.Second}
 
 func (profile) call(ctx context.Context, path string, args ...string) (string, error) {
 	data, _ := json.Marshal(args)
@@ -51,7 +48,7 @@ func (profile) call(ctx context.Context, path string, args ...string) (string, e
 	if err != nil {
 		return "", unknown
 	}
-	res, err := client.Do(req)
+	res, err := entriesClient.Do(req)
 	if err != nil {
 		return "", unknown
 	}

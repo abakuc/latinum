@@ -37,7 +37,7 @@ worker=(docker run --rm --pull=never --network "container:$broker" --label "lati
 image="$COMPOSE_PROJECT_NAME-fixture"
 ledger=$("${worker[@]}" -d --security-opt seccomp=unconfined "$image" sh -ec '
  ./tigerbeetle format --cluster=7001 --replica=0 --replica-count=1 --development /tmp/consumer.tigerbeetle
- exec ./tigerbeetle start --addresses=127.0.0.1:3001 --development /tmp/consumer.tigerbeetle')
+ exec ./tigerbeetle start --addresses=127.0.0.1:3001 --development --experimental --limit-request=1MiB /tmp/consumer.tigerbeetle')
 worker+=(--mount "type=bind,src=$home,dst=/private")
 login() { "${worker[@]}" "$image" node consumer-login.mjs "$count"; }
 start_api() {

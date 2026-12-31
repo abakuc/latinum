@@ -28,19 +28,45 @@ to POST /ledgers, POST /accounts twice and POST /transfers respectively.
 
 Use transfer for immediate posting or void to cancel a reservation in full.
 Amounts are positive integer strings at scale seven. No automatic funding
-occurs. IDs below 65536 are reserved. Each tenant has up to 1024
-journal slots across all ledgers. The service serialises requests in one
-process. Use one operator-controlled host per store and replica pair.
+occurs. IDs below 65536 are reserved. An amount has at most 29 digits and is at
+most 2^96. Each tenant has its own queue and never waits for another. A second
+host on the same store stops at the first batch that both try to write.
 
 GET /ledgers lists definitions. GET /accounts?ledger=80001 and
-GET /reconciliation?ledger=80001 both require two stable engine observations
-and a repeated journal read. A matching result is relative to that prefix.
-A discrepancy returns 409. Incomplete evidence returns 503. An inconclusive
-write blocks further use of the prefix until the original authorised POST
-is retried with identical content and requestId. Repeating an already
-confirmed intent returns its original terms. An unexpected engine answer
-requires operator investigation and can stall the tenant. There is no
-automatic skip, repair or replacement transfer.
+GET /reconciliation?ledger=80001 compare every transfer and account with the
+engine, from the first batch to the last finished one. Payments may continue
+meanwhile. A discrepancy returns 409. Incomplete evidence returns 503. After an
+unknown answer the host itself finishes the stored batch, by sending exactly
+the same again. Send the same instruction with the same requestId to learn its
+outcome. Repeating a confirmed instruction returns its original terms. An
+unexpected engine answer requires operator investigation and can stall the
+tenant. There is no automatic skip, repair or replacement transfer.
+
+### Batches, settled dates and statements
+
+The journal follows [the scale design](../../specs/scale/README.md).
+
+- An instruction that moves money may carry `settledAt`: a UTC time such as
+  `2026-12-30T16:00:00Z`, or only a date. It says when the money moved outside.
+  If it is missing, nothing is assumed.
+- POST /batches takes `{"entries":[...]}` with up to 1,000 instructions that move
+  money, and answers each one: `ok`, `refused`, `conflict`, `denied`, `invalid`
+  or `unknown`. None may depend on another in the same batch.
+- GET /statements?ledger=80001&batch=0&place=0&to=0 lists lines with both times,
+  `recordedAt` and `settledAt`. Continue from `next` with the returned `to` until
+  `complete` is true. GET /refusals takes the same form. A page can be empty
+  although more follow. The form with offset and end counts lines from the first
+  one, and becomes slower as the journal grows.
+- A second capture or cancellation is `refused`.
+
+The engine must accept requests of 1 MB. A development replica needs
+`--experimental --limit-request=1MiB`. The host refuses to start a tenant on one
+that takes less.
+
+**A journal of an earlier build is refused, and an earlier build stops at a
+journal of this one.** Nothing is converted. Start a new installation. The
+earlier host remains in the `entries_*_test.go` files as the reference for the
+comparison and is not built into the service.
 
 ### No account in minus
 
@@ -51,21 +77,17 @@ this for every account, and reconciliation checks it again from the engine's
 totals. Issue funds by debiting a debit-normal account and crediting a
 credit-normal one. There is no option to turn the rule off.
 
-An instruction that breaks the rule, or that would overflow a total, gets 409
+An instruction that breaks the rule gets 409
 `"refused"`. Nothing is posted or held and the tenant can continue. The answer
 is final. The same instruction gets it again, and changed terms under its
 requestId conflict. A new attempt needs a new requestId.
 GET /refusals?ledger=80001&offset=0&end=0 lists refused instructions with the
 engine's codes, and pages like GET /statements, which leaves them out.
 
-Accounts registered by an earlier build have no limit and cannot gain one.
-They stay readable and their existing holds can be resolved. A new transfer or
-hold that names one is a conflict. Start a new installation to continue. An
-earlier build cannot read accounts or refusals recorded by this one and stops
-with 503. The rules are in [the specification](../../specs/limits/README.md).
+The rules are in [the specification](../../specs/limits/README.md).
 
 The connected comparison in [profile.sh](../../local/profile.sh) builds
-from a directory with only the Go module files and cmd/ledger, exercises
+from a directory with only the Go module files, cmd/ledger and internal/batch, exercises
 the handler against the provider and an isolated replica, and starts a
 fresh process to read the same records. The tests cover full reservation
 resolution and one reduced capture. Atomic groups, expiry, hot configuration
@@ -84,11 +106,10 @@ scale-seven units. For example, after reserving 70 units under H, submit
 
 This posts 41 and consumes the entire hold. The remaining 29 are released.
 The amount must be positive and strictly below the hold. Use post for the
-full amount. A second resolution is refused. A missing receipt or failed
-readback can produce 503 after a posting. Check reconciliation and retry
-only the exact original instruction. The connected comparison interrupts
-receipt recording, looks up the engine records directly, retries and reads
-through a new host process. These observations use the test runner's own
+full amount. A second resolution is refused. A lost answer can produce 503 after a
+posting. Retry only the exact original instruction. The connected comparison
+loses every call of a batch in turn, before and after it took effect, and
+finishes with a new host. These observations use the test runner's own
 authority and confer no independent qualification.
 
 ### Scope a disposable grant
@@ -109,25 +130,3 @@ the first half and `linked_event_failed` for the second, which alone does not
 show that both exist. The host reads both back and records the result only if
 every field is as sent. Otherwise the outcome stays unknown. It never sends a
 replacement or half a pair.
-
-### The batch journal
-
-With `LATINUM_BATCHES=1` the host uses the journal of
-[the scale design](../../specs/scale/README.md). It is not the default yet. The
-two formats never share a customer: each host refuses the other's journal. The
-engine must accept requests of 1 MB, so a development replica needs
-`--experimental --limit-request=1MiB`.
-
-- There is no limit of 1024 entries, and one customer never waits for another.
-- An instruction that moves money may carry `settledAt`: a UTC time such as
-  `2026-12-30T16:00:00Z`, or only a date. It says when the money moved outside.
-- POST /batches takes `{"entries":[...]}` with up to 1,000 instructions that move
-  money, and answers each one: `ok`, `refused`, `conflict`, `denied`, `invalid`
-  or `unknown`. None may depend on another in the same batch.
-- GET /statements?ledger=80001&batch=0&place=0&to=0 lists lines with both times,
-  `recordedAt` and `settledAt`. Continue from `next` with the returned `to` until
-  `complete` is true. GET /refusals takes the same form. A page can be empty
-  although more follow. The form with offset and end works as before.
-- A second capture or cancellation is `refused`. It was a `conflict`.
-- After an unknown answer the host itself finishes the stored batch. Send the
-  same instruction again to learn its outcome.

@@ -38,13 +38,13 @@ func (s *shared) Create(ctx context.Context, k, v string) (string, error) {
 	return s.Get(ctx, k)
 }
 
-type both interface {
+type engineAndHistory interface {
 	batch.Engine
 	batch.History
 }
 
-func batchHost(t *testing.T, st batch.Store, db both) *server {
-	s := host(nil, nil)
+func batchHost(t *testing.T, st batch.Store, db engineAndHistory) *server {
+	s := &server{grants: host(nil, nil).grants}
 	s.batches = &service{store: st, engine: db}
 	t.Cleanup(s.batches.close)
 	return s
@@ -352,16 +352,21 @@ func (s shifted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // connectedBatches runs both hosts on the real engine and this profile's
 // store. A ledger belongs to one customer, so each host gets ledgers that no
 // other test in this store uses.
-func connectedBatches(t *testing.T, db tb.Client) {
+func connectedBatches(t *testing.T, db tb.Client, port string) {
 	t.Helper()
 	remote := batch.Remote{URL: "http://127.0.0.1:8888"}
-	moved := func(s *server, tenant string) *server {
-		for k, g := range s.grants {
+	moved := func(s http.Handler, grants map[[32]byte]grant, tenant string) http.Handler {
+		for k, g := range grants {
 			g.Tenant = map[string]string{"alpha": tenant, "beta": tenant + "-other"}[g.Tenant]
-			s.grants[k] = g
+			grants[k] = g
 		}
 		return s
 	}
-	sameAnswers(t, shifted{moved(host(profile{}, db), "old"), "970"}, shifted{moved(batchHost(t, remote, db), "new"), "980"}, 1, 60)
-	batchesAndPositions(t, shifted{moved(batchHost(t, remote, db), "pages"), "990"})
+	old, new, pages := host(profile{}, db), batchHost(t, remote, db), batchHost(t, remote, db)
+	sameAnswers(t, shifted{moved(old, old.grants, "old"), "970"}, shifted{moved(new, new.grants, "new"), "980"}, 1, 60)
+	batchesAndPositions(t, shifted{moved(pages, pages.grants, "pages"), "990"})
+	batchesNeverMinus(t, remote, db, 98011, 60)
+	// A separate process reads the same journal. It refuses the older one.
+	restart(t, port, "pages", "/reconciliation?ledger=99001", 200, `"debitsPosted":"9007199254740998"`)
+	restart(t, port, "alpha", check, 503, "unknown")
 }
