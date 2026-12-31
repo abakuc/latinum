@@ -23,6 +23,7 @@ const capacity = 1024
 var unknown = errors.New("unknown")
 var conflict = errors.New("conflict")
 var mismatch = errors.New("mismatch")
+var refused = errors.New("refused")
 
 type entry struct {
 	SecondDebit  string `json:"secondDebit,omitempty"`
@@ -110,7 +111,15 @@ func (j journal) commit(ctx context.Context, args ...string) error {
 type record struct {
 	entry
 	stamp, second uint64
+	// protected is set only for an account whose engine record has the flag that
+	// keeps it out of minus. codes is set only for a definite refusal, which has
+	// no stamps and no financial effect.
+	protected bool
+	codes     string
 }
+
+const protectedMark = ",protected"
+const refusedMark = "refused:"
 
 func (j journal) load(ctx context.Context) ([]record, error) {
 	rows := []record{}
@@ -139,6 +148,17 @@ func (j journal) load(ctx context.Context) ([]record, error) {
 		if done == "" {
 			return append(rows, record{entry: e}), unknown
 		}
+		if codes, ok := strings.CutPrefix(done, refusedMark); ok {
+			if e.Kind == "ledger" || e.Kind == "account" || !recordable(codes, e.Kind == "linked") {
+				return nil, unknown
+			}
+			rows = append(rows, record{entry: e, codes: codes})
+			continue
+		}
+		protected := false
+		if e.Kind == "account" {
+			done, protected = strings.CutSuffix(done, protectedMark)
+		}
 		var second uint64
 		if e.Kind == "linked" {
 			var rest string
@@ -152,7 +172,7 @@ func (j journal) load(ctx context.Context) ([]record, error) {
 		if err != nil || stamp == 0 || e.Kind == "linked" && second <= stamp || strconv.FormatUint(stamp, 10) != done {
 			return nil, unknown
 		}
-		rows = append(rows, record{e, stamp, second})
+		rows = append(rows, record{entry: e, stamp: stamp, second: second, protected: protected})
 	}
 	return nil, unknown
 }

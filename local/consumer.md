@@ -4,7 +4,10 @@ Use a fresh Linux x86-64 runner with Docker Compose, Go 1.27.4, Rust 1.85.1
 with wasm32-unknown-unknown, OpenSSL, curl, unzip and a full Git checkout.
 From the repository root run `bash local/verify-consumer.sh aws` or replace
 aws with cloudflare or gcp. The comparison builds the previous API from
-the fixed Git revision in the script. It needs no sibling checkout.
+the fixed Git revision in the script. It writes a journal with that host,
+upgrades it and checks that it still reconciles. It also starts that host on a
+newer journal and requires it to stop without posting. It needs no sibling
+checkout.
 The [browser preview](preview.md) remains a separate target.
 
 For a client integration, create an empty mode 0700 directory with

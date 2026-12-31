@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/abakuc/katra"
@@ -36,6 +37,14 @@ func (s *prefixStore) call(ctx context.Context, path string, args ...string) (st
 	return v, err
 }
 
+// refusedEntry adds the engine's codes to an instruction without effect.
+type refusedEntry struct {
+	entry
+	Codes []string `json:"codes"`
+}
+
+// statement lists instructions with an effect at /statements and definite
+// refusals at /refusals. Both only ever grow at the end.
 func statement(w http.ResponseWriter, r *http.Request, rows []record, id uint32) {
 	if r.URL.ForceQuery || r.URL.RawPath != "" {
 		respond(w, 400, "invalid")
@@ -44,9 +53,14 @@ func statement(w http.ResponseWriter, r *http.Request, rows []record, id uint32)
 	q := r.URL.Query()
 	start, e1 := strconv.Atoi(q.Get("offset"))
 	end, e2 := strconv.Atoi(q.Get("end"))
-	all := []entry{}
+	all := []any{}
 	for _, row := range rows {
-		if row.Ledger == id {
+		if row.Ledger != id || (row.codes != "") != (r.URL.Path == "/refusals") {
+			continue
+		}
+		if row.codes != "" {
+			all = append(all, refusedEntry{row.entry, strings.Split(row.codes, ",")})
+		} else {
 			all = append(all, row.entry)
 		}
 	}
@@ -96,7 +110,7 @@ func (s *server) ready(ctx context.Context, w http.ResponseWriter, g grant) {
 		fail(w, unknown)
 		return
 	}
-	respond(w, 200, map[string]any{"contract": "latinum.synthetic.v1", "tenant": g.Tenant, "profile": s.access.profile, "scale": 7, "synthetic": true, "ready": true, "dependencies": map[string]bool{"ledger": true, "broker": true, "store": true, "identity": true, "policy": true}, "capabilities": []string{"register", "transfer", "reserve", "post", "partial", "void", "reconcile", "linked", "statements"}})
+	respond(w, 200, map[string]any{"contract": "latinum.synthetic.v1", "tenant": g.Tenant, "profile": s.access.profile, "scale": 7, "synthetic": true, "ready": true, "dependencies": map[string]bool{"ledger": true, "broker": true, "store": true, "identity": true, "policy": true}, "capabilities": []string{"register", "transfer", "reserve", "post", "partial", "void", "reconcile", "linked", "statements", "never-minus"}})
 }
 func consumer(dir string) error {
 	p := os.Getenv("PROFILE")

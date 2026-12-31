@@ -60,6 +60,12 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 	if err != nil {
 		return result, err
 	}
+	if w.readonly, err = w.older(a); err != nil {
+		return result, err
+	}
+	if w.readonly {
+		a = unprotect(a)
+	}
 	unit := asset.For(s.Scope)
 	result.Currency, result.Scale = unit.Currency, unit.Scale
 	funding := uint64(unit.Units) * 10000
@@ -140,6 +146,9 @@ func (w *worker) reconcile(ctx context.Context, s approval.State) (snapshot, err
 		a[i].CreditsPosted = id(credits[name])
 		if row.Timestamp == 0 || a[i] != row || ^uint64(0)-d < debits[name] || ^uint64(0)-c < credits[name] {
 			return result, mismatch
+		}
+		if minus(row, names[i].Normal) {
+			return result, fmt.Errorf("%w: %s is in minus", mismatch, name)
 		}
 		d += debits[name]
 		c += credits[name]

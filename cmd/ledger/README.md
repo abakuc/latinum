@@ -27,9 +27,8 @@ to POST /ledgers, POST /accounts twice and POST /transfers respectively.
 ```
 
 Use transfer for immediate posting or void to cancel a reservation in full.
-Amounts are positive integer strings at scale seven. The normal side sets
-an account code and allows either side to carry a balance. No automatic
-funding occurs. IDs below 65536 are reserved. Each tenant has up to 1024
+Amounts are positive integer strings at scale seven. No automatic funding
+occurs. IDs below 65536 are reserved. Each tenant has up to 1024
 journal slots across all ledgers. The service serialises requests in one
 process. Use one operator-controlled host per store and replica pair.
 
@@ -39,9 +38,31 @@ and a repeated journal read. A matching result is relative to that prefix.
 A discrepancy returns 409. Incomplete evidence returns 503. An inconclusive
 write blocks further use of the prefix until the original authorised POST
 is retried with identical content and requestId. Repeating an already
-confirmed intent returns its original terms. A permanent engine rejection
+confirmed intent returns its original terms. An unexpected engine answer
 requires operator investigation and can stall the tenant. There is no
 automatic skip, repair or replacement transfer.
+
+### No account in minus
+
+An account's normal side is a limit. A credit-normal account never has more
+debits, posted and held, than credits posted. A debit-normal account never
+has more credits, posted and held, than debits posted. The engine enforces
+this for every account, and reconciliation checks it again from the engine's
+totals. Issue funds by debiting a debit-normal account and crediting a
+credit-normal one. There is no option to turn the rule off.
+
+An instruction that breaks the rule, or that would overflow a total, gets 409
+`"refused"`. Nothing is posted or held and the tenant can continue. The answer
+is final. The same instruction gets it again, and changed terms under its
+requestId conflict. A new attempt needs a new requestId.
+GET /refusals?ledger=80001&offset=0&end=0 lists refused instructions with the
+engine's codes, and pages like GET /statements, which leaves them out.
+
+Accounts registered by an earlier build have no limit and cannot gain one.
+They stay readable and their existing holds can be resolved. A new transfer or
+hold that names one is a conflict. Start a new installation to continue. An
+earlier build cannot read accounts or refusals recorded by this one and stops
+with 503. The rules are in [the specification](../../specs/limits/README.md).
 
 The connected comparison in [profile.sh](../../local/profile.sh) builds
 from a directory with only the Go module files and cmd/ledger, exercises

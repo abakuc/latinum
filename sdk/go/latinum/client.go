@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"time"
 )
 
@@ -21,6 +22,10 @@ var (
 	ErrMismatch = errors.New("reconciliation mismatch")
 	ErrDenied   = errors.New("access denied")
 	ErrInvalid  = errors.New("invalid request")
+	// ErrRefused is final. The ledger refused these exact terms, for example
+	// because an account would be in minus, and nothing was posted or held. The
+	// request ID stays used. A new attempt needs a new one.
+	ErrRefused = errors.New("refused by the ledger, nothing posted")
 )
 
 type Config struct {
@@ -63,6 +68,17 @@ type Snapshot struct {
 }
 type Page struct {
 	Entries []Instruction
+	Next    int
+	End     int
+}
+
+// Refusal is an instruction without financial effect and the engine's reasons.
+type Refusal struct {
+	Instruction
+	Codes []string `json:"codes"`
+}
+type RefusalPage struct {
+	Entries []Refusal
 	Next    int
 	End     int
 }
@@ -135,13 +151,20 @@ func (c *Client) call(ctx context.Context, path string, in *Instruction, out any
 			return ErrConflict
 		case `"mismatch"`:
 			return ErrMismatch
+		case `"refused"`:
+			if in != nil {
+				return ErrRefused
+			}
 		}
 	case 200:
 		if resp.Header.Get("Cache-Control") != "no-store" {
 			return ErrUnknown
 		}
 		if path == "/ready" {
-			return CheckReadiness(data, c.cfg.Tenant, c.cfg.Profile)
+			if err := CheckReadiness(data, c.cfg.Tenant, c.cfg.Profile); err != nil || out == nil {
+				return err
+			}
+			return json.Unmarshal(data, out)
 		}
 		if !json.Valid(data) {
 			return ErrUnknown
@@ -166,6 +189,19 @@ func (c *Client) call(ctx context.Context, path string, in *Instruction, out any
 	return ErrUnknown
 }
 func (c *Client) Ready(ctx context.Context) error { return c.call(ctx, "/ready", nil, nil) }
+
+// Requires returns ErrUnavailable unless the host lists the capability. Check
+// "never-minus" before relying on the ledger to refuse an overspend.
+func (c *Client) Requires(ctx context.Context, capability string) error {
+	var r Readiness
+	if err := c.call(ctx, "/ready", nil, &r); err != nil {
+		return err
+	}
+	if !slices.Contains(r.Capabilities, capability) {
+		return ErrUnavailable
+	}
+	return nil
+}
 
 var digits = regexp.MustCompile("^[1-9][0-9]{0,38}$")
 
@@ -238,14 +274,11 @@ func (c *Client) Reconcile(ctx context.Context, id uint32) (Snapshot, error) {
 	return c.snapshot(ctx, "reconciliation", id)
 }
 func (c *Client) Statement(ctx context.Context, id uint32, offset, end int) (Page, error) {
-	if offset < 0 || end < 0 || offset > end {
-		return Page{}, ErrInvalid
-	}
 	var p Page
-	if err := c.call(ctx, fmt.Sprintf("/statements?ledger=%d&offset=%d&end=%d", id, offset, end), nil, &p); err != nil {
+	if err := c.page(ctx, "statements", id, offset, end, &p); err != nil {
 		return Page{}, err
 	}
-	if p.Entries == nil || len(p.Entries) > 64 || p.Next != offset+len(p.Entries) || p.Next > p.End || p.Next == offset && p.Next != p.End || end != 0 && p.End != end {
+	if p.Entries == nil || !paged(len(p.Entries), offset, end, p.Next, p.End) {
 		return Page{}, ErrUnknown
 	}
 	for _, e := range p.Entries {
@@ -254,4 +287,31 @@ func (c *Client) Statement(ctx context.Context, id uint32, offset, end int) (Pag
 		}
 	}
 	return p, nil
+}
+
+// Refusals lists refused instructions. Statement leaves them out, because they
+// have no financial effect.
+func (c *Client) Refusals(ctx context.Context, id uint32, offset, end int) (RefusalPage, error) {
+	var p RefusalPage
+	if err := c.page(ctx, "refusals", id, offset, end, &p); err != nil {
+		return RefusalPage{}, err
+	}
+	if p.Entries == nil || !paged(len(p.Entries), offset, end, p.Next, p.End) {
+		return RefusalPage{}, ErrUnknown
+	}
+	for _, e := range p.Entries {
+		if e.Ledger != id || e.Request == "" || len(e.Codes) == 0 {
+			return RefusalPage{}, ErrUnknown
+		}
+	}
+	return p, nil
+}
+func (c *Client) page(ctx context.Context, path string, id uint32, offset, end int, out any) error {
+	if offset < 0 || end < 0 || offset > end {
+		return ErrInvalid
+	}
+	return c.call(ctx, fmt.Sprintf("/%s?ledger=%d&offset=%d&end=%d", path, id, offset, end), nil, out)
+}
+func paged(n, offset, end, next, last int) bool {
+	return n <= 64 && next == offset+n && next <= last && (next != offset || next == last) && (end == 0 || last == end)
 }
