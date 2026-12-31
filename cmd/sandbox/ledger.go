@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
+	"slices"
 	"strconv"
 
 	"github.com/abakuc/latinum/approval"
@@ -32,6 +34,8 @@ type worker struct {
 	client    tb.Client
 	engine    *approval.Engine
 	afterSend func(tb.Transfer) error
+	// readonly is set for a scope whose accounts predate protection.
+	readonly bool
 }
 type record struct {
 	Legs        []entry `json:"postings"`
@@ -71,12 +75,41 @@ func key(scope, operation, leg string) tb.Uint128 {
 func ledger(scope string) uint32 {
 	return asset.For(scope).ID
 }
+
+// No account can go into minus. Funding is debit-normal and the others are
+// credit-normal.
 func accounts(l uint32) []tb.Account {
 	var a []tb.Account
 	for i := uint64(1); i <= escrow.ReservedCount; i++ {
-		a = append(a, tb.Account{ID: id(uint64(l)*10 + i), Ledger: l, Code: 1, Flags: tb.AccountFlags{DebitsMustNotExceedCredits: i == escrow.Held+1}.ToUint16()})
+		a = append(a, tb.Account{ID: id(uint64(l)*10 + i), Ledger: l, Code: 1, Flags: tb.AccountFlags{DebitsMustNotExceedCredits: i != escrow.Funding+1, CreditsMustNotExceedDebits: i == escrow.Funding+1}.ToUint16()})
 	}
 	return a
+}
+
+// unprotect returns the same rows as an installation created them before funding
+// and beneficiary were protected. The engine cannot add the flags later.
+func unprotect(rows []tb.Account) []tb.Account {
+	old := slices.Clone(rows)
+	old[escrow.Funding].Flags, old[escrow.Beneficiary].Flags = 0, 0
+	return old
+}
+
+// older reports whether the installation has those unprotected accounts.
+func (w *worker) older(rows []tb.Account) (bool, error) {
+	got, err := w.client.LookupAccounts([]tb.Uint128{rows[escrow.Funding].ID, rows[escrow.Beneficiary].ID})
+	if err != nil {
+		return false, err
+	}
+	return len(got) == 2 && got[0].Flags == 0 && got[1].Flags == 0, nil
+}
+
+// minus reports an account that has spent or held more than its own side.
+func minus(a tb.Account, normal string) bool {
+	own, spent, held := a.CreditsPosted, a.DebitsPosted, a.DebitsPending
+	if normal == "debit" {
+		own, spent, held = a.DebitsPosted, a.CreditsPosted, a.CreditsPending
+	}
+	return new(big.Int).Add(spent.BigInt(), held.BigInt()).Cmp(own.BigInt()) > 0
 }
 func fields(scope string, x approval.Item) (tb.Transfer, tb.Transfer) {
 	l := ledger(scope)
@@ -99,6 +132,14 @@ func (w *worker) ensure(t tb.Transfer) (tb.Transfer, error) {
 	return rows[0], nil
 }
 func (w *worker) batch(batch []tb.Transfer) ([]tb.Transfer, error) {
+	if w.readonly && !batch[0].TransferFlags().PostPendingTransfer {
+		// Recover what an older installation already has. Send nothing new.
+		rows, err := settle.Ensure(w.client, batch, true, nil)
+		if err != nil {
+			return nil, fmt.Errorf("%w: this installation predates account protection, start a new one", err)
+		}
+		return rows, w.verify(rows)
+	}
 	token := batch[0].ID.BigInt().String()
 	hasher := sha256.New()
 	for _, t := range batch {
@@ -144,17 +185,23 @@ func (w *worker) batch(batch []tb.Transfer) ([]tb.Transfer, error) {
 	if err != nil {
 		return nil, err
 	}
-	if w.stream != nil {
-		for _, row := range rows {
-			if err = w.stream.Verify(row); err != nil {
-				return nil, err
-			}
-		}
+	if err = w.verify(rows); err != nil {
+		return nil, err
 	}
 	if phase == "unknown" {
 		err = w.db.settle(token, payload, "confirmed")
 	}
 	return rows, err
+}
+func (w *worker) verify(rows []tb.Transfer) error {
+	if w.stream != nil {
+		for _, row := range rows {
+			if err := w.stream.Verify(row); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 func (w *worker) sync(ctx context.Context, scope string) error {
 	version, body, err := w.db.latest(ctx, scope)

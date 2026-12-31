@@ -50,8 +50,9 @@ a client uses it. No implied FX or linked-transfer support.
 After a disconnect, timeout, invalid response or 5xx, preserve an unknown
 outcome. Reconcile first. Retry only the identical authorised request and
 requestId. Never fabricate a decline or post a compensating transfer. A 403
-denies access. A 409 distinguishes conflicting terms from a reconciliation
-mismatch. Neither permits automatic replacement. GET /reconciliation?ledger=N
+denies access. A 409 distinguishes conflicting terms, a reconciliation
+mismatch and a refusal. A refusal is final and posted nothing, for example
+because an account would be in minus. None permits automatic replacement. GET /reconciliation?ledger=N
 must bind a stable journal prefix, pending and posted observations and matching
 definitions. Incomplete observation returns 503 and cannot establish success.
 Retain receipts and independently check CDC delivery and provider records.
@@ -70,3 +71,6 @@ one immutable requestId. For statements, start GET /statements with ledger,
 offset=0 and end=0. Carry the returned next offset and fixed end through
 subsequent pages of at most 64 instructions. Stop when next equals end.
 A statement page is a journal view. Check the reconciliation result too.
+A refused instruction has no effect and is not in a statement. GET /refusals
+lists it with the engine's codes and pages in the same way. Call Requires with
+never-minus before relying on the ledger to refuse an overspend.

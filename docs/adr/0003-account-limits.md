@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed, 2026-12-31. Owner review pending.
+Accepted, 2026-12-31. [Approved by the owner](https://github.com/abakuc/latinum/pull/121#issuecomment-8258382035).
 
 ## Context
 
@@ -16,7 +16,7 @@ An optional limit was rejected because the owner requires the rule everywhere an
 
 ## Consequences
 
-Accounts created earlier can be read and reconciled but not used for new transfers. A refused request ID stays consumed. A host cannot be rolled back past a recorded refusal.
+Accounts created earlier can be read and reconciled but not used for new transfers. A refused request ID stays consumed. A host cannot be rolled back past a protected account or a recorded refusal.
 
 ## Evidence
 

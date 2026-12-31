@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
@@ -14,8 +15,8 @@ var name = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
 var unit = regexp.MustCompile("^[A-Z][A-Z0-9]{1,15}$")
 var integer = regexp.MustCompile("^[1-9][0-9]{0,38}$")
 
-// Reject irrelevant fields, even on recovery. A normal side is a chart
-// classification. It does not grant authority or impose a balance limit.
+// Reject irrelevant fields, even on recovery. A normal side does not grant
+// authority. The engine keeps a protected account out of minus on that side.
 func valid(rows []record, e entry) bool {
 	if e.Ledger < 65536 || !name.MatchString(e.Request) {
 		return false
@@ -42,12 +43,12 @@ func valid(rows []record, e entry) bool {
 			credit = credit || r.Account == e.Credit
 			account = account || r.Account == e.Account
 		case "reserve":
-			if r.Request == e.Pending {
+			if r.Request == e.Pending && r.codes == "" {
 				pending = true
 				held = r.Amount
 			}
 		case "post", "void", "partial":
-			if r.Pending == e.Pending {
+			if r.Pending == e.Pending && r.codes == "" {
 				pending = false
 			}
 		}
@@ -89,6 +90,22 @@ func valid(rows []record, e entry) bool {
 	return false
 }
 
+// usable reports whether a new transfer or hold names only protected accounts.
+// Accounts created before protection stay readable, and their existing holds can
+// be resolved. An instruction already claimed for them can still be recovered.
+func usable(rows []record, e entry) bool {
+	if e.Kind != "transfer" && e.Kind != "reserve" && e.Kind != "linked" {
+		return true
+	}
+	for _, r := range rows {
+		if r.Kind == "account" && r.Ledger == e.Ledger && !r.protected &&
+			(r.Account == e.Debit || r.Account == e.Credit || e.Kind == "linked" && (r.Account == e.SecondDebit || r.Account == e.SecondCredit)) {
+			return false
+		}
+	}
+	return true
+}
+
 func (e entry) legs() (entry, entry) {
 	b := entry{Kind: "transfer", Request: e.Request, Ledger: e.Ledger, Debit: e.SecondDebit, Credit: e.SecondCredit, Amount: e.SecondAmount}
 	e.Kind = "transfer"
@@ -110,7 +127,8 @@ func (e entry) account(tenant string) tb.Account {
 	if e.Normal == "credit" {
 		code = 2
 	}
-	return tb.Account{ID: engineID(tenant, e.Ledger, "account", e.Account), Ledger: e.Ledger, Code: code}
+	flags := tb.AccountFlags{DebitsMustNotExceedCredits: e.Normal == "credit", CreditsMustNotExceedDebits: e.Normal == "debit"}
+	return tb.Account{ID: engineID(tenant, e.Ledger, "account", e.Account), Ledger: e.Ledger, Code: code, Flags: flags.ToUint16()}
 }
 func (e entry) transfer(tenant string, rows []record) tb.Transfer {
 	source := e
@@ -141,26 +159,133 @@ type reader interface {
 }
 type engine interface {
 	reader
+	LookupAccounts([]tb.Uint128) ([]tb.Account, error)
+	LookupTransfers([]tb.Uint128) ([]tb.Transfer, error)
 	CreateAccounts([]tb.Account) ([]tb.CreateAccountResult, error)
 	CreateTransfers([]tb.Transfer) ([]tb.CreateTransferResult, error)
 }
 
-func dispatch(db engine, tenant string, prior []record, e entry) (uint64, error) {
-	switch e.Kind {
-	case "ledger":
-		return 1, nil
-	case "account":
-		a, err := db.CreateAccounts([]tb.Account{e.account(tenant)})
-		if err == nil && len(a) == 1 && (a[0].Status == tb.AccountCreated || a[0].Status == tb.AccountExists) && a[0].Timestamp != 0 {
-			return a[0].Timestamp, nil
-		}
-	default:
-		t, err := db.CreateTransfers([]tb.Transfer{e.transfer(tenant, prior)})
-		if err == nil && len(t) == 1 && (t[0].Status == tb.TransferCreated || t[0].Status == tb.TransferExists) && t[0].Timestamp != 0 {
-			return t[0].Timestamp, nil
+// register creates an account and reads it back. The protected mark is recorded
+// only when the engine's own record has the exact flag. An account left behind
+// by an older host has no flag and stays unprotected.
+func register(db engine, tenant string, e entry) (string, error) {
+	want := e.account(tenant)
+	if results, err := db.CreateAccounts([]tb.Account{want}); err != nil || len(results) != 1 {
+		return "", unknown
+	}
+	got, err := db.LookupAccounts([]tb.Uint128{want.ID})
+	if err != nil || len(got) != 1 || got[0].Timestamp == 0 {
+		return "", unknown
+	}
+	// No transfer can name the account before it is recorded, so every other
+	// field must be exactly as sent, including zero totals.
+	want.Timestamp = got[0].Timestamp
+	stamp := strconv.FormatUint(want.Timestamp, 10)
+	if got[0] == want {
+		return stamp + protectedMark, nil
+	}
+	want.Flags = 0
+	if got[0] == want {
+		return stamp, nil
+	}
+	return "", unknown
+}
+
+// Each status means that the engine evaluated this exact instruction and
+// created nothing. Any status not listed here leaves the outcome unknown.
+var definite = map[tb.CreateTransferStatus]string{
+	tb.TransferExceedsCredits:          "exceeds_credits",
+	tb.TransferExceedsDebits:           "exceeds_debits",
+	tb.TransferOverflowsDebits:         "overflows_debits",
+	tb.TransferOverflowsCredits:        "overflows_credits",
+	tb.TransferOverflowsDebitsPending:  "overflows_debits_pending",
+	tb.TransferOverflowsCreditsPending: "overflows_credits_pending",
+	tb.TransferOverflowsDebitsPosted:   "overflows_debits_posted",
+	tb.TransferOverflowsCreditsPosted:  "overflows_credits_posted",
+	tb.TransferIDAlreadyFailed:         "id_already_failed",
+}
+
+const linkedFailed = "linked_event_failed"
+
+// refusal returns the codes of a definite refusal of n transfers, or nothing.
+// In a linked pair exactly one leg has a cause and the other failed with it.
+func refusal(results []tb.CreateTransferResult, n int) string {
+	if len(results) != n {
+		return ""
+	}
+	codes := make([]string, n)
+	for i, r := range results {
+		codes[i] = definite[r.Status]
+		if r.Status == tb.TransferLinkedEventFailed {
+			codes[i] = linkedFailed
 		}
 	}
-	return 0, unknown
+	text := strings.Join(codes, ",")
+	if !recordable(text, n == 2) {
+		return ""
+	}
+	return text
+}
+
+// recordable accepts exactly the codes that refusal can write.
+func recordable(text string, linked bool) bool {
+	codes := strings.Split(text, ",")
+	causes, followers := 0, 0
+	for _, c := range codes {
+		if c == linkedFailed {
+			followers++
+		}
+		for _, known := range definite {
+			if c == known {
+				causes++
+			}
+		}
+	}
+	if linked {
+		return len(codes) == 2 && causes == 1 && followers == 1
+	}
+	return len(codes) == 1 && causes == 1
+}
+
+// dispatch returns the exact result to record for one claimed instruction.
+func dispatch(db engine, tenant string, prior []record, e entry) (string, error) {
+	switch e.Kind {
+	case "ledger":
+		return "1", nil
+	case "account":
+		return register(db, tenant, e)
+	}
+	batch := []tb.Transfer{}
+	if e.Kind == "linked" {
+		batch = e.pair(tenant, prior)
+	} else {
+		batch = append(batch, e.transfer(tenant, prior))
+	}
+	ids := make([]tb.Uint128, len(batch))
+	for i, t := range batch {
+		ids[i] = t.ID
+	}
+	results, err := db.CreateTransfers(batch)
+	if err != nil || len(results) != len(batch) {
+		return "", unknown
+	}
+	if codes := refusal(results, len(batch)); codes != "" {
+		// A refusal is final only while none of its transfers exists.
+		if found, err := db.LookupTransfers(ids); err != nil || len(found) != 0 {
+			return "", unknown
+		}
+		return refusedMark + codes, nil
+	}
+	stamps := make([]string, len(results))
+	last := uint64(0)
+	for i, r := range results {
+		if r.Status != tb.TransferCreated && r.Status != tb.TransferExists || r.Timestamp <= last {
+			return "", unknown
+		}
+		last = r.Timestamp
+		stamps[i] = strconv.FormatUint(last, 10)
+	}
+	return strings.Join(stamps, ","), nil
 }
 
 func (j journal) apply(ctx context.Context, db engine, e entry) error {
@@ -174,12 +299,15 @@ func (j journal) apply(ctx context.Context, db engine, e entry) error {
 		for _, r := range rows {
 			if r.Request == e.Request {
 				if r.entry == e {
+					if r.codes != "" {
+						return refused
+					}
 					return nil
 				}
 				return conflict
 			}
 		}
-		if !valid(rows, e) || len(rows) >= capacity {
+		if !valid(rows, e) || !usable(rows, e) || len(rows) >= capacity {
 			return conflict
 		}
 	}
@@ -196,23 +324,27 @@ func (j journal) apply(ctx context.Context, db engine, e entry) error {
 	if err := j.commit(ctx, intent, e.text(), id, slot); err != nil {
 		return err
 	}
-	if e.Kind == "linked" {
-		results, err := db.CreateTransfers(e.pair(j.tenant, rows))
-		if err != nil || len(results) != 2 || results[0].Timestamp == 0 || results[1].Timestamp <= results[0].Timestamp {
-			return unknown
-		}
-		for _, r := range results {
-			if r.Status != tb.TransferCreated && r.Status != tb.TransferExists {
-				return unknown
-			}
-		}
-		return j.commit(ctx, key("done", intent, e.text()), strconv.FormatUint(results[0].Timestamp, 10)+","+strconv.FormatUint(results[1].Timestamp, 10))
-	}
-	stamp, err := dispatch(db, j.tenant, rows, e)
+	result, err := dispatch(db, j.tenant, rows, e)
 	if err != nil {
 		return unknown
 	}
-	return j.commit(ctx, key("done", intent, e.text()), strconv.FormatUint(stamp, 10))
+	if err := j.commit(ctx, key("done", intent, e.text()), result); err != nil {
+		return err
+	}
+	if strings.HasPrefix(result, refusedMark) {
+		return refused
+	}
+	return nil
+}
+
+// minus evaluates the rule from the engine's own totals, independently of the
+// flag and the journal. Money held counts as spent.
+func minus(a tb.Account, normal string) bool {
+	own, spent, held := a.CreditsPosted, a.DebitsPosted, a.DebitsPending
+	if normal == "debit" {
+		own, spent, held = a.DebitsPosted, a.CreditsPosted, a.CreditsPending
+	}
+	return new(big.Int).Add(spent.BigInt(), held.BigInt()).Cmp(own.BigInt()) > 0
 }
 
 type totals struct {
@@ -273,6 +405,11 @@ func compare(tenant string, ledger uint32, rows []record, s snapshot) ([]totals,
 		if r.Kind == "account" {
 			positions[r.Account] = new(balance)
 			accounts = append(accounts, r)
+			continue
+		}
+		// A refused instruction has no transfer. One that exists is left over
+		// below and reported as a mismatch.
+		if r.codes != "" {
 			continue
 		}
 		if index >= len(s.transfers) {
@@ -340,6 +477,9 @@ func compare(tenant string, ledger uint32, rows []record, s snapshot) ([]totals,
 	for i, r := range accounts {
 		a := s.accounts[i]
 		want := r.account(tenant)
+		if !r.protected {
+			want.Flags = 0
+		}
 		want.Timestamp = r.stamp
 		v := positions[r.Account]
 		if a.DebitsPosted.BigInt().Cmp(&v.dp) != 0 || a.CreditsPosted.BigInt().Cmp(&v.cp) != 0 ||
@@ -351,6 +491,9 @@ func compare(tenant string, ledger uint32, rows []record, s snapshot) ([]totals,
 		want.DebitsPending = a.DebitsPending
 		want.CreditsPending = a.CreditsPending
 		if a != want {
+			return nil, mismatch
+		}
+		if minus(a, r.Normal) {
 			return nil, mismatch
 		}
 		result = append(result, totals{r.Account, r.Normal, v.dp.String(), v.cp.String(), v.dr.String(), v.cr.String()})

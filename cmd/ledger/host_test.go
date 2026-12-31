@@ -226,6 +226,9 @@ func TestConnected(t *testing.T) {
 	restart(t, port, "9007199254741000")
 	comparePartial(t, s, db, verify)
 	restart(t, port, "9007199254741041")
+	neverMinus(t, db, profile{}, "gamma", 80011, 60)
+	olderAccounts(t, db, profile{}, "delta", 80012)
+	overflow(&bench{t: t, db: db, store: profile{}, tenant: "epsilon", ledger: 80013})
 }
 func replica(t *testing.T) (tb.Client, string) {
 	const bin = "/app/tigerbeetle"

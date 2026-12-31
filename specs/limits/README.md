@@ -1,7 +1,9 @@
 # No account in minus, revision 1
 
-Status: proposed. Nothing here is approved or implemented. It changes no
-frozen M3 input and no existing journal entry. Only synthetic data is involved.
+Status: [approved](https://github.com/abakuc/latinum/pull/121#issuecomment-8258382035)
+by the owner on 31 December 2026 and implemented in the headless host, the
+sandbox, the demo and the Go client. It changes no frozen M3 input and no
+existing journal entry. Only synthetic data is involved.
 
 ## The rule
 
@@ -81,6 +83,8 @@ stays readable and is reconciled, including the arithmetic check. Existing
 holds can be captured or cancelled. A new transfer or hold that names it is
 refused as a `conflict`. To continue, start a new installation and issue
 opening balances there. All installations today are disposable and synthetic.
+The sandbox recognises an older installation by both unprotected accounts. It
+sends nothing new there and reports a release that was never sent as an error.
 
 ## Final refusal
 
@@ -136,8 +140,9 @@ that appears is a `mismatch`.
   can refuse to start against a host without it.
 - An application that relies on an account going below zero is refused. That
   is the purpose of the change.
-- Rolling back the host after a refusal has been recorded is unsafe, because
-  the older host cannot read that result. It fails closed with `unknown`.
+- Rolling back the host after a protected account or a refusal has been
+  recorded is not possible, because the older host cannot read either result.
+  It fails closed with `unknown` and posts nothing.
 
 ## Difference from refused releases
 

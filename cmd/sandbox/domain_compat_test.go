@@ -7,11 +7,25 @@ import (
 	"github.com/abakuc/latinum/domains/escrow"
 	"github.com/abakuc/latinum/internal/book"
 	"github.com/abakuc/latinum/internal/settle"
+	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
 
 // Captured on a9dda35 before extracting the reference package. Include
 // ordered accounts, backend flags, quick transfers, plans and linked legs.
+// The first digest is the original one. It must still match with the two flags
+// taken off again, so protection is the only difference from that capture.
 func TestEscrowWireCompatibility(t *testing.T) {
+	for want, layout := range map[string]func([]tb.Account) []tb.Account{
+		"085220af9bc0ec03f58d5d414b4cc03dc17a88337f89d6b563e6f971fbb90937": unprotect,
+		"843a3e3f773035a8bf7ec3939e9f074547c39f72d9cc471d36a96fc8eddd99f3": func(rows []tb.Account) []tb.Account { return rows },
+	} {
+		if got := wire(t, layout); got != want {
+			t.Fatal(got)
+		}
+	}
+}
+func wire(t *testing.T, layout func([]tb.Account) []tb.Account) string {
+	t.Helper()
 	var records []any
 	for _, scope := range []string{"north/gbp", "south/gbp", "north/gbp7", "south/eur7", "north/jpy7"} {
 		extra := book.Chart{"revenue:fees": "revenue", "asset:bank": "asset"}
@@ -20,7 +34,7 @@ func TestEscrowWireCompatibility(t *testing.T) {
 			t.Fatal(err)
 		}
 		hold, post := fields(scope, approval.Item{ID: "test", Amount: 11, Seal: "seal"})
-		records = append(records, names, rows, hold, post)
+		records = append(records, names, layout(rows), hold, post)
 		if scope == "north/gbp" || scope == "south/gbp" {
 			continue
 		}
@@ -40,7 +54,5 @@ func TestEscrowWireCompatibility(t *testing.T) {
 			prior[r.Reference] = p
 		}
 	}
-	if got := book.Hash(records); got != "085220af9bc0ec03f58d5d414b4cc03dc17a88337f89d6b563e6f971fbb90937" {
-		t.Fatal(got)
-	}
+	return book.Hash(records)
 }

@@ -142,6 +142,7 @@ func within(rows []record, e entry, now time.Time, limit string) bool {
 	}
 	total := exposure(e)
 	for _, r := range rows {
+		// A refused instruction has no stamp, so it never counts.
 		if r.Ledger != e.Ledger || r.stamp < uint64(now.Add(-time.Hour).UnixNano()) {
 			continue
 		}
@@ -163,7 +164,7 @@ func (a *authority) permit(ctx context.Context, j journal, token string, e entry
 	if err != nil && !replay {
 		return unknown
 	}
-	if !replay && (!valid(rows, e) || len(rows) >= capacity) {
+	if !replay && (!valid(rows, e) || !usable(rows, e) || len(rows) >= capacity) {
 		return conflict
 	}
 	d, ok := a.read()

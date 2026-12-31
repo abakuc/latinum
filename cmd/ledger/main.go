@@ -51,6 +51,8 @@ func fail(w http.ResponseWriter, err error) {
 		respond(w, 409, "conflict")
 	case mismatch:
 		respond(w, 409, "mismatch")
+	case refused:
+		respond(w, 409, "refused")
 	default:
 		respond(w, 503, "unknown")
 	}
@@ -200,7 +202,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			l := definition{v.Ledger, v.Asset, 7}
 			ledgers = append(ledgers, l)
-			if r.URL.Path == "/statements" && r.URL.Query().Get("ledger") == strconv.FormatUint(uint64(l.ID), 10) {
+			if (r.URL.Path == "/statements" || r.URL.Path == "/refusals") && r.URL.Query().Get("ledger") == strconv.FormatUint(uint64(l.ID), 10) {
 				statement(w, r, rows, l.ID)
 				return
 			}
