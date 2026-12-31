@@ -173,6 +173,21 @@ func TestReadsNeverShortenTheJournal(t *testing.T) {
 	}
 }
 
+// With nothing after it to show a gap, only the failure itself can say that the
+// last entry was not read.
+func TestFailedReadAtTheEndIsNotTheEnd(t *testing.T) {
+	for _, n := range []int{1, 2, 3, 40, 62, 63, 80} {
+		m, entries, _ := written(rand.New(rand.NewPCG(9, 9)), n)
+		intent, identity, slot := entries[n-1].keys("alpha", n-1)
+		for _, k := range []string{slot, intent, identity, key("done", intent, entries[n-1].text()), key("slot", "alpha", n)} {
+			rows, err := journal{"alpha", &shelf{data: m.data, fail: k}}.load(t.Context())
+			if err != unknown || rows != nil {
+				t.Errorf("%d entries, failed %s: %d rows, %v", n, k[:8], len(rows), err)
+			}
+		}
+	}
+}
+
 func TestReadsKeepSlotOrder(t *testing.T) {
 	const n = 80
 	m, entries, _ := written(rand.New(rand.NewPCG(5, 6)), n)
