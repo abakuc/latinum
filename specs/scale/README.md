@@ -202,7 +202,13 @@ its time and the other 80 are a hash of the customer and the request ID.
 Otherwise the whole ID is a hash of the two. The ledger and the kind are not
 part of it, so one request ID on two ledgers is still a conflict. Either way a
 retry gives the same ID. A wrong clock costs speed, not correctness. A collision is found, because
-the digest differs. The client library makes ordered IDs.
+the digest differs. The client library makes ordered IDs in the
+[form that TigerBeetle recommends](https://docs.tigerbeetle.com/coding/data-modeling/#tigerbeetle-time-based-identifiers-recommended).
+
+**The time must be in the high bits of the number that the engine compares.** The
+engine's Go client reads 16 raw bytes with the lowest first. An ID written
+with its time first and passed on unchanged keeps the time in the low bits, and
+its order is then no better than random.
 
 Measure this before building it. If the gain is small, keep hashes.
 
@@ -248,6 +254,8 @@ This is a new format. Only synthetic data exists, so nothing is converted.
 6. **Limits:** the hourly limit across batches, a restart and a full hour.
 7. **Request IDs:** the same one again, with other terms, on another ledger, after
    a refusal and after 1,000 other batches.
+8. **ID order:** IDs made in later milliseconds are larger as the engine compares
+   them. An ID with its bytes the wrong way round must fail this test.
 
 Planted faults, each of which must fail a test: post before the claim, seal
 with an unfinished batch, omit an open hold, skip the engine's newest transfer
