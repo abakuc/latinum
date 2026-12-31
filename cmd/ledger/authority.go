@@ -152,6 +152,8 @@ func within(rows []record, e entry, now time.Time, limit string) bool {
 }
 func (a *authority) permit(ctx context.Context, j journal, token string, e entry) error {
 	rows, err := j.load(ctx)
+	lap("permitLoad")
+	lapStore("permitLoad")
 	replay := false
 	for _, r := range rows {
 		if r.Request == e.Request {

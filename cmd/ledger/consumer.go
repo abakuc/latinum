@@ -43,7 +43,10 @@ func (s *prefixStore) call(ctx context.Context, path string, args ...string) (st
 			return v, nil
 		}
 	}
+	began := time.Now()
 	v, err := s.store.call(ctx, path, args...)
+	storeNs.Add(int64(time.Since(began)))
+	storeCalls.Add(1)
 	if err == nil && path == "lookup" && v != "" {
 		s.mu.Lock()
 		s.cache[args[0]] = v

@@ -32,6 +32,7 @@ done
 compose exec -T store node -e 'fetch("http://127.0.0.1:8888/ready").then(r=>process.exit(r.ok?0:1))'
 }
 wait_store
+compose logs --no-color store 2>&1 | grep -o "PROBE .*" || true
 worker=(docker run --rm --pull=never --network "container:$broker" --label "latinum.project=$COMPOSE_PROJECT_NAME"
  --cap-drop=ALL --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp)
 image="$COMPOSE_PROJECT_NAME-fixture"
@@ -44,7 +45,7 @@ start_api() {
  rm -f "$home/api.sock"
  api=$("${worker[@]}" -d -e PROFILE="$PROFILE" "$image" /private/api --consumer /private)
  for i in {1..100}; do
-   if [[ -S "$home/api.sock" ]]; then return; fi
+   if [[ -S "$home/api.sock" ]]; then (docker logs -f "$api" 2>&1 | grep --line-buffered "^LAP" || true) & return; fi
    sleep .1
  done
  docker logs "$api" >&2

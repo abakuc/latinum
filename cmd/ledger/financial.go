@@ -315,6 +315,9 @@ func dispatch(db engine, tenant string, prior []record, e entry) (string, error)
 
 func (j journal) apply(ctx context.Context, db engine, e entry) error {
 	rows, err := j.load(ctx)
+	lap("applyLoad")
+	lapStore("applyLoad")
+	lapRows = len(rows)
 	if err != nil {
 		if len(rows) == 0 || rows[len(rows)-1].entry != e {
 			return unknown
@@ -337,7 +340,10 @@ func (j journal) apply(ctx context.Context, db engine, e entry) error {
 		}
 	}
 	intent, id, slot := e.keys(j.tenant, len(rows))
-	if v, err := j.read(ctx, id); err != nil {
+	lap("applyValid")
+	v, err := j.read(ctx, id)
+	lap("identityRead")
+	if err != nil {
 		return unknown
 	} else if v != "" {
 		if original, readErr := j.read(ctx, intent); readErr != nil {
@@ -349,7 +355,9 @@ func (j journal) apply(ctx context.Context, db engine, e entry) error {
 	if err := j.commit(ctx, intent, e.text(), id, slot); err != nil {
 		return err
 	}
+	lap("claim")
 	result, err := dispatch(db, j.tenant, rows, e)
+	lap("engine")
 	if err != nil {
 		return unknown
 	}

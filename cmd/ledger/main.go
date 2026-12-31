@@ -93,6 +93,7 @@ func parse(r io.Reader) (entry, bool) {
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	lapStart()
 	auth := r.Header.Get("Authorization")
 	token, ok := strings.CutPrefix(auth, "Bearer ")
 	g, exists := s.grants[sha256.Sum256([]byte(token))]
@@ -105,6 +106,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	j := journal{g.Tenant, s.db}
 	ctx := r.Context()
+	lap("check")
 	if s.access != nil && r.Method == "GET" && r.URL.Path == "/ready" && r.URL.RawQuery == "" {
 		s.ready(ctx, w, g)
 		return
@@ -156,7 +158,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if err := j.apply(ctx, s.engine, e); err != nil {
+		lap("permitRest")
+		err := j.apply(ctx, s.engine, e)
+		lap("record")
+		lapPrint(e, lapRows)
+		if err != nil {
 			fail(w, err)
 			return
 		}

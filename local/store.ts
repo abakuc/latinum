@@ -175,6 +175,32 @@ console.log("authority-snapshot",JSON.stringify(await snapshot()))
 await exercise(commit)
 if(consumer && await commit(marker,profile,[marker]) !== "created") throw Error("bootstrap conflict")
 }
+// Trial only: time a lookup as it is today and, on gcp, as an ordinary read.
+if (consumer) {
+  let plain:((k:string)=>Promise<unknown>)|undefined
+  if (profile==='gcp') {
+    const table=new Firestore({projectId:'demo-latinum'}).collection('ledger')
+    plain=async k=>{const d=await table.doc(k).get();return d.exists?d.get('payload'):''}
+  }
+  const ways:[string,(k:string)=>Promise<unknown>][]=[['today',k=>commit(k,'',[])]]
+  if (plain) ways.push(['plain',plain])
+  const times:Record<string,number[]>={}
+  for (let i=0;i<220;i++) for (const [name,read] of i%2?ways:[...ways].reverse()) for (const [what,k] of [['present',marker],['absent','probe-absent']]) {
+    const at=performance.now()
+    const v=await read(k)
+    if ((what==='present')!==(v!=='')) throw Error('probe')
+    if (i>=20) (times[name+'-'+what+'-single']??=[]).push(performance.now()-at)
+  }
+  for (let i=0;i<24;i++) for (const [name,read] of i%2?ways:[...ways].reverse()) {
+    const at=performance.now()
+    await Promise.all(Array.from({length:16},()=>read(marker)))
+    if (i>=4) (times[name+'-present-16-together']??=[]).push(performance.now()-at)
+  }
+  for (const [name,v] of Object.entries(times)) {
+    v.sort((a,b)=>a-b)
+    console.log('PROBE '+JSON.stringify({profile,name,n:v.length,p50:+v[v.length>>1].toFixed(3),p95:+v[Math.floor(v.length*.95)].toFixed(3)}))
+  }
+}
 createServer(async(req,res)=>{
   if(req.url==='/ready') return res.end('ready')
   const lookup=req.url==='/lookup'
