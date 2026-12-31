@@ -1,9 +1,11 @@
-# A ledger for 100 million payments, revision 1
+# A ledger for 100 million payments, revision 2
 
-Status: proposed for [#127](https://github.com/abakuc/latinum/issues/127), with
+Status: revision 1 was [approved](https://github.com/abakuc/latinum/pull/143#issuecomment-8266691592)
+on 31 December 2026 for [#127](https://github.com/abakuc/latinum/issues/127),
 [#128](https://github.com/abakuc/latinum/issues/128) and
-[#140](https://github.com/abakuc/latinum/issues/140). The owner set the target on
-31 December 2026. Nothing is built before the owner approves it. Synthetic data
+[#140](https://github.com/abakuc/latinum/issues/140). Revision 2 is proposed. It
+adds [two times for each payment](#10-two-times) and corrects how a refused
+request ID is kept. Until the owner approves it, revision 1 applies. Synthetic data
 only. Terms: a **customer** is a tenant, and the **engine** is TigerBeetle.
 
 ## Target
@@ -82,7 +84,7 @@ separate from those of payments. Today they share one set.
 | Record | Create the refusals, then result *n* | No |
 
 **Repeats.** Every transfer carries the digest of its instruction, its batch
-number and its place in the batch. If the lookup finds the transfer and the
+number and the time it [settled](#10-two-times). If the lookup finds the transfer and the
 digest agrees, the answer is the original one. If not, it is a conflict.
 
 **Repeats of a refusal.** A refused transfer does not exist, so the lookup does
@@ -90,8 +92,16 @@ not find it. The engine remembers its ID and answers `id_already_failed`. The
 host then reads the refusal record and gives the original answer, or a
 conflict if the terms differ. The repeat stays in the journal and has no effect.
 
-This works only for reasons that the engine remembers. It does not remember an
-overflow, so a repeat could later succeed. **An amount is therefore limited to
+This works only for reasons that the engine remembers. It remembers a lack of
+funds, but not in two cases: a hold that was already captured or cancelled, and
+the first half of a linked pair whose second half failed. The same request ID
+could then later post other terms. After such a refusal the host
+therefore **uses up the ID**: it sends a transfer with that ID between two
+accounts that never exist. The engine refuses it, remembers the ID and moves
+nothing. This happens after the refusal record and before the result, so it is
+repeated after a failure like the rest of the batch.
+
+An overflow is not remembered either. **An amount is therefore limited to
 2^96 units.** 100 million payments of that size stay far below the engine's
 2^128, so an overflow cannot happen. If one is reported, the result is
 `unknown`.
@@ -238,6 +248,54 @@ This is a new format. Only synthetic data exists, so nothing is converted.
 - Going back to an older version means a new customer or a new installation.
 - The frozen subjects and their evidence do not change.
 
+## 10. Two times
+
+A payment often happens before the ledger hears about it: an imported history, or
+a bank's notice that money moved. So there are two times, and neither replaces
+the other.
+
+| | Recorded | Settled |
+| --- | --- | --- |
+| Means | When this ledger wrote it | When the money moved outside, as the source says |
+| Set by | The engine. Nobody can choose it | The sender, in the optional field `settledAt` |
+| Order | Always rises | Any order. A later record can have settled earlier |
+| Used for | Order, balances, limits, seals, reconciliation, recovery | Statements and reports by date |
+
+- **`settledAt` is a UTC time, or only a date** if the source gave no time. A
+  date is kept as a date and never shown as midnight.
+- It is allowed on whatever moves money: a transfer, a linked pair, a capture and
+  a reduced capture. A hold and a cancellation have none, because nothing has
+  settled.
+- If it is missing, the time is **not stated**. The host never fills in its own
+  time, because that would be a guess.
+- A time in the future is invalid. The host allows one minute for clocks and 14
+  hours for a date, because a date starts earlier in some time zones.
+- It is part of the instruction. The same request with another date is a
+  conflict. A wrong date is corrected as a wrong amount is, with a reversal and
+  a new payment.
+- It is in the batch record, and on the transfer in the field that TigerBeetle
+  [suggests for it](https://docs.tigerbeetle.com/coding/data-modeling/#user_data).
+  The batch number moves to the 32-bit field, which has room for four billion
+  batches. The place in the batch is no longer stored on the transfer, because
+  the request ID already finds it.
+
+**A bank payment** is a hold when it is sent, and a capture with the bank's
+`settledAt` when the bank confirms it.
+
+**An import** is ordinary batches with `settledAt`. The engine can also accept
+[past times as its own](https://docs.tigerbeetle.com/reference/transfer/#flagsimported),
+but they must rise and stay behind every payment already recorded, on all
+ledgers together. That suits an empty installation and not one in use. It would also
+hide when the ledger really learned of the payment.
+
+**Reports by settlement date** give both the date and the point in the journal up
+to which they were made. A payment that arrives late changes the report for
+its date, but never an old seal, and the earlier report can be made again
+exactly. Balances by settlement date can go below zero where the order of
+arrival did not, so they are for reporting and never decide a payment. The
+engine can find one exact settlement time but not a range, so these reports read
+the journal. They belong to part 3.
+
 ## Tests
 
 1. **Same decisions.** Send the stress market, the money lab and the never-minus
@@ -254,13 +312,18 @@ This is a new format. Only synthetic data exists, so nothing is converted.
 6. **Limits:** the hourly limit across batches, a restart and a full hour.
 7. **Request IDs:** the same one again, with other terms, on another ledger, after
    a refusal and after 1,000 other batches.
-8. **ID order:** IDs made in later milliseconds are larger as the engine compares
+8. **Two times:** a payment that settled years ago, one with only a date, a hold and
+   its capture, no time, a future time, and a repeat with another time. Payments
+   that arrive in another order than they settled keep the order of arrival in
+   balances, limits and seals.
+9. **ID order:** IDs made in later milliseconds are larger as the engine compares
    them. An ID with its bytes the wrong way round must fail this test.
 
 Planted faults, each of which must fail a test: post before the claim, seal
 with an unfinished batch, omit an open hold, skip the engine's newest transfer
 when finding the end, show a quick result as full, accept a repeated ID with
-other terms, let one refusal stop a batch, and drop a transfer that is only in the
+other terms, forget the ID of a refused capture or linked pair, show the recorded time as the
+settled one, let one refusal stop a batch, and drop a transfer that is only in the
 engine.
 
 Two finite models cover [one batch](batch.allium) and [one seal](seal.allium).
@@ -288,8 +351,8 @@ limits or cost of real cloud services, or the loss of one replica out of several
 
 Each part is its own change, with its own tests and evidence.
 
-1. Batches, results and recovery, with one writer for each customer
-   (#140, #128). The ordinary read on gcp from #142 joins this part.
+1. Batches, results and recovery, with one writer for each customer and
+   `settledAt` (#140, #128). The ordinary read on gcp from #142 joins this part.
 2. Seals and segments, and the end of the 1,024 limit (#127).
 3. Quick and full reconciliation, and statements by position.
 4. The client library and ordered IDs, if they are worth it.
@@ -314,3 +377,12 @@ The rest of #142 is dropped, because no payment loads the journal any more.
 6. **The run of 100 million needs more disk than the present runners are sure to
    have.** No paid machine is used without a separate decision. Parts 1 to 4 do
    not depend on it.
+
+New in revision 2:
+
+7. **A payment has a settled time beside the recorded one.** Without it, an
+   import or a bank notice would appear to have happened when it was recorded.
+8. **Balances, limits and seals use the recorded time only.** The alternative
+   would let a late notice change a decision that was already made.
+9. **A missing settled time stays missing.** The alternative, to copy the
+   recorded time, cannot be told apart from a real one later.
