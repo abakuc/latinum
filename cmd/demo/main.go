@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/abakuc/latinum/internal/cdc"
 	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/tetratelabs/wazero"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
@@ -132,7 +133,9 @@ func main() {
 	for _, a := range must(client.CreateAccounts([]tb.Account{{ID: id(1), Ledger: 1, Code: 1, Flags: issuer}, {ID: id(2), Ledger: 1, Code: 1, Flags: holder}, {ID: id(3), Ledger: 1, Code: 1, Flags: holder}})) {
 		require(a.Status == tb.AccountCreated, a.Status)
 	}
-	bridge := exec.CommandContext(ctx, "/app/tigerbeetle", "amqp", "--addresses=127.0.0.1:3000", "--cluster=0", "--host=127.0.0.1", "--vhost=/", "--user=fixture", "--password=fixture", "--publish-exchange="+exchange)
+	args := []string{"amqp", "--addresses=127.0.0.1:3000", "--cluster=0", "--host=127.0.0.1", "--vhost=/", "--user=fixture", "--password=fixture", "--publish-exchange=" + exchange}
+	args = append(args, must(cdc.Position(ctx, conn, "/app/tigerbeetle", 0))...)
+	bridge := exec.CommandContext(ctx, "/app/tigerbeetle", args...)
 	bridge.Stderr = os.Stderr
 	check(bridge.Start())
 	defer func() { cancel(); _ = bridge.Wait() }()

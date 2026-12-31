@@ -63,6 +63,13 @@ if [[ "$2" == --compare ]]; then
     --mount "type=bind,src=$work/cdc.test,dst=/cdc.test,readonly" \
     -e LATINUM_CDC_PROFILE=1 \
     "$COMPOSE_PROJECT_NAME-fixture" /cdc.test -test.run '^TestConnectedDeadLetters$' -test.v -test.timeout=120s
+  # The released engine at every kind of stored position, and killed bridges.
+  docker run --rm --pull=never --network "container:$LATINUM_BROKER" \
+    --label "latinum.project=$COMPOSE_PROJECT_NAME" --cap-drop=ALL --security-opt seccomp=unconfined \
+    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
+    --mount "type=bind,src=$work/cdc.test,dst=/cdc.test,readonly" \
+    -e LATINUM_CDC_PROFILE=1 \
+    "$COMPOSE_PROJECT_NAME-fixture" /cdc.test -test.run '^TestConnectedBridge$' -test.v -test.timeout=240s
   if [[ "$PROFILE" == postgres ]]; then
     # Guarded control-plane writes raced on the real server, with negative controls.
     node --test comparison/control.test.mjs

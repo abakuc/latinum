@@ -1,7 +1,8 @@
 # Restarting the event bridge, revision 1
 
-Status: proposed for [#132](https://github.com/abakuc/latinum/issues/132).
-Nothing here is built until the owner approves it. Synthetic data only.
+Status: [approved](https://github.com/abakuc/latinum/pull/136#issuecomment-8264396496)
+by the owner on 31 December 2026 for
+[#132](https://github.com/abakuc/latinum/issues/132). Synthetic data only.
 
 ## The rule
 
@@ -54,8 +55,8 @@ quarantines one that differs.
 
 1. Log the exit and wait 1 second. Double the wait each time, up to 16 seconds.
 2. Read the position again and start.
-3. After five deaths in a row, exit with an error, as today. A bridge that has
-   run for 60 seconds starts the count again.
+3. After five restarts in a row, the next death exits with an error, as today.
+   A bridge that has run for 60 seconds starts the count again.
 
 Meanwhile the host keeps running. A transfer without its event stays
 unconfirmed and its scope has no new snapshot, which is how a late event is
