@@ -17,7 +17,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -113,13 +112,10 @@ func Start(parent context.Context, profile, bin, addr string, client tb.Client, 
 	if err := s.open(ctx); err != nil {
 		return nil, err
 	}
-	bridge := exec.CommandContext(ctx, bin, "amqp", "--addresses="+addr, "--cluster=7001", "--host=127.0.0.1", "--vhost=/", "--user=fixture", "--password=fixture", "--publish-exchange="+exchange, "--idle-interval-ms=100")
-	bridge.Stderr = os.Stderr
-	if err := bridge.Start(); err != nil {
+	if err := newBridge(s.conn, bin, addr, os.Stderr).run(ctx, s.Failure); err != nil {
 		return nil, err
 	}
 	ok = true
-	go func() { err := bridge.Wait(); s.Failure <- fmt.Errorf("CDC bridge exited: %v", err) }()
 	go func() { s.Failure <- s.consume(ctx) }()
 	return s, nil
 }

@@ -153,7 +153,9 @@ func depth(t *testing.T, s *Stream, name string) int {
 	return q.Messages
 }
 
-func replica(t *testing.T) tb.Client {
+func replica(t *testing.T) tb.Client { client, _ := replicaAt(t); return client }
+
+func replicaAt(t *testing.T) (tb.Client, string) {
 	const bin = "/app/tigerbeetle"
 	file := filepath.Join(t.TempDir(), "cdc.tigerbeetle")
 	if out, err := exec.Command(bin, "format", "--cluster=7001", "--replica=0", "--replica-count=1", "--development", file).CombinedOutput(); err != nil {
@@ -180,9 +182,9 @@ func replica(t *testing.T) tb.Client {
 			if err != nil {
 				t.Fatal(err)
 			}
-			return client
+			return client, m[1]
 		}
 	}
 	t.Fatal("replica unavailable")
-	return nil
+	return nil, ""
 }
