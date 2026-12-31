@@ -94,6 +94,9 @@ func (w *Writer) Open(ctx context.Context) error {
 	w.ready = false
 	w.accounts = map[string]bool{}
 	w.ledgers, w.spent, w.totals = nil, nil, map[uint32]*big.Int{}
+	if err := w.room(); err != nil {
+		return err
+	}
 	for {
 		v, err := w.Store.Get(ctx, w.listKey(len(w.ledgers)))
 		if err != nil {
@@ -150,6 +153,20 @@ func (w *Writer) Open(ctx context.Context) error {
 		return err
 	}
 	w.ready = true
+	return nil
+}
+
+// room refuses an engine that cannot take the largest batch in one request, as
+// in its development mode. A stored batch that can never be sent would stop the
+// customer for good. The client applies one limit to lookups and transfers.
+func (w *Writer) room() error {
+	ids := make([]tb.Uint128, 3*MaxInstructions)
+	for i := range ids {
+		ids[i] = tb.ToUint128(1)
+	}
+	if _, err := w.Engine.LookupTransfers(ids); err != nil {
+		return ErrEngine
+	}
 	return nil
 }
 

@@ -54,16 +54,22 @@ async function gcp():Promise<Commit> {
     name:"projects/demo-latinum/databases/(default)/documents/ledger/"+doc.id,
     fields:{payload:{stringValue:doc.get("payload")}},createTime:doc.createTime.toDate().toISOString(),updateTime:doc.updateTime.toDate().toISOString()
   }))})
-  return (key,value,rows) => db.runTransaction(async tx=>{
-    const receipt=await tx.get(table.doc(key))
-    if (!rows.length) return receipt.exists ? receipt.get('payload') : ''
-    if (receipt.exists) return classify(receipt.get('payload'),value)
-    if (key.startsWith("reg-intent-")) {
-      for (const id of rows.slice(1)) if ((await tx.get(table.doc(id))).exists) return "conflict"
+  return async (key,value,rows) => {
+    // An ordinary read is strongly consistent and takes no lock.
+    if (!rows.length) {
+      const found=await table.doc(key).get()
+      return found.exists ? found.get('payload') : ''
     }
-    for(const row of rows) tx.create(table.doc(row),{payload:value})
-    return 'created'
-  })
+    return db.runTransaction(async tx=>{
+      const receipt=await tx.get(table.doc(key))
+      if (receipt.exists) return classify(receipt.get('payload'),value)
+      if (key.startsWith("reg-intent-")) {
+        for (const id of rows.slice(1)) if ((await tx.get(table.doc(id))).exists) return "conflict"
+      }
+      for(const row of rows) tx.create(table.doc(row),{payload:value})
+      return 'created'
+    })
+  }
 }
 
 async function cloudflare():Promise<Commit> {
@@ -178,16 +184,26 @@ if(consumer && await commit(marker,profile,[marker]) !== "created") throw Error(
 createServer(async(req,res)=>{
   if(req.url==='/ready') return res.end('ready')
   const lookup=req.url==='/lookup'
-  if((!lookup && req.url!=='/commit')||req.method!=='POST') return res.writeHead(404).end()
+  const record=req.url==='/record'
+  if((!lookup && !record && req.url!=='/commit')||req.method!=='POST') return res.writeHead(404).end()
   try{
-    let body=''
+    // A batch has at most 256 KB, and its quotes are escaped on the way here.
+    const parts:Buffer[]=[]
+    let size=0
     for await(const part of req){
-      body+=part
-      if(body.length>16384) throw Error('oversize')
+      parts.push(part)
+      size+=part.length
+      if(size>(record ? 1<<20 : 16384)) throw Error('oversize')
     }
+    const body=Buffer.concat(parts).toString()
     const [key,value,identity,slot]=JSON.parse(body)
     if(typeof key!=='string'||typeof value!=='string'||(!lookup && !value)||!/^[a-z0-9_-]{1,128}$/.test(key)) throw Error('invalid record')
     if (lookup) return res.end(await commit(key,'',[]))
+    // One record, created once. The answer is what the key holds afterwards.
+    if (record) {
+      if(!/^b1-(batch|result|refusal|registered|account|ledger|ledgers)-[a-f0-9]{64}$/.test(key) || Buffer.byteLength(value)>1<<18) throw Error('record')
+      return res.end(await commit(key,value,[key])==='conflict' ? await commit(key,'',[]) : value)
+    }
     if (/^reg-(intent|pending|done)-[a-f0-9]{64}$/.test(key)) {
       const rows = [key]
       if (key.startsWith("reg-intent-")) {

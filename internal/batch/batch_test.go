@@ -17,7 +17,9 @@ import (
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
 
-const book = 80100
+// book is the ledger in use. A ledger belongs to one customer, so every case of
+// the suite takes a new one, because they share one store there.
+var book uint32 = 80100
 
 var ctx = context.Background()
 
@@ -64,7 +66,7 @@ func want(t *testing.T, w *Writer, batch []Instruction, answers string) {
 	t.Helper()
 	got, err := w.Submit(ctx, batch)
 	if err != nil || words(got) != answers {
-		t.Fatalf("%v: %q %v, want %q", batch[0], words(got), err, answers)
+		t.Fatalf("%v: %.200q %v, want %.200q", batch[0], words(got), err, answers)
 	}
 }
 
@@ -80,9 +82,11 @@ func total(t *testing.T, w *Writer, name string) string {
 
 // suite holds the decisions that must be the same on the double and on the
 // real engine.
-func suite(t *testing.T, db Engine) {
+func suite(t *testing.T, db Engine, shelves func() Store) {
+	defer func(n uint32) { book = n }(book)
 	t.Run("decisions", func(t *testing.T) {
-		w := opening(t, "decisions", newShelf(), db)
+		book++
+		w := opening(t, "decisions", shelves(), db)
 		want(t, w, []Instruction{ask("transfer", "1", "issuer", "alice", "100")}, "ok")
 		// One refusal leaves the others alone. A pair stands or falls together.
 		mixed := []Instruction{
@@ -116,7 +120,8 @@ func suite(t *testing.T, db Engine) {
 		want(t, w, []Instruction{ask("account", "A9", "alice", "credit")}, Conflict)
 	})
 	t.Run("settled", func(t *testing.T) {
-		w := opening(t, "settled", newShelf(), db)
+		book++
+		w := opening(t, "settled", shelves(), db)
 		old := ask("transfer", "1", "issuer", "alice", "100")
 		old.SettledAt = "2024-03-01T09:30:00Z"
 		hold := ask("reserve", "2", "alice", "bob", "10")
@@ -164,7 +169,8 @@ func suite(t *testing.T, db Engine) {
 	t.Run("same with and without batches", func(t *testing.T) {
 		var got [2]string
 		for k, size := range []int{1, 50} {
-			w := opening(t, fmt.Sprint("size", size), newShelf(), db)
+			book++
+			w := opening(t, fmt.Sprint("size", size), shelves(), db)
 			want(t, w, []Instruction{ask("transfer", "0", "issuer", "alice", "700")}, Done)
 			var all []Instruction
 			for i := range 200 {
@@ -183,21 +189,142 @@ func suite(t *testing.T, db Engine) {
 			t.Fatal(got)
 		}
 	})
+	t.Run("largest", func(t *testing.T) {
+		book++
+		w := opening(t, "largest", shelves(), db)
+		long := strings.Repeat("n", 64)
+		want(t, w, []Instruction{ask("account", "A4", long, "credit")}, Done)
+		var full []Instruction
+		for i := range MaxInstructions {
+			e := ask("transfer", fmt.Sprintf("%064d", i), "issuer", long, "1")
+			e.SettledAt = "2026-12-30T16:00:00.123456789Z"
+			full = append(full, e)
+		}
+		for !fits(full) {
+			full = full[:len(full)-1]
+		}
+		r := record{Tenant: w.Tenant, Number: w.number + 1, Previous: w.previous, Instructions: full}
+		if n := len(r.text()); n < MaxBytes*9/10 || n > MaxBytes {
+			t.Fatal(n)
+		}
+		want(t, w, full, strings.TrimSpace(strings.Repeat("ok ", len(full))))
+		next := &Writer{Tenant: "largest", Store: w.Store, Engine: db}
+		if err := next.Open(ctx); err != nil {
+			t.Fatal(err)
+		}
+		want(t, next, full[:1], Done)
+		if got := total(t, next, long); got != fmt.Sprint("0 ", len(full), " 0 0") {
+			t.Fatal(got)
+		}
+	})
+	// Lose every call of one batch in turn, before and after it took effect.
+	t.Run("failures", func(t *testing.T) {
+		answers := ""
+		calls := 1
+		for at := 0; at <= calls; at++ {
+			for _, after := range []bool{false, true} {
+				book++
+				tenant := fmt.Sprint("lost-", at, "-", after)
+				st := shelves()
+				w := opening(t, tenant, st, db)
+				want(t, w, []Instruction{ask("transfer", "0", "issuer", "alice", "50"), ask("reserve", "H", "alice", "bob", "3")}, "ok ok")
+				want(t, w, []Instruction{ask("post", "P", "H")}, Done)
+				f := &fault{at: at, after: after}
+				w.Store, w.Engine = weakStore{st, f}, weakEngine{db, f}
+				batch := batchOf(10)
+				if _, err := w.Submit(ctx, batch); (err != nil) != (at > 0) {
+					t.Fatal(at, after, err)
+				}
+				if at == 0 {
+					calls = f.calls
+				}
+				next := &Writer{Tenant: tenant, Store: st, Engine: db}
+				if err := next.Open(ctx); err != nil {
+					t.Fatal(at, after, err)
+				}
+				got, err := next.Submit(ctx, batch)
+				if err != nil {
+					t.Fatal(at, after, err)
+				}
+				if s := words(got) + total(t, next, "alice") + total(t, next, "bob"); answers == "" {
+					answers = s
+				} else if s != answers {
+					t.Fatal(at, after, s, answers)
+				}
+			}
+		}
+		t.Log("lost each of", calls, "calls, before and after")
+	})
 }
 
-func TestDouble(t *testing.T) { suite(t, newDouble()) }
+// weakStore and weakEngine lose one call of the store and engine they wrap.
+type weakStore struct {
+	Store
+	*fault
+}
 
-// TestEngine runs the same cases on a private development replica on loopback.
+func (s weakStore) Get(c context.Context, k string) (v string, err error) {
+	if lost := s.around(func() { v, err = s.Store.Get(c, k) }); lost != nil {
+		return "", lost
+	}
+	return
+}
+func (s weakStore) Create(c context.Context, k, value string) (v string, err error) {
+	if lost := s.around(func() { v, err = s.Store.Create(c, k, value) }); lost != nil {
+		return "", lost
+	}
+	return
+}
+
+type weakEngine struct {
+	Engine
+	*fault
+}
+
+func (e weakEngine) LookupTransfers(ids []tb.Uint128) (v []tb.Transfer, err error) {
+	if lost := e.around(func() { v, err = e.Engine.LookupTransfers(ids) }); lost != nil {
+		return nil, lost
+	}
+	return
+}
+func (e weakEngine) CreateTransfers(rows []tb.Transfer) (v []tb.CreateTransferResult, err error) {
+	if lost := e.around(func() { v, err = e.Engine.CreateTransfers(rows) }); lost != nil {
+		return nil, lost
+	}
+	return
+}
+
+func TestDouble(t *testing.T) { suite(t, newDouble(), func() Store { return newShelf() }) }
+
+// TestEngine runs the same cases on a private development replica on loopback,
+// and on the provider store that LATINUM_STORE names, if any.
 func TestEngine(t *testing.T) {
 	bin := os.Getenv("LATINUM_ENGINE")
 	if bin == "" {
 		t.Skip("LATINUM_ENGINE does not name a TigerBeetle binary")
 	}
+	small := replica(t, bin)
+	if err := (&Writer{Tenant: "small", Store: newShelf(), Engine: small}).Open(ctx); err != ErrEngine {
+		t.Fatal("a request limit that is too low was accepted", err)
+	}
+	small.Close()
+	// Development mode takes only 32 KB in one request. Production takes 1 MB.
+	db := replica(t, bin, "--experimental", "--limit-request=1MiB")
+	defer db.Close()
+	shelves := func() Store { return newShelf() }
+	if url := os.Getenv("LATINUM_STORE"); url != "" {
+		shelves = func() Store { return Remote{url} }
+	}
+	suite(t, db, shelves)
+}
+
+func replica(t *testing.T, bin string, more ...string) tb.Client {
+	t.Helper()
 	file := filepath.Join(t.TempDir(), "batch.tigerbeetle")
 	if out, err := exec.Command(bin, "format", "--cluster=7002", "--replica=0", "--replica-count=1", "--development", file).CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)
 	}
-	cmd := exec.Command(bin, "start", "--addresses=127.0.0.1:0", "--development", file)
+	cmd := exec.Command(bin, append(append([]string{"start", "--addresses=127.0.0.1:0", "--development"}, more...), file)...)
 	pipe, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -213,6 +340,8 @@ func TestEngine(t *testing.T) {
 		for scan := bufio.NewScanner(pipe); scan.Scan(); {
 			if m := found.FindStringSubmatch(scan.Text()); m != nil {
 				port <- m[1]
+			} else if strings.Contains(scan.Text(), "error") {
+				t.Log(scan.Text())
 			}
 		}
 	}()
@@ -224,8 +353,7 @@ func TestEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	suite(t, db)
+	return db
 }
 
 // batchOf mixes accepted, refused and paired instructions.

@@ -12,6 +12,16 @@ for i in {1..100}; do
   sleep 1
 done
 compose exec -T store node -e 'fetch("http://127.0.0.1:8888/ready").then(r=>process.exit(r.ok?0:1))'
+compare_batches() {
+  # The batch writer with this profile's store and its own replica.
+  GOWORK=off go test -c -o "$work/batch.test" ./internal/batch
+  docker run --rm --pull=never --network "container:$LATINUM_BROKER" \
+    --label "latinum.project=$COMPOSE_PROJECT_NAME" --cap-drop=ALL --security-opt seccomp=unconfined \
+    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
+    --mount "type=bind,src=$work/batch.test,dst=/batch.test,readonly" \
+    -e LATINUM_ENGINE=/app/tigerbeetle -e LATINUM_STORE=http://127.0.0.1:8888 \
+    "$COMPOSE_PROJECT_NAME-fixture" /batch.test -test.run '^TestEngine$' -test.v -test.timeout=120s
+}
 compare_ledger() {
   # Build in isolation. No business definitions, sandbox, UI or generated assets.
   neutral="$work/neutral"
@@ -96,6 +106,7 @@ if [[ "$2" == --compare ]]; then
     "$COMPOSE_PROJECT_NAME-fixture" /refusal.test -test.run '^TestRefusalProvider$' -test.v -test.timeout=240s
   node comparison/team.cjs
   compare_ledger
+  compare_batches
 else
   # A fresh replica, scoped invitation directory and fresh stores share one lifetime.
   home="$work/lab"

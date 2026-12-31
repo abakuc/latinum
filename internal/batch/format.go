@@ -29,6 +29,10 @@ const (
 // sent again. It never means that nothing happened.
 var ErrUnknown = errors.New("unknown")
 
+// ErrEngine means that the engine is not there or takes too few transfers in one
+// request. Nothing was posted.
+var ErrEngine = errors.New("engine unavailable or its request limit is too low")
+
 // Instruction is one request. Its text is its identity.
 type Instruction struct {
 	SecondDebit  string `json:"secondDebit,omitempty"`
