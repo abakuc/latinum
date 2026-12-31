@@ -44,8 +44,8 @@ cleanup() {
   echo "Cleaned $COMPOSE_PROJECT_NAME"
   exit "$status"
 }
-curl -fsSL --retry 3 -o "$work/tb.zip" https://github.com/tigerbeetle/tigerbeetle/releases/download/0.18.1/tigerbeetle-x86_64-linux.zip
-echo "9e8f2cd6e0e4b80a846caf73ec3e881cc3dae92f1196e136caab358124d29a49  $work/tb.zip" | sha256sum -c -
+curl -fsSL --retry 3 -o "$work/tb.zip" https://github.com/tigerbeetle/tigerbeetle/releases/download/0.18.2/tigerbeetle-x86_64-linux.zip
+echo "96b2ae5a306d6df8972b8c28b701d5384573c049c30d2e6d77641b8e33634aca  $work/tb.zip" | sha256sum -c -
 unzip -p "$work/tb.zip" tigerbeetle > "$work/tigerbeetle"
 chmod 755 "$work/tigerbeetle"
 cargo +1.85.1 build --manifest-path core/Cargo.toml --locked --release --target wasm32-unknown-unknown

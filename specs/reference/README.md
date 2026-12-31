@@ -1,6 +1,6 @@
 # Ledger reference obligations
 
-Use the [page index](index.md) for the 0.18.1 source baseline, the [result inventory](../../conformance/statuses.json) for all 27 account and 68 transfer statuses in the Go client and the [transition cases](../../conformance/reference.json) for the 16 finite projections. The existing three component entries remain mandatory in the protected profile. The lesson manifest is separate.
+Use the [page index](index.md) for the 0.18.2 source baseline, the [result inventory](../../conformance/statuses.json) for all 27 account and 68 transfer statuses in the Go client and the [transition cases](../../conformance/reference.json) for the 16 finite projections. The existing three component entries remain mandatory in the protected profile. The lesson manifest is separate.
 
 ## What must be compared
 

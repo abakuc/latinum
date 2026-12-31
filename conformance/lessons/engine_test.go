@@ -136,7 +136,7 @@ func TestLessons(t *testing.T) {
 		raw[0] ^= 1
 		require(fmt.Sprintf("%x", sha256.Sum256(raw)) != digest, "mutant binary")
 		output := must(exec.Command(engine, "version").CombinedOutput())
-		require(strings.Contains(string(output), "0.18.1"), string(output))
+		require(strings.Contains(string(output), "0.18.2"), string(output))
 	})
 	run("001", func() {
 		format := func() *exec.Cmd {

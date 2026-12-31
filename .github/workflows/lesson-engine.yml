@@ -25,8 +25,8 @@ jobs:
           go test -p=2 ./conformance/lessons -run '^Test(Coverage|ReferenceInventory)$'
           go test -p=2 -c -trimpath -buildvcs=false -o "$RUNNER_TEMP/lessons" ./conformance/lessons
           cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -o tb.zip https://github.com/tigerbeetle/tigerbeetle/releases/download/0.18.1/tigerbeetle-x86_64-linux.zip
-          echo "9e8f2cd6e0e4b80a846caf73ec3e881cc3dae92f1196e136caab358124d29a49  tb.zip" | sha256sum -c -
+          curl -fsSL --retry 3 -o tb.zip https://github.com/tigerbeetle/tigerbeetle/releases/download/0.18.2/tigerbeetle-x86_64-linux.zip
+          echo "96b2ae5a306d6df8972b8c28b701d5384573c049c30d2e6d77641b8e33634aca  tb.zip" | sha256sum -c -
           unzip -p tb.zip tigerbeetle > engine
           chmod 0555 engine lessons
           sha256sum engine lessons
