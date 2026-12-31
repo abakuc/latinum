@@ -1,0 +1,56 @@
+[
+  {
+    "name": "latinum-account-outcome",
+    "repo": "latinum",
+    "source": "specs/limits/outcome.allium",
+    "initial": "specs/limits/outcome.initial.json",
+    "required_yes": {
+      "Post": [
+        "matched"
+      ],
+      "Refuse": [
+        "definite",
+        "absent"
+      ],
+      "Recheck": [
+        "absent"
+      ]
+    },
+    "required_state": {
+      "Post": {
+        "stage": "claimed"
+      },
+      "Refuse": {
+        "stage": "claimed"
+      },
+      "Recheck": {
+        "stage": "refused"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Post",
+        "remove": "    requires: matched = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Refuse",
+        "remove": "    requires: definite = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Refuse",
+        "remove": "    requires: absent = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Recheck",
+        "remove": "    requires: absent = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:5c57f2ea0271e1d32042a2307f0852aacea555a0ba88a50d00058a5e33aac638",
+    "initial_sha256": "sha256:4b935e63d04a10b8c83c13c26862e25292335d23d49cde0fdeea38866c50ccc2"
+  }
+]
