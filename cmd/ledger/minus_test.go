@@ -131,7 +131,9 @@ func (f *strict) CreateTransfers(rows []tb.Transfer) ([]tb.CreateTransferResult,
 	for i, t := range rows {
 		s := f.one(t)
 		out[i].Status = s
-		if s != tb.TransferCreated && s != tb.TransferExists {
+		// In a linked pair the real engine lets only a new transfer continue the
+		// chain. An exact retry answers exists and linked_event_failed.
+		if s != tb.TransferCreated && (s != tb.TransferExists || len(rows) > 1) {
 			if s == tb.TransferExceedsCredits || s == tb.TransferExceedsDebits {
 				f.failed[t.ID] = true
 			}
@@ -147,6 +149,9 @@ func (f *strict) CreateTransfers(rows []tb.Transfer) ([]tb.CreateTransferResult,
 				out[i].Status = tb.TransferLinkedEventFailed
 			}
 			out[i].Timestamp = 7
+		}
+		if old := find(f.transfers, func(x tb.Transfer) bool { return x.ID == rows[bad].ID }); old != nil {
+			out[bad].Timestamp = old.Timestamp
 		}
 	}
 	return out, nil
@@ -353,6 +358,41 @@ func neverMinus(t *testing.T, db engine, st store, tenant string, ledger uint32,
 		b.want(lost, "refused")
 		b.want(lost, "refused")
 	}
+
+	// Stop after the engine accepted a linked pair and before its record. Only
+	// the same instruction can continue. It is complete when the engine holds
+	// both halves exactly, and unknown while that cannot be shown.
+	both := b.move("linked", "bob", "alice", "1")
+	both.SecondDebit, both.SecondCredit, both.SecondAmount = "alice", "bob", "1"
+	if got := b.raw(b.host(db, lossy{st}), both); got != "unknown" {
+		t.Fatal("lost pair record", got)
+	}
+	b.want(b.move("transfer", "bob", "alice", "1"), "unknown")
+	for name, lookup := range map[string]func([]tb.Transfer) ([]tb.Transfer, error){
+		"error":          func([]tb.Transfer) ([]tb.Transfer, error) { return nil, unknown },
+		"none":           func([]tb.Transfer) ([]tb.Transfer, error) { return nil, nil },
+		"first missing":  func(r []tb.Transfer) ([]tb.Transfer, error) { return r[1:], nil },
+		"second missing": func(r []tb.Transfer) ([]tb.Transfer, error) { return r[:1], nil },
+		"swapped":        func(r []tb.Transfer) ([]tb.Transfer, error) { return []tb.Transfer{r[1], r[0]}, nil },
+		"another amount": func(r []tb.Transfer) ([]tb.Transfer, error) { r[1].Amount = tb.ToUint128(2); return r, nil },
+		"another account": func(r []tb.Transfer) ([]tb.Transfer, error) {
+			r[0].CreditAccountID = r[0].DebitAccountID
+			return r, nil
+		},
+		"not linked":     func(r []tb.Transfer) ([]tb.Transfer, error) { r[0].Flags = 0; return r, nil },
+		"no time":        func(r []tb.Transfer) ([]tb.Transfer, error) { r[0].Timestamp = 0; return r, nil },
+		"times reversed": func(r []tb.Transfer) ([]tb.Transfer, error) { r[1].Timestamp = r[0].Timestamp; return r, nil },
+	} {
+		if got := b.raw(b.host(faulty{engine: db, lookup: lookup}, st), both); got != "unknown" {
+			t.Fatal(name, got)
+		}
+	}
+	b.want(both, "ok")
+	b.want(both, "ok")
+	altered := both
+	altered.SecondAmount = "2"
+	b.want(altered, "conflict")
+	b.rule(chartOf)
 
 	// An error, a short answer, an unlisted status and a found or unreadable
 	// transfer are not refusals. Each stays unknown until an exact retry.

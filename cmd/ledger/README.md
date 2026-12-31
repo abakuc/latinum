@@ -100,3 +100,12 @@ preserves the original tenant-wide behaviour. Explicit null, unsupported scale
 and invalid definitions fail startup. The [EV-01 comparison](../../specs/energy.md)
 uses two distinct scoped grants in the same private tenant. The headless
 service continues to accept only scale seven.
+
+## Recovering a linked pair
+
+If the host stops after the engine accepted a pair and before the result is
+stored, send the same instruction again. The engine then answers `exists` for
+the first half and `linked_event_failed` for the second, which alone does not
+show that both exist. The host reads both back and records the result only if
+every field is as sent. Otherwise the outcome stays unknown. It never sends a
+replacement or half a pair.
