@@ -4,7 +4,7 @@ Use a disposable Linux x86-64 machine with io_uring, a C compiler, Bash, curl, u
 
     ./latinum
 
-The launcher builds the Go sender, terminal and approval comparison, verifies the pinned TigerBeetle archive and starts the browser gateway and a single development replica. Wait for **sandbox ready** and open http://localhost:8791. The default private directory is ~/.latinum-scale7. Use the same directory on restart. Stop with Ctrl+C. A new directory starts a separate lab. Never reuse an old comparison database or use real account data.
+The launcher builds the Go sender, terminal and approval comparison, verifies the pinned TigerBeetle archive and starts the browser gateway and a single development replica. Wait for **sandbox ready** and open http://localhost:8791. The default private directory is ~/.latinum-sandbox. Use the same directory on restart. Stop with Ctrl+C. A new directory starts a separate lab. Never reuse an old comparison database or use real account data.
 
 ## Currency ledgers and upgrades
 
@@ -14,7 +14,7 @@ Ferenginar Treasury and Tower of Commerce are two fictional customer organisatio
 
 The console accepts up to seven decimal places. The API accepts whole unit counts as digit strings. A payment of 0.0001 becomes 1000 units. One unit is 0.0000001. The sandbox allows 100 major units in 24 hours per ledger, with two reviewers required from 50. Excess precision is rejected.
 
-If you used the older pence sandbox, the launcher uses a separate directory automatically. Keep the old directory intact. To revisit old data use `LATINUM_CONFIG=approval/testdata/original.yml ./latinum ~/.latinum-sandbox` for the original team, or supply the exact old team file for a custom directory. The gbp scopes retain their pence scale. No balances or passkeys are migrated between ledgers.
+There is one default sandbox, `~/.latinum-sandbox`. Earlier releases also used `~/.latinum-scale7`. A sandbox made before [every account was kept out of minus](../specs/limits/README.md) cannot be upgraded, because the engine cannot add the limit to an existing account. The launcher refuses it and leaves it unchanged. Move it away, or give a new directory. To revisit its data, check out the release that made it. No balances or passkeys are migrated between sandboxes.
 
 ## Who does what?
 
@@ -43,8 +43,8 @@ With an active browser session, GET `/transfers` lists the transfers you can see
 3. The final vote releases the instruction. The sender checks the committed votes, charge, seal and rolling limit. It reserves £60 and posts the matched reservation. Refresh to see £9,940 in escrow and £60 received. A release alone cannot confirm settlement. When a snapshot is unavailable, refresh using the same operation ID. Never create a replacement ID to resolve an unknown outcome.
 4. Select **Pair viewer**. Run one of the following and enter the one-use code within 30 seconds. Use a new code for each snapshot. The optional Gooey viewer needs the [separate Zig build](../apps/workstation/README.md).
 
-       ~/.latinum-scale7/bin/terminal
-       ~/.latinum-scale7/bin/terminal --workstation ./apps/workstation/zig-out/bin/latinum-workstation
+       ~/.latinum-sandbox/bin/terminal
+       ~/.latinum-sandbox/bin/terminal --workstation ./apps/workstation/zig-out/bin/latinum-workstation
 
 The terminal prints the complete snapshot. Filter by reference or payee and type `/quit` to exit. The native viewer pages through up to 64 settlements with J and K. A larger snapshot requires the terminal. Both are read-only. The browser retains the passkey ceremonies. All three consume the [same API](../contracts/openapi/sandbox.yaml).
 
