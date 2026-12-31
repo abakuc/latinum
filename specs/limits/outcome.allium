@@ -1,0 +1,59 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { claimed | posted | refused }
+entity Outcome {
+    stage: Stage
+    matched: Flag
+    definite: Flag
+    absent: Flag
+}
+given { item: Outcome }
+rule Post {
+    when: Post(matched)
+    requires: item.stage = claimed
+    requires: matched = yes
+    ensures: item.stage = posted
+    ensures: item.matched = matched
+    ensures: item.definite = item.definite
+    ensures: item.absent = item.absent
+}
+rule Refuse {
+    when: Refuse(definite, absent)
+    requires: item.stage = claimed
+    requires: definite = yes
+    requires: absent = yes
+    ensures: item.stage = refused
+    ensures: item.matched = item.matched
+    ensures: item.definite = definite
+    ensures: item.absent = absent
+}
+rule Recheck {
+    when: Recheck(absent)
+    requires: item.stage = refused
+    requires: absent = yes
+    ensures: item.stage = refused
+    ensures: item.matched = item.matched
+    ensures: item.definite = item.definite
+    ensures: item.absent = absent
+}
+invariant MatchedBeforePosted {
+    item.stage != posted or item.matched = yes
+}
+invariant DefiniteBeforeRefused {
+    item.stage != refused or item.definite = yes
+}
+invariant AbsentWhileRefused {
+    item.stage != refused or item.absent = yes
+}
+surface OutcomeEvents {
+    facing view: Outcome
+    exposes:
+        view.stage
+        view.matched
+        view.definite
+        view.absent
+    provides:
+        Post(matched: Flag)
+        Refuse(definite: Flag, absent: Flag)
+        Recheck(absent: Flag)
+}
