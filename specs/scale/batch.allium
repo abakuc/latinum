@@ -1,0 +1,67 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { idle | claimed | sent | recorded | unsure }
+entity Batch {
+    stage: Stage
+    stored: Flag
+    identical: Flag
+    answered: Flag
+}
+given { item: Batch }
+rule Claim {
+    when: Claim(stored)
+    requires: item.stage = idle
+    requires: stored = yes
+    ensures: item.stage = claimed
+    ensures: item.stored = stored
+    ensures: item.identical = no
+    ensures: item.answered = no
+}
+rule Send {
+    when: Send(identical)
+    requires: item.stage = claimed or item.stage = unsure
+    requires: identical = yes
+    ensures: item.stage = sent
+    ensures: item.stored = item.stored
+    ensures: item.identical = identical
+    ensures: item.answered = no
+}
+rule Lose {
+    when: Lose()
+    requires: item.stage = claimed or item.stage = sent
+    ensures: item.stage = unsure
+    ensures: item.stored = item.stored
+    ensures: item.identical = no
+    ensures: item.answered = no
+}
+rule Record {
+    when: Record(answered)
+    requires: item.stage = sent
+    requires: answered = yes
+    ensures: item.stage = recorded
+    ensures: item.stored = item.stored
+    ensures: item.identical = item.identical
+    ensures: item.answered = answered
+}
+invariant StoredBeforeSending {
+    item.stage = idle or item.stored = yes
+}
+invariant IdenticalWhenSent {
+    item.stage = idle or item.stage = claimed or item.stage = unsure or item.identical = yes
+}
+invariant AnsweredWhenRecorded {
+    item.stage != recorded or item.answered = yes
+}
+surface BatchEvents {
+    facing view: Batch
+    exposes:
+        view.stage
+        view.stored
+        view.identical
+        view.answered
+    provides:
+        Claim(stored: Flag)
+        Send(identical: Flag)
+        Lose()
+        Record(answered: Flag)
+}
