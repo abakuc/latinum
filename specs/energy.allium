@@ -1,0 +1,76 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | delivered | uncertain | matched }
+entity Session {
+    stage: Stage
+    admitted: Flag
+    confirmed: Flag
+    authorised: Flag
+    identical: Flag
+    cleared: Flag
+}
+given { item: Session }
+rule Deliver {
+    when: Deliver(admitted)
+    requires: item.stage = empty
+    requires: admitted = yes
+    ensures: item.stage = delivered
+    ensures: item.admitted = admitted
+    ensures: item.confirmed = item.confirmed
+    ensures: item.authorised = item.authorised
+    ensures: item.identical = item.identical
+    ensures: item.cleared = item.cleared
+}
+invariant RequireAdmitted {
+    item.stage = empty or item.admitted = yes
+}
+rule Dispatch {
+    when: Dispatch(confirmed, authorised)
+    requires: item.stage = delivered
+    requires: confirmed = yes
+    requires: authorised = yes
+    ensures: item.stage = uncertain
+    ensures: item.admitted = item.admitted
+    ensures: item.confirmed = confirmed
+    ensures: item.authorised = authorised
+    ensures: item.identical = item.identical
+    ensures: item.cleared = item.cleared
+}
+invariant RequireConfirmed {
+    item.stage = empty or item.stage = delivered or item.confirmed = yes
+}
+invariant RequireAuthorised {
+    item.stage = empty or item.stage = delivered or item.authorised = yes
+}
+rule Reconcile {
+    when: Reconcile(identical, cleared)
+    requires: item.stage = uncertain
+    requires: identical = yes
+    requires: cleared = yes
+    ensures: item.stage = matched
+    ensures: item.admitted = item.admitted
+    ensures: item.confirmed = item.confirmed
+    ensures: item.authorised = item.authorised
+    ensures: item.identical = identical
+    ensures: item.cleared = cleared
+}
+invariant RequireIdentical {
+    item.stage = empty or item.stage = delivered or item.stage = uncertain or item.identical = yes
+}
+invariant RequireCleared {
+    item.stage = empty or item.stage = delivered or item.stage = uncertain or item.cleared = yes
+}
+surface Energy {
+    facing view: Session
+    exposes:
+        view.stage
+        view.admitted
+        view.confirmed
+        view.authorised
+        view.identical
+        view.cleared
+    provides:
+        Deliver(admitted: Flag)
+        Dispatch(confirmed: Flag, authorised: Flag)
+        Reconcile(identical: Flag, cleared: Flag)
+}

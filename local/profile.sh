@@ -26,13 +26,16 @@ compare_ledger() {
     go test -c -o ledger.test ./cmd/ledger
     sha256sum ledger ledger.test
   )
+  GOWORK=off go build -trimpath -o "$work/energy" ./cmd/energy
   docker run --rm --pull=never --network "container:$LATINUM_BROKER" \
     --label "latinum.project=$COMPOSE_PROJECT_NAME" --cap-drop=ALL --security-opt seccomp=unconfined \
     --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
     --mount "type=bind,src=$neutral/ledger.test,dst=/ledger.test,readonly" \
     --mount "type=bind,src=$neutral/ledger,dst=/ledger,readonly" \
-    -e LATINUM_NEUTRAL_PROFILE=1 \
-    "$COMPOSE_PROJECT_NAME-fixture" /ledger.test -test.run '^TestConnected$' -test.v -test.timeout=120s
+    --mount "type=bind,src=$work/energy,dst=/energy,readonly" \
+    --mount "type=bind,src=$PWD/domains/energy/ev01.json,dst=/ev01.json,readonly" \
+    -e EV01_BINARY=/energy -e EV01_TRACE=/ev01.json -e LATINUM_NEUTRAL_PROFILE=1 \
+    "$COMPOSE_PROJECT_NAME-fixture" /ledger.test -test.run '^(TestConnected|TestEV01ProcessRecovery)$' -test.v -test.timeout=240s
 }
 if [[ "$2" == --neutral ]]; then compare_ledger; return; fi
 npm ci --prefix comparison --ignore-scripts --no-audit --no-fund

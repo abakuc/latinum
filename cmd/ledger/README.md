@@ -69,3 +69,13 @@ only the exact original instruction. The connected comparison interrupts
 receipt recording, looks up the engine records directly, retries and reads
 through a new host process. These observations use the test runner's own
 authority and confer no independent qualification.
+
+### Scope a disposable grant
+
+A grant may include a `scope` object such as
+`{"ledger":81001,"asset":"KWH","scale":7}`. It restricts registration,
+subsequent writes, listing and statement access to that definition. Omission
+preserves the original tenant-wide behaviour. Explicit null, unsupported scale
+and invalid definitions fail startup. The [EV-01 comparison](../../specs/energy.md)
+uses two distinct scoped grants in the same private tenant. The headless
+service continues to accept only scale seven.

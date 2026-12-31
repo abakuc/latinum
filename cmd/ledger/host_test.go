@@ -91,7 +91,7 @@ func (f *fake) CreateTransfers(rows []tb.Transfer) ([]tb.CreateTransferResult, e
 }
 func host(db store, eng engine) *server {
 	grants := map[[32]byte]grant{}
-	for token, g := range map[string]grant{"admin": {"alpha", true, false}, "operator": {"alpha", false, true}, "viewer": {"alpha", false, false}, "other": {"beta", true, false}} {
+	for token, g := range map[string]grant{"admin": {"alpha", true, false, nil}, "operator": {"alpha", false, true, nil}, "viewer": {"alpha", false, false, nil}, "other": {"beta", true, false, nil}} {
 		grants[sha256.Sum256([]byte(token))] = g
 	}
 	return &server{grants: grants, db: db, engine: eng}

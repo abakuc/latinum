@@ -117,7 +117,7 @@ func (a *authority) check(r *http.Request, token string) (grant, bool) {
 		action = "submit"
 	}
 	f := facts(d, s, action, digest(r.URL.RequestURI()), uint64(time.Now().UnixMilli()))
-	return grant{s.Tenant, true, true}, name.MatchString(s.Tenant) && a.engine.Authorize(r.Context(), f, rolePolicy(s.Role), nil) == nil
+	return grant{Tenant: s.Tenant, Register: true, Transfer: true}, name.MatchString(s.Tenant) && a.engine.Authorize(r.Context(), f, rolePolicy(s.Role), nil) == nil
 }
 
 func exposure(e entry) *big.Int {

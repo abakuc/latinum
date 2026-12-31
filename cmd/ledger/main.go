@@ -19,10 +19,17 @@ import (
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
 
+type scope struct {
+	Ledger uint32 `json:"ledger"`
+	Asset  string `json:"asset"`
+	Scale  int    `json:"scale"`
+}
+
 type grant struct {
 	Tenant   string `json:"tenant"`
 	Register bool   `json:"register"`
 	Transfer bool   `json:"transfer"`
+	Scope    *scope `json:"-"`
 }
 type server struct {
 	mu     sync.Mutex
@@ -115,6 +122,24 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "/transfers":
 			allowed = g.Transfer && (e.Kind == "linked" || e.Kind == "transfer" || e.Kind == "reserve" || e.Kind == "post" || e.Kind == "partial" || e.Kind == "void")
 		}
+		if g.Scope != nil {
+			allowed = allowed && e.Ledger == g.Scope.Ledger
+			if e.Kind == "ledger" {
+				allowed = allowed && e.Asset == g.Scope.Asset
+			} else if allowed {
+				rows, err := j.load(ctx)
+				if err != nil && (len(rows) == 0 || rows[len(rows)-1].entry != e) {
+					fail(w, err)
+					return
+				}
+				allowed = false
+				for _, row := range rows {
+					if row.Kind == "ledger" && row.Ledger == e.Ledger && row.Asset == g.Scope.Asset {
+						allowed = true
+					}
+				}
+			}
+		}
 		if !allowed {
 			respond(w, 403, "denied")
 			return
@@ -170,6 +195,9 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var selected definition
 	for _, v := range rows {
 		if v.Kind == "ledger" {
+			if g.Scope != nil && (v.Ledger != g.Scope.Ledger || v.Asset != g.Scope.Asset) {
+				continue
+			}
 			l := definition{v.Ledger, v.Asset, 7}
 			ledgers = append(ledgers, l)
 			if r.URL.Path == "/statements" && r.URL.Query().Get("ledger") == strconv.FormatUint(uint64(l.ID), 10) {
@@ -218,21 +246,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	var grants []struct {
-		Token string `json:"token"`
-		grant
-	}
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&grants) != nil || decoder.Decode(new(any)) != io.EOF || len(grants) == 0 {
-		return errors.New("invalid access")
-	}
-	for _, g := range grants {
-		h := sha256.Sum256([]byte(g.Token))
-		if _, ok := s.grants[h]; ok || len(g.Token) < 32 || !name.MatchString(g.Token) || !name.MatchString(g.Tenant) {
-			return errors.New("invalid grant")
-		}
-		s.grants[h] = g.grant
+	if err = s.loadGrants(data); err != nil {
+		return err
 	}
 	db, err := tb.NewClient(tb.ToUint128(7001), "127.0.0.1:"+strconv.Itoa(int(port)))
 	if err != nil {
@@ -251,4 +266,34 @@ func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func (s *server) loadGrants(data []byte) error {
+	var grants []struct {
+		ScopeJSON json.RawMessage `json:"scope"`
+		Token     string          `json:"token"`
+		grant
+	}
+	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&grants) != nil || decoder.Decode(new(any)) != io.EOF || len(grants) == 0 {
+		return errors.New("invalid access")
+	}
+	for _, g := range grants {
+		h := sha256.Sum256([]byte(g.Token))
+		if len(g.ScopeJSON) != 0 {
+			var p scope
+			d := json.NewDecoder(strings.NewReader(string(g.ScopeJSON)))
+			d.DisallowUnknownFields()
+			if d.Decode(&p) != nil || p.Ledger < 65536 || !unit.MatchString(p.Asset) || p.Scale != 7 {
+				return errors.New("invalid ledger scope")
+			}
+			g.Scope = &p
+		}
+		if _, ok := s.grants[h]; ok || len(g.Token) < 32 || !name.MatchString(g.Token) || !name.MatchString(g.Tenant) {
+			return errors.New("invalid grant")
+		}
+		s.grants[h] = g.grant
+	}
+	return nil
 }
