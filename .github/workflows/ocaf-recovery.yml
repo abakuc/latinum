@@ -1,0 +1,12 @@
+name: Latinum synthetic recovery
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  recovery:
+    uses: abakuc/ocaf/.github/workflows/latinum-recovery.yml@249986fae7cd98e63cdabcc61863a499eb1aecf2
