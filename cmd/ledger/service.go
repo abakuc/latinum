@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log"
 	"math/big"
 	"net/http"
 	"strconv"
@@ -43,9 +44,12 @@ func (s *service) customer(ctx context.Context, tenant string) (*customer, error
 	}
 	c := s.customers[tenant]
 	if c == nil {
+		sealer := &batch.Sealer{Tenant: tenant, Store: s.store, Engine: s.engine, Stopped: func(error) {
+			log.Print("the books of one customer differ from the engine, and its payments are stopped")
+		}}
 		c = &customer{
 			View:   batch.View{Tenant: tenant, Store: s.store, Engine: s.engine},
-			queue:  batch.NewQueue(&batch.Writer{Tenant: tenant, Store: s.store, Engine: s.engine, Hourly: s.hourly}),
+			queue:  batch.NewQueue(&batch.Writer{Tenant: tenant, Store: s.store, Engine: s.engine, Hourly: s.hourly}, sealer),
 			assets: map[uint32]string{},
 		}
 		s.customers[tenant] = c

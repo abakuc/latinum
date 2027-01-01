@@ -15,6 +15,10 @@ import (
 // ErrMismatch means that the journal and the engine disagree.
 var ErrMismatch = errors.New("mismatch")
 
+// errDamaged means that the store answered, and a finished batch is missing or
+// not as it was written. Asking again will not help.
+var errDamaged = errors.New("damaged record")
+
 // History is the part of the engine that a comparison reads.
 type History interface {
 	QueryAccounts(tb.QueryFilter) ([]tb.Account, error)
@@ -107,45 +111,67 @@ type finished struct {
 // walk reads finished batches from one to another in order, and checks that
 // each names the one before. It stops when the function returns false.
 func (v View) walk(ctx context.Context, from, to uint64, each func(finished) (bool, error)) error {
+	err := v.follow(ctx, from, to, each)
+	if err == errDamaged {
+		return ErrUnknown
+	}
+	return err
+}
+
+// one reads a finished batch.
+func (v View) one(ctx context.Context, n uint64) (finished, error) {
 	w := v.writer()
+	text, err := v.Store.Get(ctx, w.batchKey(n))
+	if err != nil {
+		return finished{}, ErrUnknown
+	}
+	result, err := v.Store.Get(ctx, w.resultKey(n))
+	if err != nil {
+		return finished{}, ErrUnknown
+	}
+	r, ok := readRecord(text, v.Tenant, n)
+	if !ok {
+		return finished{}, errDamaged
+	}
+	o, ok := readOutcome(result, r)
+	if !ok {
+		return finished{}, errDamaged
+	}
+	return finished{r, o}, nil
+}
+
+func (v View) follow(ctx context.Context, from, to uint64, each func(finished) (bool, error)) error {
 	previous := ""
 	if from > 1 {
-		r, err := w.read(ctx, from-1)
+		b, err := v.one(ctx, from-1)
 		if err != nil {
 			return err
 		}
-		previous = digest(r.text())
+		previous = b.out.Batch
 	}
 	for from <= to {
 		group := make([]finished, min(readsAtOnce, to-from+1))
 		done := make(chan error, len(group))
 		for i := range group {
 			go func() {
-				r, err := w.read(ctx, from+uint64(i))
-				if err == nil {
-					var text string
-					text, err = v.Store.Get(ctx, w.resultKey(r.Number))
-					o, ok := readOutcome(text, r)
-					if err != nil || !ok {
-						err = ErrUnknown
-					}
-					group[i] = finished{r, o}
-				}
+				var err error
+				group[i], err = v.one(ctx, from+uint64(i))
 				done <- err
 			}()
 		}
+		// A lost answer says more about the store than a damaged record does.
 		var failed error
 		for range group {
-			if err := <-done; err != nil {
+			if err := <-done; err != nil && failed != ErrUnknown {
 				failed = err
 			}
 		}
 		if failed != nil {
-			return ErrUnknown
+			return failed
 		}
 		for _, b := range group {
 			if b.Previous != previous {
-				return ErrUnknown
+				return errDamaged
 			}
 			previous = b.out.Batch
 			if more, err := each(b); err != nil || !more {
@@ -186,82 +212,162 @@ func (s *sums) minus() bool {
 	return new(big.Int).Add(spent, held).Cmp(own) > 0
 }
 
-// Reconcile rebuilds one ledger from the first batch to the given one, and
-// compares every transfer and every account with the engine at that time. It
-// keeps only accounts and open holds in memory.
-func (v View) Reconcile(ctx context.Context, ledger uint32, to uint64) ([]Totals, error) {
-	accounts := []*sums{}
-	byID := map[tb.Uint128]*sums{}
-	holds := map[tb.Uint128]tb.Transfer{}
-	engine := cursor{engine: v.Engine, ledger: ledger}
-	last := uint64(0) // the newest time in the journal, on any ledger
-	err := v.walk(ctx, 1, to, func(b finished) (bool, error) {
-		if newest := b.out.newest(); newest != 0 {
-			if oldest(b.out.Results) <= last {
-				return false, ErrMismatch
-			}
-			last = newest
+// books follow a journal batch by batch and compare every transfer with the
+// engine on the way. They keep only accounts and open holds in memory.
+type books struct {
+	tenant   string
+	engine   History
+	only     uint32 // one ledger, or 0 for all of them
+	ledgers  []uint32
+	accounts []*sums
+	byID     map[tb.Uint128]*sums
+	holds    map[tb.Uint128]hold
+	cursors  map[uint32]*cursor
+	start    uint64 // transfers up to this time were compared before
+	last     uint64 // the newest time in the journal, on any ledger
+	moved    map[tb.Uint128]*sums
+	// Counts over all ledgers.
+	instructions, refusals, transfers uint64
+}
+
+type hold struct {
+	tb.Transfer
+	entry Instruction
+}
+
+func newBooks(tenant string, engine History, only uint32) *books {
+	return &books{tenant: tenant, engine: engine, only: only, byID: map[tb.Uint128]*sums{}, holds: map[tb.Uint128]hold{}, cursors: map[uint32]*cursor{}, moved: map[tb.Uint128]*sums{}}
+}
+
+func (k *books) cursor(ledger uint32) *cursor {
+	c := k.cursors[ledger]
+	if c == nil {
+		c = &cursor{engine: k.engine, ledger: ledger, from: k.start}
+		k.cursors[ledger] = c
+	}
+	return c
+}
+
+// open adds an account.
+func (k *books) open(a *sums) bool {
+	if k.byID[a.ID] != nil {
+		return false
+	}
+	k.accounts, k.byID[a.ID] = append(k.accounts, a), a
+	return true
+}
+
+// add compares the next batch and adds its movements to the totals.
+func (k *books) add(b finished) error {
+	if newest := b.out.newest(); newest != 0 {
+		if oldest(b.out.Results) <= k.last {
+			return ErrMismatch
 		}
-		for i, e := range b.Instructions {
-			if e.Ledger != ledger || e.Kind == "ledger" || len(b.out.Results[i].Codes) > 0 {
+		k.last = newest
+	}
+	for i, e := range b.Instructions {
+		k.instructions++
+		if len(b.out.Results[i].Codes) > 0 {
+			k.refusals++
+			continue
+		}
+		if k.only != 0 && e.Ledger != k.only {
+			continue
+		}
+		stamps := b.out.Results[i].Stamps
+		switch e.Kind {
+		case "ledger":
+			k.ledgers = append(k.ledgers, e.Ledger)
+			continue
+		case "account":
+			a := &sums{Account: e.account(k.tenant, b.Number), entry: e}
+			a.Timestamp = stamps[0]
+			if !k.open(a) {
+				return ErrMismatch
+			}
+			continue
+		}
+		held, known := k.holds[transferID(k.tenant, e.Pending, 0)]
+		if e.resolution() && !known {
+			return ErrMismatch
+		}
+		for leg, want := range e.transfers(k.tenant, b.Number, held.Transfer) {
+			want.Timestamp = stamps[leg]
+			got, err := k.cursor(e.Ledger).next()
+			if err != nil {
+				return err
+			}
+			if got != want {
+				return ErrMismatch
+			}
+			debit, credit := k.byID[want.DebitAccountID], k.byID[want.CreditAccountID]
+			if debit == nil || credit == nil {
+				return ErrMismatch
+			}
+			k.transfers++
+			k.moved[debit.ID], k.moved[credit.ID] = debit, credit
+			n := want.Amount.BigInt()
+			if e.Kind == "reserve" {
+				debit.dr.Add(&debit.dr, n)
+				credit.cr.Add(&credit.cr, n)
+				k.holds[want.ID] = hold{want, e}
 				continue
 			}
-			stamps := b.out.Results[i].Stamps
-			if e.Kind == "account" {
-				a := &sums{Account: e.account(v.Tenant, b.Number), entry: e}
-				a.Timestamp = stamps[0]
-				if byID[a.ID] != nil {
-					return false, ErrMismatch
-				}
-				accounts, byID[a.ID] = append(accounts, a), a
-				continue
+			if e.resolution() {
+				// A reduced capture releases the whole hold.
+				whole := held.Amount.BigInt()
+				debit.dr.Sub(&debit.dr, whole)
+				credit.cr.Sub(&credit.cr, whole)
+				delete(k.holds, held.ID)
 			}
-			hold, held := holds[transferID(v.Tenant, e.Pending, 0)]
-			if e.resolution() && !held {
-				return false, ErrMismatch
-			}
-			for k, want := range e.transfers(v.Tenant, b.Number, hold) {
-				want.Timestamp = stamps[k]
-				got, err := engine.next()
-				if err != nil {
-					return false, err
-				}
-				if got != want {
-					return false, ErrMismatch
-				}
-				debit, credit := byID[want.DebitAccountID], byID[want.CreditAccountID]
-				if debit == nil || credit == nil {
-					return false, ErrMismatch
-				}
-				n := want.Amount.BigInt()
-				if e.Kind == "reserve" {
-					debit.dr.Add(&debit.dr, n)
-					credit.cr.Add(&credit.cr, n)
-					holds[want.ID] = want
-					continue
-				}
-				if e.resolution() {
-					// A reduced capture releases the whole hold.
-					whole := hold.Amount.BigInt()
-					debit.dr.Sub(&debit.dr, whole)
-					credit.cr.Sub(&credit.cr, whole)
-					delete(holds, hold.ID)
-				}
-				if e.Kind != "void" {
-					debit.dp.Add(&debit.dp, n)
-					credit.cp.Add(&credit.cp, n)
-				}
+			if e.Kind != "void" {
+				debit.dp.Add(&debit.dp, n)
+				credit.cp.Add(&credit.cp, n)
 			}
 		}
-		return true, nil
+	}
+	return nil
+}
+
+// same compares everything about an account but its totals, which move on.
+func (s *sums) same(got tb.Account) bool {
+	want := s.Account
+	want.DebitsPosted, want.CreditsPosted = got.DebitsPosted, got.CreditsPosted
+	want.DebitsPending, want.CreditsPending = got.DebitsPending, got.CreditsPending
+	return got == want
+}
+
+// compare asks the engine for the account's own totals at that time.
+func (s *sums) compare(engine History, at uint64) error {
+	then, err := engine.GetAccountBalances(tb.AccountFilter{
+		AccountID: s.ID, TimestampMax: at, Limit: 1,
+		Flags: tb.AccountFilterFlags{Debits: true, Credits: true, Reversed: true}.ToUint32(),
 	})
+	if err != nil || len(then) > 1 {
+		return ErrUnknown
+	}
+	var b tb.AccountBalance
+	if len(then) == 1 {
+		b = then[0]
+	}
+	if !s.equal(b.DebitsPosted, b.CreditsPosted, b.DebitsPending, b.CreditsPending) || s.minus() {
+		return ErrMismatch
+	}
+	return nil
+}
+
+// Reconcile rebuilds one ledger from the first batch to the given one, and
+// compares every transfer and every account with the engine at that time.
+func (v View) Reconcile(ctx context.Context, ledger uint32, to uint64) ([]Totals, error) {
+	k := newBooks(v.Tenant, v.Engine, ledger)
+	err := v.walk(ctx, 1, to, func(b finished) (bool, error) { return true, k.add(b) })
 	if err != nil {
 		return nil, err
 	}
-	if err := v.later(ctx, ledger, to, last, engine.from); err != nil {
+	if err := v.later(ctx, ledger, to, k.last, k.cursor(ledger).from); err != nil {
 		return nil, err
 	}
-	return v.balances(ledger, last, accounts)
+	return v.balances(ledger, k.last, k.accounts)
 }
 
 // cursor reads a ledger's transfers in the engine's order, a page at a time.
@@ -274,6 +380,15 @@ type cursor struct {
 }
 
 func (c *cursor) next() (tb.Transfer, error) {
+	t, err := c.peek()
+	if err == nil && t.Timestamp != 0 {
+		c.rows, c.from = c.rows[1:], t.Timestamp
+	}
+	return t, err
+}
+
+// peek returns the next transfer without going past it.
+func (c *cursor) peek() (tb.Transfer, error) {
 	if len(c.rows) == 0 {
 		rows, err := c.engine.QueryTransfers(tb.QueryFilter{Ledger: c.ledger, TimestampMin: c.from + 1, Limit: page})
 		if err != nil {
@@ -288,7 +403,6 @@ func (c *cursor) next() (tb.Transfer, error) {
 	if t.Timestamp <= c.from {
 		return tb.Transfer{}, ErrUnknown
 	}
-	c.rows, c.from = c.rows[1:], t.Timestamp
 	return t, nil
 }
 
@@ -339,27 +453,12 @@ func (v View) balances(ledger uint32, last uint64, accounts []*sums) ([]Totals, 
 			}
 			a := accounts[at]
 			at++
-			want := a.Account
-			want.DebitsPosted, want.CreditsPosted = got.DebitsPosted, got.CreditsPosted
-			want.DebitsPending, want.CreditsPending = got.DebitsPending, got.CreditsPending
-			if got != want {
+			if !a.same(got) {
 				return nil, ErrMismatch
 			}
 			from = got.Timestamp
-			// The account itself may have moved on, so ask for the totals at that time.
-			then, err := v.Engine.GetAccountBalances(tb.AccountFilter{
-				AccountID: got.ID, TimestampMax: last, Limit: 1,
-				Flags: tb.AccountFilterFlags{Debits: true, Credits: true, Reversed: true}.ToUint32(),
-			})
-			if err != nil || len(then) > 1 {
-				return nil, ErrUnknown
-			}
-			var b tb.AccountBalance
-			if len(then) == 1 {
-				b = then[0]
-			}
-			if !a.equal(b.DebitsPosted, b.CreditsPosted, b.DebitsPending, b.CreditsPending) || a.minus() {
-				return nil, ErrMismatch
+			if err := a.compare(v.Engine, last); err != nil {
+				return nil, err
 			}
 			out = append(out, Totals{a.entry.Account, a.entry.Normal, a.dp.String(), a.cp.String(), a.dr.String(), a.cr.String()})
 		}

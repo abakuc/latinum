@@ -233,6 +233,7 @@ func suite(t *testing.T, db both, shelves func() Store) {
 			t.Fatal(lines, err)
 		}
 	})
+	t.Run("sealed", func(t *testing.T) { sealed(t, db, shelves) })
 	t.Run("largest", func(t *testing.T) {
 		book++
 		w := opening(t, "largest", shelves(), db)
@@ -626,7 +627,7 @@ func TestInvalidBatches(t *testing.T) {
 
 func TestQueue(t *testing.T) {
 	st, db := doubles.NewStore(), doubles.NewEngine()
-	q := NewQueue(&Writer{Tenant: "t", Store: st, Engine: db})
+	q := NewQueue(&Writer{Tenant: "t", Store: st, Engine: db}, nil)
 	for _, i := range []Instruction{ask("ledger", "L"), ask("account", "A1", "issuer", "debit"), ask("account", "A2", "alice", "credit")} {
 		if a := q.One(ctx, i, nil); a.Outcome != Done {
 			t.Fatal(a)

@@ -88,7 +88,7 @@ func TestReadWhilePaying(t *testing.T) {
 	st, db := doubles.NewStore(), doubles.NewEngine()
 	w := opening(t, "t", st, db)
 	v := View{"t", st, db}
-	q := NewQueue(w)
+	q := NewQueue(w, nil)
 	defer q.Close()
 	stop := make(chan struct{})
 	var payers sync.WaitGroup
