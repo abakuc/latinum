@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/big"
 	"math/rand/v2"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -14,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/abakuc/latinum/internal/batch"
+	"github.com/abakuc/latinum/internal/batch/doubles"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
 
@@ -204,12 +207,20 @@ type bench struct {
 	tenant string
 	ledger uint32
 	serial int
+	next   http.Handler // the shipped host, or nil for the reference
 }
 
-func (b *bench) host(db engine, st store) *server {
-	return &server{db: st, engine: db, grants: map[[32]byte]grant{sha256.Sum256([]byte("all")): {b.tenant, true, true, nil}}}
+func (b *bench) handler() http.Handler {
+	if b.next != nil {
+		return b.next
+	}
+	return b.host(b.db, b.store)
 }
-func (b *bench) raw(s *server, e entry) string {
+
+func (b *bench) host(db engine, st store) *entryHost {
+	return &entryHost{db: st, engine: db, server: server{grants: map[[32]byte]grant{sha256.Sum256([]byte("all")): {b.tenant, true, true, nil}}}}
+}
+func (b *bench) raw(s http.Handler, e entry) string {
 	b.t.Helper()
 	path := map[string]string{"ledger": "/ledgers", "account": "/accounts"}[e.Kind]
 	if path == "" {
@@ -227,7 +238,7 @@ func (b *bench) raw(s *server, e entry) string {
 }
 func (b *bench) want(e entry, answer string) {
 	b.t.Helper()
-	if got := b.raw(b.host(b.db, b.store), e); got != answer {
+	if got := b.raw(b.handler(), e); got != answer {
 		b.t.Fatalf("%s: %s, want %s", e.text(), got, answer)
 	}
 }
@@ -239,7 +250,7 @@ func (b *bench) resolve(kind string, hold entry, amount string) entry {
 	b.serial++
 	return entry{Kind: kind, Ledger: b.ledger, Request: fmt.Sprintf("n%d", b.serial), Pending: hold.Request, Amount: amount}
 }
-func (b *bench) get(s *server, path string, code int, out any) string {
+func (b *bench) get(s http.Handler, path string, code int, out any) string {
 	b.t.Helper()
 	body := call(b.t, s, "all", path, "", code)
 	if out != nil && json.Unmarshal([]byte(body), out) != nil {
@@ -250,7 +261,7 @@ func (b *bench) get(s *server, path string, code int, out any) string {
 func (b *bench) reconciled() []totals {
 	b.t.Helper()
 	var got struct{ Accounts []totals }
-	b.get(b.host(b.db, b.store), fmt.Sprintf("/reconciliation?ledger=%d", b.ledger), 200, &got)
+	b.get(b.handler(), fmt.Sprintf("/reconciliation?ledger=%d", b.ledger), 200, &got)
 	return got.Accounts
 }
 
@@ -258,7 +269,11 @@ func (b *bench) reconciled() []totals {
 func (b *bench) rule(normal map[string]string) {
 	b.t.Helper()
 	for name, side := range normal {
-		rows, err := b.db.LookupAccounts([]tb.Uint128{engineID(b.tenant, b.ledger, "account", name)})
+		id := engineID(b.tenant, b.ledger, "account", name)
+		if b.next != nil {
+			id = batch.AccountID(b.tenant, b.ledger, name)
+		}
+		rows, err := b.db.LookupAccounts([]tb.Uint128{id})
 		if err != nil || len(rows) != 1 {
 			b.t.Fatal(name, err)
 		}
@@ -599,6 +614,23 @@ func mixture(b *bench, steps int) {
 	b.t.Logf("%d steps: %d accepted, %d refused, every answer predicted", steps, counts["ok"], counts["refused"])
 }
 
+// The shipped host gives every answer that the mixture predicts.
+func batchesNeverMinus(t *testing.T, st batch.Store, db engineAndHistory, ledger uint32, steps int) {
+	s := batchHost(t, st, db)
+	s.grants = map[[32]byte]grant{sha256.Sum256([]byte("all")): {"zeta", true, true, nil}}
+	b := &bench{t: t, db: db, tenant: "zeta", ledger: ledger, next: s}
+	b.open()
+	b.want(b.move("transfer", "alice", "bob", "1"), "refused")
+	b.want(b.move("transfer", "issuer", "alice", "100"), "ok")
+	mixture(b, steps)
+}
+
+func TestBatchesNeverMinus(t *testing.T) {
+	for steps := 60; steps < 72; steps++ {
+		batchesNeverMinus(t, doubles.NewStore(), doubles.NewEngine(), 80011, steps)
+	}
+}
+
 func TestNeverMinus(t *testing.T) {
 	for steps := 60; steps < 72; steps++ {
 		db := &strict{failed: map[tb.Uint128]bool{}}
@@ -770,4 +802,24 @@ func TestRefusalLimit(t *testing.T) {
 			t.Fatal(text)
 		}
 	}
+}
+
+// twoBooks answers queries for one ledger at a time.
+type twoBooks struct{ fake }
+
+func (f *twoBooks) QueryAccounts(q tb.QueryFilter) (out []tb.Account, err error) {
+	for _, a := range f.accounts {
+		if a.Ledger == q.Ledger {
+			out = append(out, a)
+		}
+	}
+	return
+}
+func (f *twoBooks) QueryTransfers(q tb.QueryFilter) (out []tb.Transfer, err error) {
+	for _, a := range f.transfers {
+		if a.Ledger == q.Ledger {
+			out = append(out, a)
+		}
+	}
+	return
 }

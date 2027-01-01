@@ -10,7 +10,7 @@ trap 'rm -rf "$baseline" "$LATINUM_TEST_HOME"; rm -f "$log"' EXIT
 git archive "$previous" go.mod go.sum cmd/ledger | tar -x -C "$baseline"
 (cd "$baseline" && go build -trimpath -o previous ./cmd/ledger)
 sha256sum "$baseline/previous"
-bash local/run.sh "$PROFILE" --consumer "$LATINUM_TEST_HOME" 2 >"$log" 2>&1 &
+bash local/run.sh "$PROFILE" --consumer "$LATINUM_TEST_HOME" 3 >"$log" 2>&1 &
 pid=$!
 cleanup() {
   status=$?

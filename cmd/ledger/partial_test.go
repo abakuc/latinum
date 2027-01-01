@@ -10,7 +10,7 @@ import (
 const hold70 = `{"kind":"reserve","ledger":80001,"requestId":"H","debit":"a","credit":"b","amount":"70"}`
 const take41 = `{"kind":"partial","ledger":80001,"requestId":"P41","pendingId":"H","amount":"41"}`
 
-func limits(t *testing.T, s *server) {
+func limits(t *testing.T, s *entryHost) {
 	t.Helper()
 	for _, amt := range []string{"0", "01", "0.1", "70", "71", "340282366920938463463374607431768211456"} {
 		call(t, s, "operator", "/transfers", strings.Replace(take41, `"41"`, `"`+amt+`"`, 1), 409)
@@ -18,7 +18,7 @@ func limits(t *testing.T, s *server) {
 	call(t, s, "viewer", "/transfers", take41, 403)
 	call(t, s, "operator", "/transfers", strings.Replace(take41, "80001", "80002", 1), 409)
 }
-func resolved(t *testing.T, s *server) {
+func resolved(t *testing.T, s *entryHost) {
 	t.Helper()
 	call(t, s, "operator", "/transfers", take41, 200)
 	call(t, s, "operator", "/transfers", strings.Replace(take41, `"41"`, `"42"`, 1), 409)
@@ -60,7 +60,7 @@ func (i interrupted) call(ctx context.Context, path string, args ...string) (str
 	}
 	return i.profile.call(ctx, path, args...)
 }
-func comparePartial(t *testing.T, s *server, db tb.Client, verify func(string, string)) {
+func comparePartial(t *testing.T, s *entryHost, db tb.Client, verify func(string, string)) {
 	t.Helper()
 	call(t, s, "operator", "/transfers", hold70, 200)
 	limits(t, s)

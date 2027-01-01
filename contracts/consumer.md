@@ -2,7 +2,7 @@
 
 This target interface governs an independently installable headless service.
 The existing [headless comparison](../cmd/ledger/README.md) uses a private
-Unix socket with a 1024-slot tenant journal. The [browser preview](../local/preview.md)
+Unix socket with a batch journal for each tenant. The [browser preview](../local/preview.md)
 uses cookies and a separate ledger. Neither is a network deployment of this
 contract. Never expose either fixture as an external API.
 
@@ -73,4 +73,6 @@ subsequent pages of at most 64 instructions. Stop when next equals end.
 A statement page is a journal view. Check the reconciliation result too.
 A refused instruction has no effect and is not in a statement. GET /refusals
 lists it with the engine's codes and pages in the same way. Call Requires with
-never-minus before relying on the ledger to refuse an overspend.
+never-minus before relying on the ledger to refuse an overspend. A host with
+settled-at accepts settledAt on whatever moves money. One with
+statement-positions also pages by position and shows both times.

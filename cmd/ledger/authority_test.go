@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/abakuc/katra"
 	"github.com/abakuc/latinum/internal/batch/doubles"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -29,19 +30,20 @@ func TestCurrentAuthority(t *testing.T) {
 	defer engine.Close(t.Context())
 	t.Run("entries", func(t *testing.T) {
 		f := &fake{}
-		currentAuthority(t, engine, host(&memory{data: map[string]string{}}, f), func() int { return len(f.transfers) })
+		s := host(&memory{data: map[string]string{}}, f)
+		currentAuthority(t, engine, s, func(a *authority) { s.access = a }, func() int { return len(f.transfers) })
 	})
 	t.Run("batches", func(t *testing.T) {
 		f := doubles.NewEngine()
 		s := batchHost(t, doubles.NewStore(), f)
 		s.batches.hourly = true
-		currentAuthority(t, engine, s, func() int { return len(f.Transfers) })
+		currentAuthority(t, engine, s, func(a *authority) { s.access = a }, func() int { return len(f.Transfers) })
 	})
 }
 
-func currentAuthority(t *testing.T, engine *katra.Engine, s *server, effects func() int) {
+func currentAuthority(t *testing.T, engine *katra.Engine, s http.Handler, access func(*authority), effects func() int) {
 	a := &authority{dir: t.TempDir(), engine: engine}
-	s.access = a
+	access(a)
 	token := strings.Repeat("a", 32)
 	now := uint64(time.Now().UnixMilli())
 	maker := session{"alice", issuer, "latinum", "alpha", "operations", "session", 1, now - 1000, now + 60000, true}

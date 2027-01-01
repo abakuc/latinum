@@ -1,5 +1,9 @@
 # Disposable consumer comparison
 
+The journal is now the one in [the scale design](../scale/README.md). It replaces
+the slots and the limit in the next paragraph, which describe the earlier host.
+The rest applies, with a queue for each tenant in place of one writer lock.
+
 The single writer owns a dedicated synthetic cluster and immutable provider
 journal. A tenant can claim 1024 instructions, including registrations.
 Slot N requires a confirmed prefix of length N. A retry keeps every term.

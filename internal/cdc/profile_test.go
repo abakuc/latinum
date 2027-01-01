@@ -146,7 +146,14 @@ func run(t *testing.T, s *Stream, settled func() bool) {
 
 func depth(t *testing.T, s *Stream, name string) int {
 	t.Helper()
-	q, err := s.ch.QueueDeclarePassive(name, true, false, false, false, nil)
+	// The consumer asks about the same queues while it runs. Replies on one
+	// channel are matched by order, so this needs a channel of its own.
+	ch, err := s.conn.Channel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ch.Close()
+	q, err := ch.QueueDeclarePassive(name, true, false, false, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

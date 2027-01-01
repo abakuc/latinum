@@ -4,104 +4,28 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
-	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/abakuc/katra"
+	"github.com/abakuc/latinum/internal/batch"
 	amqp "github.com/rabbitmq/amqp091-go"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
 
-// Only positive, immutable provider reads can be reused under the writer lock.
-// Missing records, errors and incomplete admissions always go to the provider.
-type prefixStore struct {
-	store
-	mu    sync.Mutex
-	cache map[string]string
-}
+var client = &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-func (s *prefixStore) clear() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.cache = map[string]string{}
-}
-func (s *prefixStore) remembered(k string) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.cache[k]
-}
-func (s *prefixStore) call(ctx context.Context, path string, args ...string) (string, error) {
-	if path == "lookup" {
-		if v := s.remembered(args[0]); v != "" {
-			return v, nil
-		}
-	}
-	v, err := s.store.call(ctx, path, args...)
-	if err == nil && path == "lookup" && v != "" {
-		s.mu.Lock()
-		s.cache[args[0]] = v
-		s.mu.Unlock()
-	}
-	return v, err
-}
-
-// refusedEntry adds the engine's codes to an instruction without effect.
-type refusedEntry struct {
-	entry
-	Codes []string `json:"codes"`
-}
-
-// statement lists instructions with an effect at /statements and definite
-// refusals at /refusals. Both only ever grow at the end.
-func statement(w http.ResponseWriter, r *http.Request, rows []record, id uint32) {
-	if r.URL.ForceQuery || r.URL.RawPath != "" {
-		respond(w, 400, "invalid")
-		return
-	}
-	q := r.URL.Query()
-	start, e1 := strconv.Atoi(q.Get("offset"))
-	end, e2 := strconv.Atoi(q.Get("end"))
-	all := []any{}
-	for _, row := range rows {
-		if row.Ledger != id || (row.codes != "") != (r.URL.Path == "/refusals") {
-			continue
-		}
-		if row.codes != "" {
-			all = append(all, refusedEntry{row.entry, strings.Split(row.codes, ",")})
-		} else {
-			all = append(all, row.entry)
-		}
-	}
-	if e1 != nil || e2 != nil || start < 0 || start > end || end > len(all) || r.URL.RawQuery != fmt.Sprintf("ledger=%d&offset=%d&end=%d", id, start, end) {
-		respond(w, 400, "invalid")
-		return
-	}
-	if end == 0 {
-		end = len(all)
-	}
-	next := min(start+64, end)
-	respond(w, 200, map[string]any{"next": next, "end": end, "entries": all[start:next]})
-}
 func (s *server) ready(ctx context.Context, w http.ResponseWriter, g grant) {
-	capabilities := []string{"register", "transfer", "reserve", "post", "partial", "void", "reconcile", "linked", "statements", "never-minus"}
-	if s.batches != nil {
-		capabilities = append(capabilities, "batches", "settled-at", "statement-positions")
-	} else {
-		w.Header().Set("X-Latinum-Journal-Capacity", strconv.Itoa(capacity))
-	}
-	_, err := s.engine.QueryAccounts(tb.QueryFilter{Limit: 1})
+	capabilities := []string{"register", "transfer", "reserve", "post", "partial", "void", "reconcile", "linked", "statements", "never-minus", "batches", "settled-at", "statement-positions"}
+	_, err := s.batches.engine.QueryAccounts(tb.QueryFilter{Limit: 1})
 	if err != nil {
 		fail(w, unknown)
 		return
 	}
-	if _, err := (profile{}).call(ctx, "lookup", key("slot", g.Tenant, 0), ""); err != nil {
+	if _, err := s.batches.store.Get(ctx, batch.ReviewKey("ready")); err != nil {
 		fail(w, unknown)
 		return
 	}
@@ -155,10 +79,8 @@ func consumer(dir string) error {
 		return err
 	}
 	defer db.Close()
-	cache := &prefixStore{store: profile{}}
-	cache.clear()
 	a := &authority{dir: dir, profile: p, engine: auth}
-	s := &server{db: cache, engine: db, access: a, batches: batches(db, true)}
+	s := &server{access: a, batches: batches(db, true)}
 	listener, err := net.Listen("unix", filepath.Join(dir, "api.sock"))
 	if err != nil {
 		return err

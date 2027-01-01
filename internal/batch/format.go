@@ -209,6 +209,11 @@ func key(kind string, args ...any) string {
 	return fmt.Sprintf("b1-%s-%x", kind, hash(append([]any{kind}, args...)...))
 }
 
+// AccountID is the engine's ID of an account.
+func AccountID(tenant string, ledger uint32, name string) tb.Uint128 {
+	return accountID(tenant, ledger, name)
+}
+
 // ReviewKey is where a used approval is kept. It is used up for every customer.
 func ReviewKey(id string) string { return key("review", id) }
 
