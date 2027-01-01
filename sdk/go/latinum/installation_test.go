@@ -182,11 +182,15 @@ func TestInstallation(t *testing.T) {
 	if _, e := c.Reconcile(ctx, id); !errors.Is(e, l.ErrUnknown) {
 		t.Fatal("older host reconciled a newer journal", e)
 	}
-	// A second tenant has no journal yet, so the older host can write one. The
-	// current host refuses that tenant and still serves the first.
-	olderJournal(t, connect(1))
+	// It also stops for the second tenant, which the current host has opened. The
+	// third has no journal yet, so the older host can write one. The current host
+	// then refuses that tenant and still serves the first.
+	if e := connect(1).Submit(ctx, l.Instruction{Kind: "ledger", Asset: "GBP", Request: "L", Ledger: 90004}); !errors.Is(e, l.ErrUnknown) {
+		t.Fatal("older host wrote to an opened journal", e)
+	}
+	olderJournal(t, connect(2))
 	restart("newest", "previous", false)
-	if c, e := try(1); e == nil {
+	if c, e := try(2); e == nil {
 		c.Close()
 		t.Fatal("the current host accepted an older journal")
 	}
