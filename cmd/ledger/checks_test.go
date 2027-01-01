@@ -141,3 +141,56 @@ func TestChecksRunOnSchedule(t *testing.T) {
 	}
 	t.Fatal("no check ran")
 }
+
+// A restart lifts the stop, so the next host must look for the difference at once
+// and not only when the next check is due.
+func TestRestartFindsTheDifferenceAgain(t *testing.T) {
+	st, db := doubles.NewStore(), doubles.NewEngine()
+	s := batchHost(t, st, db)
+	start(t, s)
+	for i := range 60 {
+		pay(t, s, fmt.Sprint("p", i), 200)
+	}
+	tenant := s.grants[sha256.Sum256([]byte("viewer"))].Tenant
+	// Seal the payment that is changed below, so the sealer never reads it again. It is
+	// in the first segment, where a check has no seal to note yet.
+	sealer := &batch.Sealer{Tenant: tenant, Store: st, Engine: db, Batches: 40}
+	c, err := s.batches.customer(t.Context(), tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, err := c.Point(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.batches.close()
+	if err := sealer.Advance(t.Context(), to); err != nil {
+		t.Fatal(err)
+	}
+	// A finished check first, so the next one is not due for a day.
+	s = batchHost(t, st, db)
+	post(s, "admin", "/checks", "")
+	if got := state(t, s); got.Result != "matched" {
+		t.Fatal(got)
+	}
+	for k, v := range st.Data {
+		if strings.HasPrefix(k, "b1-batch-") && strings.Contains(v, `"p1"`) {
+			st.Data[k] = strings.Replace(v, `"amount":"1"`, `"amount":"2"`, 1)
+		}
+	}
+	post(s, "admin", "/checks", "")
+	if got := state(t, s); got.Result != "mismatch" {
+		t.Fatal(got)
+	}
+	s.batches.close()
+	s = batchHost(t, st, db)
+	s.batches.every = 24 * time.Hour
+	call(t, s, "viewer", "/ledgers", "", 200)
+	for range 2000 {
+		if code, _ := post(s, "operator", "/transfers", `{"kind":"transfer","ledger":80001,"requestId":"again","debit":"a","credit":"b","amount":"1"}`); code == 503 {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("payments went on after a restart")
+}

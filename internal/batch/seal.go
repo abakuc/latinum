@@ -397,6 +397,9 @@ func (s *Sealer) advance(ctx context.Context, to uint64) error {
 		if err := s.take(ctx, b); err != nil {
 			return false, err
 		}
+		if s.halted() { // A full check may have found a difference meanwhile.
+			return false, ErrMismatch
+		}
 		if s.counted >= instructions || b.Number-s.first+1 >= batches {
 			if err := s.close(ctx); err != nil {
 				return false, err
@@ -593,7 +596,13 @@ func (s *Sealer) compared(number uint64) {
 	s.signal()
 }
 
-// Stop ends the customer's payments on this host. Reads go on.
+func (s *Sealer) halted() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.stopped != nil
+}
+
+// Stop ends the customer's payments and sealing on this host. Reads go on.
 func (s *Sealer) Stop(err error) {
 	s.mu.Lock()
 	first := s.stopped == nil
@@ -641,7 +650,7 @@ func (s *Sealer) run(ctx context.Context) {
 	if pause == 0 {
 		pause = time.Second
 	}
-	for ctx.Err() == nil {
+	for ctx.Err() == nil && !s.halted() {
 		s.mu.Lock()
 		if s.change == nil {
 			s.signal()

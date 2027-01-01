@@ -88,7 +88,9 @@ still work, and nothing is repaired.
 - The host starts a full check when the last one finished more than 24 hours ago, or
   24 hours after it first served the tenant. It does this only for tenants it has
   served since it started.
-- A difference found by a full check stops the tenant's payments, as above.
+- A difference found by a full check stops the tenant's payments and sealing, as
+  above. The stop is not stored. After a restart the host continues an unfinished
+  check at once, and payments may go on until it reaches the difference again.
 
 The engine must accept requests of 1 MB. A development replica needs
 `--experimental --limit-request=1MiB`. The host refuses to start a tenant on one

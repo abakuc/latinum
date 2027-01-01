@@ -47,8 +47,8 @@ func (c *customer) check(ctx context.Context, fresh bool) bool {
 }
 
 // schedule starts a full check whenever the last finished one is older than
-// every. Without one, the time counts from now. An unfinished check continues
-// where it stopped.
+// every. Without one, the time counts from now. An unfinished check continues at
+// once where it stopped, because it may have found a difference before a restart.
 func (c *customer) schedule(ctx context.Context, every time.Duration) {
 	opened := time.Now()
 	for {
@@ -57,7 +57,7 @@ func (c *customer) schedule(ctx context.Context, every time.Duration) {
 			if err != nil {
 				at = opened
 			}
-			if time.Since(at) >= every {
+			if m.Number > 0 && !m.Done || time.Since(at) >= every {
 				c.check(ctx, false)
 			}
 		}

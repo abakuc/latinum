@@ -148,6 +148,13 @@ func (v View) Full(ctx context.Context, to uint64, fresh bool) (Mark, error) {
 		last = m
 		return nil
 	}
+	// An unfinished check is always noted, also before its first seal. So a host that
+	// starts again knows of a check that was interrupted or found a difference.
+	if fresh || last.Number == 0 || last.Done {
+		if err := mark(false); err != nil {
+			return Mark{}, err
+		}
+	}
 	for {
 		end, found, err := s.nextSeal(ctx, to)
 		if err != nil {

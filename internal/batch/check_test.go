@@ -235,3 +235,18 @@ func TestCheckDoesNotTrustItsNotes(t *testing.T) {
 		}
 	}
 }
+
+// Nothing is sealed after a full check stopped the customer.
+func TestStopEndsSealing(t *testing.T) {
+	st, db, w := ended(t)
+	s := small("t", st, db)
+	s.Stop(ErrMismatch)
+	s.wrote(w.number, 1)
+	s.run(ctx) // It returns only because the customer is stopped.
+	if err := s.Advance(ctx, w.number); err != ErrMismatch {
+		t.Fatal(err)
+	}
+	if n, err := search(s.has); err != nil || n != 0 {
+		t.Fatal("sealed after the stop", n, err)
+	}
+}
