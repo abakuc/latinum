@@ -214,6 +214,13 @@ A quick result says `matched since seal n` and when the last full check
 finished. It is never shown as a full one. A record that was changed or lost
 before the last seal is found by the full check, not by the quick one.
 
+A full check compares everything that a seal covers and must arrive at exactly the
+stored text of every seal and page, whose digest the engine has. It notes its place
+in the store after each seal, and trusts a note only if it names the digest of that
+seal. A difference stops the customer, as for sealing. After a restart an unfinished
+check continues at once, so an old difference is found again and not only at the next
+scheduled check.
+
 **Statements** continue from a position, a batch and a place in it, not from a
 count. Every instruction and refusal stays listed.
 

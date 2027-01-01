@@ -25,13 +25,32 @@ type service struct {
 		batch.History
 	}
 	hourly    bool
+	every     time.Duration // between full checks, or 0 for only on request
 	mu        sync.Mutex
 	customers map[string]*customer
+	ctx       context.Context
+	stop      context.CancelFunc
+}
+
+// life ends when the service closes.
+func (s *service) life() context.Context {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.begin()
+}
+
+func (s *service) begin() context.Context {
+	if s.ctx == nil {
+		s.ctx, s.stop = context.WithCancel(context.Background())
+	}
+	return s.ctx
 }
 
 type customer struct {
 	batch.View
 	queue   *batch.Queue
+	sealer  *batch.Sealer
+	checks  checks
 	mu      sync.Mutex
 	checked bool
 	assets  map[uint32]string
@@ -50,9 +69,14 @@ func (s *service) customer(ctx context.Context, tenant string) (*customer, error
 		c = &customer{
 			View:   batch.View{Tenant: tenant, Store: s.store, Engine: s.engine},
 			queue:  batch.NewQueue(&batch.Writer{Tenant: tenant, Store: s.store, Engine: s.engine, Hourly: s.hourly}, sealer),
+			sealer: sealer,
 			assets: map[uint32]string{},
 		}
 		s.customers[tenant] = c
+		if s.every > 0 {
+			life := s.begin()
+			c.checks.work.Go(func() { c.schedule(life, s.every) })
+		}
 	}
 	s.mu.Unlock()
 	c.mu.Lock()
@@ -72,8 +96,11 @@ func (s *service) customer(ctx context.Context, tenant string) (*customer, error
 func (s *service) close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.begin()
+	s.stop()
 	for _, c := range s.customers {
 		c.queue.Close()
+		c.checks.work.Wait()
 	}
 }
 
@@ -259,6 +286,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.ready(ctx, w, g)
 		return
 	}
+	if r.URL.Path == "/checks" && (r.Method == "POST" || r.Method == "GET") {
+		s.full(w, r, c, g)
+		return
+	}
 	if r.Method == "POST" {
 		s.submit(w, r, c, g, token)
 		return
@@ -303,7 +334,9 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/statements", "/refusals":
 		s.list(w, r, c, uint32(id))
 	case "/accounts", "/reconciliation":
-		if r.URL.RawQuery != "ledger="+strconv.FormatUint(id, 10) {
+		only := "ledger=" + strconv.FormatUint(id, 10)
+		quick := r.URL.Path == "/reconciliation" && r.URL.RawQuery == only+"&since=seal"
+		if r.URL.RawQuery != only && !quick {
 			respond(w, 404, "absent")
 			return
 		}
@@ -312,15 +345,31 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, unknown)
 			return
 		}
-		accounts, err := c.Reconcile(ctx, uint32(id), to)
+		answer := map[string]any{"status": "matched", "definition": definition{uint32(id), asset, 7}}
+		var accounts []batch.Totals
+		if quick {
+			var seal uint64
+			var m batch.Mark
+			if accounts, seal, err = c.Quick(ctx, uint32(id), to); err == nil {
+				m, err = c.Checked(ctx)
+			}
+			// It never reads as a full result.
+			answer["status"] = "matched since seal " + strconv.FormatUint(seal, 10)
+			answer["seal"], answer["lastFull"] = seal, finished(m)
+		} else {
+			accounts, err = c.Reconcile(ctx, uint32(id), to)
+		}
 		if err == batch.ErrMismatch {
 			err = mismatch
+		} else if err != nil {
+			err = unknown
 		}
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		respond(w, 200, map[string]any{"status": "matched", "definition": definition{uint32(id), asset, 7}, "accounts": accounts})
+		answer["accounts"] = accounts
+		respond(w, 200, answer)
 	default:
 		respond(w, 404, "absent")
 	}

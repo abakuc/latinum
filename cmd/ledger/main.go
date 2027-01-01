@@ -112,7 +112,7 @@ func run() error {
 }
 
 func batches(db tb.Client, hourly bool) *service {
-	return &service{store: batch.Remote{URL: "http://127.0.0.1:8888"}, engine: db, hourly: hourly}
+	return &service{store: batch.Remote{URL: "http://127.0.0.1:8888"}, engine: db, hourly: hourly, every: 24 * time.Hour}
 }
 func main() {
 	if err := run(); err != nil {

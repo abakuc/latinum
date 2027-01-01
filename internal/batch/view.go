@@ -21,6 +21,8 @@ var errDamaged = errors.New("damaged record")
 
 // History is the part of the engine that a comparison reads.
 type History interface {
+	LookupAccounts([]tb.Uint128) ([]tb.Account, error)
+	LookupTransfers([]tb.Uint128) ([]tb.Transfer, error)
 	QueryAccounts(tb.QueryFilter) ([]tb.Account, error)
 	QueryTransfers(tb.QueryFilter) ([]tb.Transfer, error)
 	GetAccountBalances(tb.AccountFilter) ([]tb.AccountBalance, error)
