@@ -1,0 +1,36 @@
+name: Abakuc read-only pilot
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional existing release tag for a signed observation
+        required: false
+        type: string
+      digest:
+        description: Matching sha256 image digest, required with a tag
+        required: false
+        type: string
+permissions: {}
+concurrency:
+  group: latinum-abakuc-read
+  cancel-in-progress: false
+jobs:
+  recovery:
+    if: github.repository == 'abakuc/latinum' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: abakuc/ocaf/.github/workflows/latinum-recovery.yml@7edcbf527aa56e8aa3aeb2c00db01586244eca66
+  observe:
+    if: github.repository == 'abakuc/latinum' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      id-token: write
+    steps:
+      - name: Read evidence without granting release authority
+        uses: abakuc/ocaf/integrations/abakuc@7edcbf527aa56e8aa3aeb2c00db01586244eca66
+        with:
+          binding: ${{ vars.ABAKUC_READ_BINDING }}
+          public-key: ${{ vars.ABAKUC_RELEASE_PUBLIC_X }}
+          tag: ${{ inputs.tag }}
+          image-digest: ${{ inputs.digest }}
