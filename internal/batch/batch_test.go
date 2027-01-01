@@ -234,6 +234,7 @@ func suite(t *testing.T, db both, shelves func() Store) {
 		}
 	})
 	t.Run("sealed", func(t *testing.T) { sealed(t, db, shelves) })
+	t.Run("checked", func(t *testing.T) { checked(t, db, shelves) })
 	t.Run("largest", func(t *testing.T) {
 		book++
 		w := opening(t, "largest", shelves(), db)

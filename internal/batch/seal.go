@@ -205,15 +205,23 @@ func (s *Sealer) witness(n uint64, digest string) error {
 // Open continues after the last seal that the engine knows. A seal that is only
 // in the store was interrupted, so its segment is checked again.
 func (s *Sealer) Open(ctx context.Context) error {
-	s.open = false
-	has := func(n uint64) (bool, error) {
-		rows, err := s.witnessed(n)
-		return len(rows) > 0, err
-	}
-	n, err := search(has)
+	n, err := search(s.has)
 	if err != nil {
+		s.open = false
 		return err
 	}
+	return s.openAt(ctx, n)
+}
+
+// has tells whether the engine knows a seal.
+func (s *Sealer) has(n uint64) (bool, error) {
+	rows, err := s.witnessed(n)
+	return len(rows) > 0, err
+}
+
+// openAt continues after the given seal, or from the first batch after 0.
+func (s *Sealer) openAt(ctx context.Context, n uint64) error {
+	s.open = false
 	s.sealed, s.previous, s.checked, s.batch, s.results, s.first, s.counted, s.known = 0, "", 0, "", "", 1, 0, 0
 	s.pages, s.books = map[string]bool{}, newBooks(s.Tenant, s.Engine, 0)
 	if n > 0 {
@@ -386,18 +394,9 @@ func (s *Sealer) advance(ctx context.Context, to uint64) error {
 	}
 	instructions, batches := s.limits()
 	return s.view().follow(ctx, s.checked+1, to, func(b finished) (bool, error) {
-		if b.Previous != s.batch {
-			return false, ErrMismatch
-		}
-		if err := s.books.add(b); err != nil {
+		if err := s.take(ctx, b); err != nil {
 			return false, err
 		}
-		if err := s.refused(ctx, b); err != nil {
-			return false, err
-		}
-		s.results = digest(s.results + b.out.text())
-		s.checked, s.batch = b.Number, b.out.Batch
-		s.counted += uint64(len(b.Instructions))
 		if s.counted >= instructions || b.Number-s.first+1 >= batches {
 			if err := s.close(ctx); err != nil {
 				return false, err
@@ -406,6 +405,28 @@ func (s *Sealer) advance(ctx context.Context, to uint64) error {
 		s.compared(b.Number)
 		return true, nil
 	})
+}
+
+// compare takes finished batches up to the given one and seals nothing.
+func (s *Sealer) compare(ctx context.Context, to uint64) error {
+	return s.view().follow(ctx, s.checked+1, to, func(b finished) (bool, error) { return true, s.take(ctx, b) })
+}
+
+// take compares one batch and adds it to the open segment.
+func (s *Sealer) take(ctx context.Context, b finished) error {
+	if b.Previous != s.batch {
+		return ErrMismatch
+	}
+	if err := s.books.add(b); err != nil {
+		return err
+	}
+	if err := s.refused(ctx, b); err != nil {
+		return err
+	}
+	s.results = digest(s.results + b.out.text())
+	s.checked, s.batch = b.Number, b.out.Batch
+	s.counted += uint64(len(b.Instructions))
+	return nil
 }
 
 // refused compares each refusal with the record under its request ID. The engine
@@ -572,6 +593,20 @@ func (s *Sealer) compared(number uint64) {
 	s.signal()
 }
 
+// Stop ends the customer's payments on this host. Reads go on.
+func (s *Sealer) Stop(err error) {
+	s.mu.Lock()
+	first := s.stopped == nil
+	if first {
+		s.stopped = err
+	}
+	s.signal()
+	s.mu.Unlock()
+	if first && s.Stopped != nil {
+		s.Stopped(err)
+	}
+}
+
 // ready waits while too much is unchecked. It is false if the customer was
 // stopped or the queue is closing.
 func (s *Sealer) ready(ctx context.Context) bool {
@@ -622,13 +657,7 @@ func (s *Sealer) run(ctx context.Context) {
 		}
 		err := s.Advance(ctx, to)
 		if err == ErrMismatch {
-			s.mu.Lock()
-			s.stopped = err
-			s.signal()
-			s.mu.Unlock()
-			if s.Stopped != nil {
-				s.Stopped(err)
-			}
+			s.Stop(err)
 			return
 		}
 		select {

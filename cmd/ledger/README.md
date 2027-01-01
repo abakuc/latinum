@@ -66,8 +66,29 @@ In the background the host compares each finished batch with the engine again. A
 part of the journal: a stored document with every total and open hold, whose digest
 goes into the engine on the reserved ledger 1. If anything differs, the host logs
 it, seals nothing more and answers every later write of that tenant with 503. Reads
-still work, and nothing is repaired. A full reconciliation still starts at the first
-batch. Using the seals for a quick one comes next.
+still work, and nothing is repaired.
+
+### Quick and full checks
+
+| Request | Compares |
+| --- | --- |
+| GET /reconciliation?ledger=80001 | One ledger from the first batch. Its time grows with the journal. It does not look at seals |
+| GET /reconciliation?ledger=80001&since=seal | One ledger since the last seal, and every account with its sealed total plus what moved |
+| POST /checks | Every ledger from the first batch, every seal and the chain between them, in the background |
+
+- A quick answer says `matched since seal 12`, never only `matched`, and `lastFull`
+  says when a full check last finished. Damage before the seal is found by a full
+  check only.
+- GET /checks shows whether a check is running, its place and its result. POST needs
+  a credential that may register ledgers. Both need one that is not limited to one
+  ledger.
+- A full check notes its place after every seal, and the next one continues there.
+  `POST /checks?from=first` ignores the note. The note is not evidence: somebody who
+  can change the store can change it too.
+- The host starts a full check when the last one finished more than 24 hours ago, or
+  24 hours after it first served the tenant. It does this only for tenants it has
+  served since it started.
+- A difference found by a full check stops the tenant's payments, as above.
 
 The engine must accept requests of 1 MB. A development replica needs
 `--experimental --limit-request=1MiB`. The host refuses to start a tenant on one
