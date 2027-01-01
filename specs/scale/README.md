@@ -349,18 +349,24 @@ proof gate before the design is called proven.
 
 | Payments | Where | Shows |
 | --- | --- | --- |
-| 10,000 singly | All profiles, existing runners | Time for one payment on each store |
-| 1 million in batches | All profiles, existing runners | First and last payments take the same time, and seals work |
-| 10 million in batches | One profile, if the runner's disk allows | The same, at ten times the size |
-| 100 million | A machine with enough disk | The target itself |
+| 10,000 singly | Three replicas, each store in turn | Time for one payment over a real network |
+| 1 million in batches | Three replicas, one of them stopped during the run | First and last payments take the same time, seals work, and payments go on without one replica |
+| 1 million in batches | Six replicas, the primary stopped during the run | Payments go on after a new primary is elected |
+| 10 million in batches | Six larger replicas, one store | The same times at ten times the size, and the disk used |
+| 100 million | Six larger replicas, one store | The target itself. It needs its own approval |
+
+Each replica has its own disposable rented machine on a private network. One more
+machine holds the service, the store and the load. No runner of this public
+repository is attached to them. The checks on every pull request stay on GitHub's
+runners with one replica.
 
 **Pass:** the median and the 95th percentile of the last 1% are at most 1.2 times
 those of the first 1% after warming up, on the same machine, and both the quick and
 the full reconciliation match. Until the last row has run, say what size was
 reached and do not claim the target.
 
-These are local emulators and one engine replica. They do not show the speed,
-limits or cost of real cloud services, or the loss of one replica out of several.
+The stores are still local emulators, and every replica is in one region. The runs do
+not show the speed, limits or cost of real cloud services, or the loss of a site.
 
 ## Order of work
 
@@ -391,7 +397,9 @@ The rest of #142 is dropped, because no payment loads the journal any more.
    extra code for data that is only synthetic.
 6. **The run of 100 million needs more disk than the present runners are sure to
    have.** No paid machine is used without a separate decision. Parts 1 to 4 do
-   not depend on it.
+   not depend on it. *Decided on 1 January 2027:* rented machines for the runs up to
+   10 million, within a cost limit. The run of 100 million still needs its own
+   decision.
 
 New in revision 2:
 
