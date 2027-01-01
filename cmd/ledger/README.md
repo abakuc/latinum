@@ -59,6 +59,16 @@ The journal follows [the scale design](../../specs/scale/README.md).
   one, and becomes slower as the journal grows.
 - A second capture or cancellation is `refused`.
 
+### Seals
+
+In the background the host compares each finished batch with the engine again. After
+100,000 instructions or 10,000 batches it also compares the totals, and seals that
+part of the journal: a stored document with every total and open hold, whose digest
+goes into the engine on the reserved ledger 1. If anything differs, the host logs
+it, seals nothing more and answers every later write of that tenant with 503. Reads
+still work, and nothing is repaired. A full reconciliation still starts at the first
+batch. Using the seals for a quick one comes next.
+
 The engine must accept requests of 1 MB. A development replica needs
 `--experimental --limit-request=1MiB`. The host refuses to start a tenant on one
 that takes less.

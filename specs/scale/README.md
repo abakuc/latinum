@@ -163,7 +163,9 @@ first. It is then checked and sealed in the background while payments continue.
 Read all transfers on the customer's ledgers in the same period from the engine,
 and compare every field. Any extra, missing or different transfer is a mismatch.
 Then add the movements to the totals of the previous seal and compare each
-changed account with the engine's own total at that time.
+changed account with the engine's own total at that time. The engine keeps
+nothing about a refusal, so each one is compared with the record under its
+request ID instead.
 
 The engine keeps past totals only for accounts created with its
 [`history`](https://docs.tigerbeetle.com/reference/account/#flagshistory) flag,
@@ -173,7 +175,9 @@ so every customer account gets it. It cannot be added later.
 
 - the first and last batch, the digest of the last and the engine's time;
 - the number of instructions, refusals and transfers;
-- the totals of every account, in pages of 1,000. A page that did not change is
+- a digest over every result in the segment, because a batch's own digest covers
+  only what was asked;
+- the totals of every account, in pages of 500. A page that did not change is
   referred to by its digest and not written again;
 - every open hold, in pages in the same way;
 - the digest of the previous seal.
@@ -183,9 +187,19 @@ reserved ledger that no customer can name. A later change to a sealed record,
 page or seal therefore fails. The event bridge recognises these transfers and
 does not publish them as payments.
 
-**A mismatch stops the customer.** It never seals and never repairs. If sealing
-falls three segments behind, new payments wait, so that unchecked history cannot
-grow without limit.
+**A mismatch stops the customer.** It never seals and never repairs. If three
+segments' worth of batches or instructions are unchecked, new payments wait, so
+that unchecked history cannot grow without limit.
+
+After a restart the host checks everything since the last seal again. Payments may
+go on meanwhile, so a customer that was stopped can pay until the check reaches the
+difference again. The stop itself is not stored, because a record that is never
+changed could not be lifted after an investigation.
+
+*Corrected while building it:* a page holds 500 entries, not 1,000, which with the
+longest names would not fit one record. The digest over the results and the
+comparison of refusals were added, because a changed reason for a refusal was not
+found without them.
 
 ## 6. Reconciliation
 

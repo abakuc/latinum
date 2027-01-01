@@ -199,6 +199,11 @@ func (w *Writer) end(ctx context.Context) (uint64, error) {
 		}
 		return v != "", nil
 	}
+	return search(has)
+}
+
+// search finds the last of a row of numbers without gaps that starts at 1.
+func search(has func(uint64) (bool, error)) (uint64, error) {
 	low, high := uint64(0), uint64(1)
 	for {
 		ok, err := has(high)

@@ -2,6 +2,7 @@ package batch
 
 import (
 	"context"
+	"sync"
 )
 
 type request struct {
@@ -20,11 +21,12 @@ type Queue struct {
 	done chan struct{}
 }
 
-// NewQueue takes over the writer. Only the queue may use it from now on.
-func NewQueue(w *Writer) *Queue {
+// NewQueue takes over the writer, and the sealer if there is one. Only the queue
+// may use them from now on.
+func NewQueue(w *Writer, s *Sealer) *Queue {
 	ctx, stop := context.WithCancel(context.Background())
 	q := &Queue{in: make(chan *request, 4*MaxInstructions), stop: stop, done: make(chan struct{})}
-	go q.run(ctx, w)
+	go q.run(ctx, w, s)
 	return q
 }
 
@@ -80,8 +82,13 @@ func all(n int, outcome string) []Answer {
 	return out
 }
 
-func (q *Queue) run(ctx context.Context, w *Writer) {
+func (q *Queue) run(ctx context.Context, w *Writer, s *Sealer) {
 	defer close(q.done)
+	if s != nil {
+		var sealing sync.WaitGroup
+		sealing.Go(func() { s.run(ctx) })
+		defer sealing.Wait()
+	}
 	var waiting []*request
 	for {
 		if len(waiting) == 0 {
@@ -104,6 +111,15 @@ func (q *Queue) run(ctx context.Context, w *Writer) {
 		if ctx.Err() != nil {
 			return
 		}
+		// Unchecked history must not grow without limit, and a customer whose books
+		// differ is stopped.
+		if !s.ready(ctx) {
+			for _, r := range waiting {
+				r.answer <- all(len(r.batch), Unknown)
+			}
+			waiting = nil
+			continue
+		}
 		var now []*request
 		now, waiting = next(waiting)
 		if len(now) == 0 {
@@ -123,10 +139,15 @@ func (q *Queue) run(ctx context.Context, w *Writer) {
 		var answers []Answer
 		err := error(nil)
 		if !w.ready {
-			err = w.Open(work)
+			if err = w.Open(work); err == nil {
+				s.wrote(w.number, 0)
+			}
 		}
 		if err == nil {
 			answers, err = w.Submit(work, batch, guards...)
+		}
+		if err == nil {
+			s.wrote(w.number, uint64(len(batch)))
 		}
 		if err != nil {
 			answers = all(len(batch), Unknown)

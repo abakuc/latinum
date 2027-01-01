@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/abakuc/latinum/internal/batch"
 	amqp "github.com/rabbitmq/amqp091-go"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
@@ -323,7 +324,8 @@ func (s *Stream) handle(body []byte) (string, string, error) {
 	if !unambiguous(body) || json.Unmarshal(body, &e) != nil {
 		return "", "", refusal("malformed")
 	}
-	if s.Ledgers[e.Ledger] == "" {
+	seal := e.Ledger == batch.SealLedger
+	if s.Ledgers[e.Ledger] == "" && !seal {
 		return "", "", refusal("ledger")
 	}
 	n, ok := new(big.Int).SetString(e.Transfer.ID.String(), 10)
@@ -338,6 +340,13 @@ func (s *Stream) handle(body []byte) (string, string, error) {
 	// different transfer cannot appear later.
 	if len(rows) != 1 || !matches(e, rows[0]) {
 		return "", "", refusal("mismatch")
+	}
+	// A seal closes a part of a journal. It is no payment, so it has no receipt.
+	if seal {
+		if rows[0].Code != batch.SealCode {
+			return "", "", refusal("ledger")
+		}
+		return n.String(), "", nil
 	}
 	key := fmt.Sprintf("projection-7001-%d-%s-%s-%s", e.Ledger, e.Type, e.Timestamp, n)
 	if err = s.Put(key, string(body), "inbox-"); errors.Is(err, errConflict) {
@@ -377,9 +386,11 @@ func (s *Stream) deliver(ctx context.Context, d amqp.Delivery) error {
 			if err = d.Ack(false); err != nil {
 				return err
 			}
-			s.mu.Lock()
-			s.observed[id] = digest
-			s.mu.Unlock()
+			if digest != "" {
+				s.mu.Lock()
+				s.observed[id] = digest
+				s.mu.Unlock()
+			}
 			return nil
 		}
 		var refused refusal

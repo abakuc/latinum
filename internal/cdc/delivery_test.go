@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/abakuc/latinum/internal/batch"
 	amqp "github.com/rabbitmq/amqp091-go"
 	tb "github.com/tigerbeetle/tigerbeetle-go"
 )
@@ -208,6 +209,32 @@ func TestRefusedDeliveriesAreQuarantinedAndConsumptionContinues(t *testing.T) {
 	}
 	if s.Receipt("1") == "" {
 		t.Fatal("valid delivery not observed")
+	}
+}
+
+// A seal is confirmed with the engine like any event, and leaves no receipt.
+// Nothing else on its ledger is accepted.
+func TestSealsAreNotPayments(t *testing.T) {
+	body := func(code, amount int) string {
+		return fmt.Sprintf(`{"type":"single_phase","timestamp":"91","ledger":1,"transfer":{"id":1,"amount":%d,"timestamp":"91","code":%d},"debit_account":{"id":2},"credit_account":{"id":3}}`, amount, code)
+	}
+	for _, c := range []struct {
+		code, amount int
+		reason       string
+	}{{batch.SealCode, 1, ""}, {batch.SealCode, 2, "mismatch"}, {7, 1, "ledger"}} {
+		ledger := &fakeLedger{rows: map[string]tb.Transfer{"1": {ID: tb.ToUint128(1), Amount: tb.ToUint128(1), Timestamp: 91, Ledger: batch.SealLedger, Code: uint16(c.code), DebitAccountID: tb.ToUint128(2), CreditAccountID: tb.ToUint128(3)}}}
+		s, store, broker, _ := testStream(t, ledger)
+		text := body(c.code, c.amount)
+		if err := s.deliver(t.Context(), broker.delivery([]byte(text))); err != nil {
+			t.Fatal(err)
+		}
+		_, dead, acked := broker.counts()
+		if c.reason == "" && (acked != 1 || dead != 0 || len(store.rows) != 0 || s.Receipt("1") != "") {
+			t.Fatal("a seal was treated as a payment", acked, dead, store.rows)
+		}
+		if c.reason != "" && (dead != 1 || store.get(quarantineKey(c.reason, []byte(text))) == "") {
+			t.Fatal(c, dead, store.rows)
+		}
 	}
 }
 
